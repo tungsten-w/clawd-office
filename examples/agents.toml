@@ -1,0 +1,71 @@
+# clawd-office — ~/.config/clawd-office/agents.toml
+#
+# Gives each machine and each project folder a name, a role and a service,
+# shown under the Clawd heads. Everything is optional: without this file
+# clawd-office shows the Claude Code session name and the folder name.
+
+# Port of the `clawd-office agent` daemons (default 7878).
+# port = 7878
+
+# Extra daemons outside NetBird discovery (ip:port). Usually empty.
+# peers = ["100.64.0.10:7878"]
+
+# ── Machines (keyed by NetBird short name, the first label of the FQDN) ──
+# A declared machine keeps its rack in the web office even when offline.
+# A role mentioning "GPU"/"Arch" or "NAS"/"Pi" gives its rack a special front.
+[machines.helium]
+name    = "Helium"
+role    = "Poste de dev principal"
+service = "acme-dev"
+
+[machines.neon]
+name    = "Neon"
+role    = "NAS Pi · prod"
+service = "acme-prod"
+
+[machines.iron]
+name    = "Iron"
+role    = "Build · GPU"
+service = "acme-ci"
+
+# ── Projects (matched on the session's working directory; deepest wins) ──
+# "~/x" matches /home/<anyone>/x and /root/x, so one entry works everywhere.
+
+[[projects]]
+path    = "~/acme"
+name    = "Acme"
+role    = "Cœur de l'appli"
+service = "acme-core"
+
+[[projects]]
+path    = "~/acme/api"
+name    = "API"
+role    = "REST + MCP"
+service = "acme-api"
+
+[[projects]]
+path    = "~/acme-demo"
+host    = "helium"
+name    = "Démo"
+role    = "Démo publique (reset nocturne)"
+service = "acme-demo"
+
+# Projects whose name, role or service mentions video, "montage" or "film"
+# sit at the video editing desk.
+[[projects]]
+path    = "~/film"
+name    = "Film"
+role    = "Montage vidéo"
+service = "film"
+
+# An always-on agent ("CDI"): boss = true seats it at the boss desk (glasses
+# and tie included), talk = the command shown on its card to reach it,
+# typed on that agent's own machine.
+[[projects]]
+path    = "~/mailbot"
+host    = "neon"
+name    = "Mail Bot"
+role    = "Chef · courrier"
+service = "mailbot"
+boss    = true
+talk    = "tmux attach -t boss"

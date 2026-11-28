@@ -1,0 +1,30 @@
+# systemd *user* unit for the clawd-office daemon.
+#   install -Dm644 contrib/systemd/clawd-office-agent.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now clawd-office-agent
+#   loginctl enable-linger "$USER"   # optional: keep it running when logged out (needs sudo)
+[Unit]
+Description=clawd-office agent (Claude Code activity over NetBird)
+After=network-online.target
+
+[Service]
+# Binds only to the IPv4 address of the NetBird interface (wt0) on port 7878.
+# --web: also serve the office web page on the same port (on one machine only).
+# Add --deny-ip <ip> for a mesh peer that must not see agent activity.
+ExecStart=%h/.local/bin/clawd-office agent --web
+# NetBird may come up after us: retry until wt0 has an address.
+Restart=always
+RestartSec=10
+# Hardening: the daemon only needs to read ~/.claude and /proc.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# Except the config folder: the web office saves its decoration (deco.json) there.
+ReadWritePaths=-%h/.config/clawd-office
+# No PrivateTmp: the tmux sockets in /tmp/tmux-UID are needed to type into
+# sessions (only with a talk.token, see README).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=default.target

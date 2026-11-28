@@ -1,0 +1,7 @@
+bin/
+dist/
+# Local config and secrets: never in the repo.
+/agents.toml
+*.token
+deco.json
+.env

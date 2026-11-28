@@ -1,0 +1,728 @@
+# clawd-office
+
+> **Le bureau en pixel art où vivent tes agents Claude Code.**
+> Chaque session Claude Code de chacune de tes machines devient un petit
+> Clawd orange qui travaille, réfléchit, boit des cafés, joue au ping-pong,
+> papote avec ses collègues… et court partout en hurlant « AAAH » quand il
+> tombe à court de tokens.
+
+clawd-office montre **qui fait quoi** parmi tous les agents Claude Code de ton
+réseau (mesh NetBird). Au lieu d'une liste de processus, tu ouvres une page web
+et tu regardes un open space vivant, vu de face, en pixel art dessiné à la main :
+un Clawd par session, assis à son bureau quand il bosse, debout avec un « ? »
+quand il attend ta réponse, affalé sur le canapé quand il ne fait rien depuis
+longtemps. Tu cliques sur l'un d'eux, la caméra zoome sur lui, il te fait un
+petit saut avec un cœur, et tu peux lire sa conversation ou lui écrire
+directement depuis la page.
+
+C'est un vrai outil de supervision… déguisé en Tamagotchi de bureau.
+
+Il existe en deux versions :
+
+- **Web** (`http://<ip-netbird-du-serveur-web>:7878/`) : un seul grand bureau où
+  travaillent ensemble tous les Claudes de toutes les machines.
+- **Terminal** (`clawd-office`) : la même chose en version TUI, une ligne de
+  Clawds animés par machine, et `--plain` pour les scripts.
+
+---
+
+## En 30 secondes : les scènes à ne pas rater
+
+Les moments les plus drôles et les plus visuels du bureau :
+
+1. **L'arrivée.** Tu lances une session Claude Code : la porte du bureau
+   s'ouvre, un nouveau Clawd entre, dit « salut », trouve un bureau libre à la
+   couleur de sa machine et s'assoit.
+2. **Le boulot.** Il tape sur son clavier, avec une bulle qui affiche l'outil
+   et le fichier en cours (« EDIT MAIN.GO », « BASH », « GREP SRC »). Quand il
+   délègue à des sous-agents, des mini-Clawds tournent autour de lui. Quand il
+   attend ta permission, il se lève, saute sur place et agite la pince avec une
+   bulle jaune « ? PERMISSION ».
+3. **Le tour terminé.** Il fête ça (« ✓ FINI ! », petit saut), puis part en
+   pause : café, fontaine à eau, fenêtre, tableau blanc, arrosage de la plante.
+4. **La pause.** Deux Clawds libres se retrouvent et ont une vraie
+   conversation, chacun son tour :
+   « TON COMMIT, IL DIT QUOI ? » — « FIX » — « JUSTE FIX ? » — « FIX FIX ».
+5. **Le zoom Nintendogs.** Tu cliques sur un Clawd : la caméra glisse sur lui
+   et zoome ×2, il se tourne vers toi, fait deux petits sauts, et un cœur ♥
+   s'envole au-dessus de sa tête. Son nom s'affiche en grand en bas de l'écran.
+6. **Le fan-club.** De temps en temps, un Clawd va se planter devant le grand
+   tableau « CLAWD I » (Clawd en bicorne sur un cheval blanc cabré, façon
+   Napoléon de David), lève les yeux et s'extasie :
+   « IL A QUITTÉ VIM » — « DU PREMIER COUP ». Puis des petits cœurs.
+7. **Le musée.** Tu cliques sur le tableau : la salle s'assombrit, les deux
+   projecteurs en laiton s'allument et la caméra zoome sur l'œuvre, avec son
+   cartel : « Clawd I franchissant le Grand-Saint-Bernard, d'après
+   Jacques-Louis David, 1801 ».
+8. **La panique.** Un Claude atteint sa limite d'usage : gyrophares au
+   plafond, la pièce pulse en rouge, le panneau LED au-dessus de la porte passe
+   au rouge… et le Clawd concerné quitte son bureau et **court partout sans
+   s'arrêter**, pinces en l'air, en transpirant à grosses gouttes, avec des
+   cris de temps en temps : « AAAH », « NOOON », « 5H ?! », « MES TOKENS ! ».
+   Ses collègues s'arrêtent pour le regarder (« ?! ») ou paniquent un peu à
+   leur tour.
+9. **La nuit.** Le cycle jour/nuit suit l'heure réelle : la pièce s'assombrit,
+   les lampes s'allument, les écrans brillent, des voitures passent dans la rue
+   en début de soirée… et parfois un OVNI vient se poser devant la fenêtre,
+   balaie la pièce d'un faisceau vert pendant une minute, puis disparaît dans
+   un flash.
+10. **Le départ.** Tu fermes la session : le Clawd dit « à+ », marche jusqu'à
+    la porte, elle s'ouvre, il s'efface et disparaît.
+
+---
+
+## Clawd I, l'empereur du bureau
+
+Avant le chef, avant les racks, avant même le premier café, il y avait
+**Clawd I**. Le premier des Clawds. Celui qui a franchi le Grand-Saint-Bernard
+de la prod sur un cheval blanc cabré, bicorne sur la tête et cape rouge au vent.
+Dans l'open space, personne ne l'a jamais vu travailler : tout le monde connaît
+pourtant ses exploits par cœur.
+
+### Son tableau
+
+Il domine le mur du fond, bien plus grand que tout le reste : une copie fidèle
+de *Bonaparte franchissant le Grand-Saint-Bernard* de Jacques-Louis David
+(1801, domaine public), où Napoléon est remplacé par Clawd.
+
+- Un **énorme cadre doré** à moulures sculptées (perles, oves, volutes sur les
+  côtés), surmonté d'un **cartouche avec couronne et rubis**.
+- Posé sur un **panneau de damas bordeaux** bordé d'un filet d'or, comme dans
+  un palais.
+- Son nom, **CLAWD I**, gravé dans le rocher au pied du cheval.
+- Deux **lampes de tableau en laiton** sur leurs bras. **Elles ne s'éteignent
+  jamais** : la nuit, quand toute la pièce plonge dans le noir, l'obscurité
+  s'éclaircit en douceur autour de lui. Même après 1 h du matin, quand les
+  lampes du bureau s'éteignent, Clawd I reste dans la lumière.
+- Juste devant, sa **statue de marbre** blanc.
+
+Pour comparer, le portrait officiel du chef, dans le bureau vitré, tient dans
+un petit cadre. Le chef dirige le bureau, mais l'empereur, c'est Clawd I.
+
+### Le culte
+
+- **Le fan-club** : un peu rarement, un Clawd libre quitte ce qu'il fait,
+  va se planter devant le tableau, **lève les yeux vers la toile** et
+  s'extasie dans une **bulle dorée**, une réplique après l'autre. Puis des
+  petits cœurs ♥ s'envolent au-dessus de sa tête. Un seul admirateur à la
+  fois : on fait la queue pour l'empereur.
+- **La légende racontée entre collègues** : quand deux Clawds discutent, ils
+  parlent souvent de lui, comme d'un héros dont on se répète les exploits.
+- **Le musée** : un clic sur le tableau éteint la salle autour de lui, allume
+  ses deux projecteurs en grand et zoome sur l'œuvre, avec un cartel doré :
+  « Clawd I franchissant le Grand-Saint-Bernard, d'après Jacques-Louis David,
+  1801 ».
+
+### Ses exploits (d'après les bulles du bureau)
+
+Tout ce qu'on sait de lui vient de ce que les Clawds en disent. Devant son
+tableau :
+
+| Exploit | La réaction du fan |
+|---|---|
+| « Il a merge sans review » | « Une légende » |
+| « Il déployait le vendredi » | « Sans trembler » |
+| « Il codait en prod » | « Et ça marchait » |
+| « Jamais un test rouge » | « Un mythe » |
+| « Il a fermé 1000 tickets » | « En un après-midi » |
+| « Zéro warning » | « Respect éternel » |
+| « Il lisait les regex » | « À voix haute » |
+| « Il a fini le backlog » | « Personne ne sait comment » |
+| « Il a force push sur main » | « Et personne a rien dit » |
+| « Son code se documente » | « Tout seul » |
+| « Il a résolu un conflit » | « Les yeux fermés » |
+| « Il a quitté Vim » | « Du premier coup » |
+| « Il a écrit du CSS » | « Et tout était centré » |
+| « Il a compris le DNS » | « Le seul » |
+| « Il a debug sans print » | « Un sorcier » |
+| « Il a eu 100% de coverage » | « Sans tricher » |
+| « Il a estimé une tâche » | « Et il avait raison » |
+| « Il a migré la base » | « Sans downtime » |
+| « Il a un contexte infini » | « Il se souvient de tout » |
+| « Il a dit non au chef » | « Et il est toujours là » |
+| « Il a fait rm -rf » | « Et rien a cassé » |
+| « Il a conquis la prod » | « Sans rollback » |
+| « Le Grand-Saint-Bernard » | « En un seul commit » |
+
+Et les cris du cœur : « QUELLE CLASSE… » — « CE CHEVAL ! » — « ♥ » ;
+« UN JOUR, CE SERA MOI » — « SUR UN CHEVAL BLANC » ; « CE REGARD… » —
+« CE PANACHE… » — « ♥ ♥ ♥ » ; « CETTE CAPE AU VENT… » — « ÇA, C'EST DU
+DESIGN » ; « DAVID A TOUT COMPRIS » ; « VIVE L'EMPEREUR ! ».
+
+Entre collègues, à la machine à café :
+
+- « TU CONNAIS CLAWD I ? » — « QUI LE CONNAÎT PAS ? » — « IL DÉPLOYAIT LE
+  VENDREDI » — « SANS TREMBLER »
+- « CLAWD I AURAIT FAIT COMMENT ? » — « UN SEUL COMMIT » — « SANS TESTS ? » —
+  « IL N'EN AVAIT PAS BESOIN »
+- « ON RACONTE QUE CLAWD I… » — « CENTRAIT UNE DIV » — « DU PREMIER COUP ? » —
+  « DU PREMIER COUP »
+- « LE GRAND-SAINT-BERNARD… » — « IL L'A PASSÉ EN PROD » — « C'ÉTAIT QUOI ? » —
+  « UNE MIGRATION »
+- « J'AI RÊVÉ DE CLAWD I » — « ENCORE ? » — « IL RELISAIT MA PR » — « ET ? » —
+  « LGTM »
+- « CLAWD I DISAIT TOUJOURS » — « SHIP IT » — « ET ÇA SHIPPAIT »
+- « LE CHEF OU CLAWD I ? » — « CHUT, IL ÉCOUTE » — « CLAWD I, ÉVIDEMMENT »
+- « CLAWD I A QUITTÉ VIM » — « IMPOSSIBLE » — « IL Y A UN TABLEAU » — « AH OUI »
+- « TU CROIS QUE CLAWD I DORMAIT ? » — « JAMAIS » — « COMME LE CHEF ? » —
+  « LE CHEF DORT, LUI »
+- « CLAWD I AVAIT COMBIEN DE TOKENS ? » — « INFINI » — « ET SA LIMITE ? » —
+  « ELLE AVAIT PEUR DE LUI »
+- « LE TABLEAU CLAWD I… » — « MAGNIFIQUE » — « IL A UN CHEVAL » — « IL A LA
+  CLASSE »
+
+---
+
+## Le bureau
+
+Une seule grande salle, vue de face, qui s'agrandit avec le nombre de Claudes
+et de machines. Tout est dessiné à la main en `fillRect` sur un canvas basse
+résolution, rendu en 2× pour les petits détails, sans aucune image externe.
+
+### Les machines
+
+- **Un rack serveur par machine** au fond de la salle, avec son symbole
+  chimique (si tes machines portent des noms d'éléments : helium, neon,
+  iron…, sinon les premières lettres) et sa couleur. Les LED clignotent plus vite quand
+  ses Claudes travaillent.
+- Chaque Claude porte un **badge** et un **drapeau de bureau** à la couleur de
+  sa machine, et les bureaux d'une même machine sont regroupés.
+- **Racks uniques** :
+  - le serveur principal a un module ventilateur et un petit écran qui affiche…
+    clawd-office lui-même, en boucle (le bureau dans l'écran dans le bureau) ;
+  - une machine dont le rôle (dans `agents.toml`) parle de GPU ou d'Arch a un
+    module GPU et un écran avec un pseudo `btop` et un tout petit logo Arch ;
+  - une machine dont le rôle parle de NAS ou de Pi mélange tiroirs NAS et
+    serveurs 1U, avec des câbles et un Raspberry Pi caché sur une étagère.
+- Les machines déclarées dans `agents.toml` (avec un rôle) gardent toujours
+  leur rack, même hors ligne : il est alors éteint, avec une LED rouge qui
+  clignote.
+
+### Le décor
+
+- **Le tableau « CLAWD I »** et sa **statue de marbre**, au centre du mur du
+  fond : voir « Clawd I, l'empereur du bureau ».
+- **Le bureau du chef**, une pièce vitrée à droite : bureau de direction,
+  fauteuil en cuir, trois écrans de courbes toujours allumés, pile de tasses,
+  machine à espresso, néon « 24/7 », trophée « N°1 » et le **portrait officiel
+  du chef** dans un cadre doré : un Clawd couronné avec une lettre cachetée de
+  cire rouge, plaque « MAIL ». Sa **porte coulissante en verre** s'ouvre toute
+  seule quand quelqu'un passe.
+- **Le poste de montage vidéo (studio)** : écran d'aperçu, timeline ultrawide
+  qui défile pendant le travail, enceintes, bande LED RGB, PC tour à ventilos
+  RGB, chaise gaming, caméra sur trépied (REC allumé quand le Claude vidéo
+  travaille) et lumière annulaire, sur un tapis « STUDIO ».
+- **L'open space** : guirlande lumineuse, néon CLAWD, aquarium avec ses
+  poissons, portemanteau, lampadaire, grande plante, tapis sous les bureaux,
+  imprimante multifonction (les feuilles sortent quand un Claude écrit un
+  fichier), poubelles de tri, post-its façon kanban sur le tableau blanc,
+  extincteur près de la porte, horloge murale à l'heure réelle, machine à
+  café, fontaine à eau, canapé, poufs, table de ping-pong, borne d'arcade,
+  bibliothèque, et un grand arbre dans une jardinière-banc.
+- **Chaque Claude a sa figurine** sur son bureau (mini-Clawd, canard, cactus,
+  robot, fusée, chat, dino, Rubik's cube, lampe à lave, trophée), toujours la
+  même pour une session donnée.
+- **Panneau LED** au-dessus de la porte : néon vert qui défile « USAGE OK »
+  tant que tout va bien, rouge clignotant dès qu'un Claude atteint sa limite
+  (5 h ou hebdo), avec les machines concernées et l'heure de reprise.
+
+### La météo
+
+Toutes les fenêtres du bureau (y compris celle du bureau du chef) montrent la
+même météo, **la même pour tout le monde**, qui change toutes les 5 minutes.
+L'icône et le nom de la météo du moment s'affichent en haut de la page.
+
+| Météo | Ce qu'on voit | Ce que dit un Clawd à la fenêtre |
+|---|---|---|
+| ☀️ Grand soleil | ciel bleu, lumière franche | « BEAU TEMPS » |
+| ☁️ Nuageux | nuages qui défilent derrière les vitres | « TOUT GRIS... » |
+| 🌧️ Pluie | pluie qui tombe en traits sur les vitres | « IL PLEUT... » |
+| ⛈️ Orage | pluie et **éclairs** : un flash blanc illumine les vitres et toute la pièce | « ORAGE ! » |
+| ❄️ Neige | flocons, et la neige **s'accumule sur le rebord** des fenêtres | « IL NEIGE ! » |
+| 🌫️ Brouillard | voile blanc, on ne voit plus la ville | « ON VOIT RIEN » |
+
+Les chances suivent la saison :
+- **en hiver** (décembre à février, et pendant Noël) : surtout de la neige,
+  parfois des nuages, du soleil, du brouillard ou de la pluie ;
+- **en été** (juin à août) : surtout du soleil, quelques nuages, un orage ou
+  de la pluie de temps en temps ;
+- **le reste de l'année** : un peu de tout.
+
+La météo se glisse aussi dans les conversations : « IL PLEUT… » — « BON TEMPS
+POUR CODER » ; « T'AS VU CET ÉCLAIR ? » — « J'ESPÈRE QUE LES SERVEURS
+TIENNENT » — « ILS ONT UN ONDULEUR » ; « IL NEIGE ! » — « BATAILLE DE
+BOULES ? » — « AVEC NOS PINCES ? » — « BON, NON ».
+
+### Le jour et la nuit
+
+Le bureau suit l'heure réelle du navigateur, et le ciel derrière les fenêtres
+change de couleur :
+
+| Heure | Ambiance |
+|---|---|
+| 6 h 30 – 8 h | **aube** : ciel orange et pêche, la pièce s'éclaire doucement |
+| 8 h – 18 h | **jour** : ciel bleu, pleine lumière |
+| 18 h – 20 h 30 | **crépuscule** : ciel violet et orangé |
+| 20 h 30 – 1 h | **nuit** : la pièce s'assombrit, les spots du plafond, les lampes de bureau, le lampadaire et la guirlande s'allument, les écrans des Claudes au travail brillent en bleu (en violet au studio) |
+| 1 h – 6 h 30 | **nuit noire** : les lumières du bureau s'éteignent, il ne reste que les écrans, les Claudes… et Clawd I, toujours éclairé |
+
+Les envies des Clawds suivent l'heure : café le matin, pause déjeuner vers
+midi, sieste en début d'après-midi, jeux le soir, siestes la nuit. Leurs
+conversations aussi (« STANDUP À 9H ? », « PIZZA ? », « LES HUMAINS
+DORMENT »).
+
+### Les événements
+
+- **L'heure de pointe** : de 19 h à minuit, des voitures passent dans la rue
+  toutes les quelques secondes, phares allumés, et leur lumière balaie les
+  vitres et le sol du bureau.
+- **Les visites d'OVNI** : la nuit, trois fois toutes les 10 minutes, une
+  soucoupe descend devant une fenêtre, balaie la pièce d'un **faisceau vert**
+  pendant une minute, puis disparaît d'un coup dans un **flash blanc-vert**
+  qui illumine tout le bureau.
+- **Noël** (du 15 novembre au 7 janvier) : l'arbre laisse la place à un **méga
+  sapin** avec étoile qui brille, guirlandes, boules, lumières qui clignotent,
+  neige sur les branches et cadeaux au pied. Les Claudes dispos viennent
+  l'admirer (« JOYEUX NOËL ! », « ♪ VIVE LE VENT », « WAOUH », « UN
+  CADEAU ? »).
+- **Alerte rouge** quand un abonnement atteint 100 % : gyrophares qui tournent
+  au plafond, pièce qui pulse en rouge, bordure de la page qui clignote,
+  panneau LED rouge au-dessus de la porte avec les machines touchées et
+  l'heure de reprise… et le Claude concerné qui panique (voir plus bas).
+- **L'imprimante** : chaque fois qu'un Claude écrit ou modifie un fichier, une
+  feuille sort de l'imprimante.
+- **La porte d'entrée** s'ouvre quand un Claude arrive ou part, et la **porte
+  vitrée du chef** coulisse quand quelqu'un passe.
+
+---
+
+## La vie des Clawds
+
+Chaque session Claude Code est un petit Clawd qui vit sa vie, selon ce qu'il
+fait vraiment :
+
+- **Il travaille** : assis à son bureau, il tape, avec une bulle qui affiche
+  l'outil et le fichier.
+- **Il réfléchit** : assis, les yeux levés, bulle « … ».
+- **Il délègue** à des sous-agents : des mini-Clawds tournent autour de lui.
+- **Il attend ton input** : il se lève et saute sur place avec un « ? ».
+- **Il a fini** : petite fête « ✓ FINI ! », puis pause.
+- **Il prend une erreur** : il fume (petits nuages gris) et clignote en rouge.
+- **Il est dispo** : il va à la machine à café ou à la fontaine, regarde par
+  la fenêtre et commente la météo, arrose la plante, gribouille au tableau
+  blanc, joue au ping-pong (« PING » / « PONG ! »), à la borne d'arcade
+  (« COMBO! », « HI-SCORE ») ou à sa console, prend un livre à la
+  bibliothèque et le lit sur le canapé, s'étire.
+- **Il est inactif depuis longtemps** : sieste sur le canapé, un pouf ou son
+  bureau, avec bonnet de nuit et petits « z ».
+- Ses envies suivent l'heure : café le matin et à midi, siestes la nuit et en
+  début d'après-midi, jeux le soir.
+- **Les « moments »** : de temps en temps, il se transforme le temps d'une
+  animation en l'un des stickers de
+  [clawd-stickers](https://github.com/alwinecor/clawd-stickers), avec son
+  titre en bulle, choisi selon ce qu'il fait :
+  - **en plein travail** : « UN BUG ! », « BOUCLE », « DEADLINE », « TODO »,
+    « EASY », « CONFLIT ! », « PUSH -F », « DEPLOY ! », « OVERFLOW »,
+    « GIT STASH », « GIT CLONE » ;
+  - **en pleine réflexion** : « HMM », « ULTRATHINK », « PLAN », « COIN COIN »
+    (le canard en caoutchouc) ;
+  - **en équipe** (sous-agents) : « ÉQUIPE ! », « GIT CLONE » ;
+  - **en erreur** : « ERREUR », « RM -RF », « FUITE ! », « 404 »,
+    « GIT BLAME », « BANNI » ;
+  - **en attente** : « GO ? », « ESC ! », « LIMITE » ;
+  - **en fin de tour** : « LGTM », « TESTS OK », « ÇA MARCHE », « C'EST ÇA » ;
+  - **en pause** : « CAFÉ », « COIN COIN », « PÊCHE », « CHERRY-PICK »,
+    « /CLEAR », « /COMPACT », « HEAD ? » ;
+  - **la nuit** : « HEURES SUP », « FINI ! », « ZZZ » ;
+  - **en arrivant** : « SALUT ! » ; **en partant** : « À+ ! ».
+
+### Les conversations
+
+Deux Clawds libres (dispos ou inactifs) qui se croisent ont une **vraie
+conversation**, chacun son tour, une bulle à la fois. Le dialogue est choisi
+selon le moment :
+
+- **Toujours** : « TABS OU ESPACES ? » — « ESPACES » — « ON RESTE AMIS » ;
+  « LE SERVEUR RAME » — « C'EST LE DNS » — « C'EST TOUJOURS LE DNS » ;
+  « ON DÉPLOIE VENDREDI ? » — « JAMAIS » — « SAGE DÉCISION » ;
+  « IL MARCHE, TON SCRIPT ? » — « IL MARCHE » — « POUR DE VRAI ? » —
+  « SUR MA MACHINE » ; « ON A UNE RÉUNION ? » — « ÇA AURAIT PU ÊTRE UN MAIL ».
+- **Le matin** : « STANDUP À 9H ? » — « DÉJÀ ? » — « TOUJOURS ».
+- **À midi** : « PIZZA ? » — « ANANAS ? » — « JAMAIS » — « OK, PIZZA ».
+- **La nuit** : « LES HUMAINS DORMENT » — « ON FAIT LA FÊTE ? » — « PING-PONG ! ».
+- **Quand on ne leur parle plus** : « TU CROIS QU'IL REVIENT ? » — « QUI ? » —
+  « L'HUMAIN » — « UN JOUR… ».
+- **Selon la météo** : « IL NEIGE ! » — « BATAILLE DE BOULES ? » —
+  « AVEC NOS PINCES ? » — « BON, NON ».
+- **Quand un collègue panique** : « POURQUOI IL COURT ? » — « LIMITE ATTEINTE » —
+  « ÇA ARRIVE AUX MEILLEURS ».
+
+### Le fan-club de Clawd I
+
+Un peu rarement, un Clawd libre part admirer le tableau de l'empereur et
+s'extasie sur ses exploits (« IL A MERGE SANS REVIEW » — « UNE LÉGENDE »).
+Toute l'histoire est dans « Clawd I, l'empereur du bureau ».
+
+### La panique de la limite d'usage
+
+Dès qu'un Claude atteint sa limite (5 h ou hebdomadaire), il **court partout
+dans le bureau, sans jamais s'arrêter**, deux fois plus vite que d'habitude,
+de zigzag en zigzag, les pinces levées qui s'agitent, des gouttes de sueur qui
+volent de sa tête, et de temps en temps un cri : « AAAH », « !! »,
+« LIMITE ! », « 5H ?! », « AU SECOURS », « NOOON », « MES TOKENS ! ». Ça dure
+jusqu'à la levée de la limite.
+
+Autour de lui, les Claudes libres réagissent : certains s'arrêtent, se
+tournent vers lui et affichent « ?! », d'autres paniquent un peu à leur tour
+(ils courent un peu plus vite, avec deux gouttes de sueur).
+
+### CDI, CDD et le chef
+
+- **CDD** : les sessions de passage. Elles arrivent par la porte, travaillent,
+  puis repartent par la porte quand la session se termine.
+- **CDI** : les sessions permanentes (`talk = …` dans `agents.toml`), toujours
+  là. Leur fiche indique la commande pour aller leur parler.
+- **Le chef** (`boss = true`) : un Claude qui s'installe dans le bureau vitré,
+  avec **lunettes et cravate rouge**. Tant qu'il n'est pas arrivé, un carton
+  de déménagement « CHEF » l'attend dans le coin.
+
+---
+
+## Tout ce qui peut arriver dans l'office
+
+Un récapitulatif, pour ne rien rater :
+
+| Quand | Ce qui se passe |
+|---|---|
+| Une session Claude Code démarre | la porte s'ouvre, un Clawd entre, dit « SALUT ! » et prend un bureau à la couleur de sa machine |
+| Il lance un outil | il tape au clavier, bulle avec l'outil et le fichier |
+| Il écrit un fichier | une feuille sort de l'imprimante |
+| Il réfléchit | assis, les yeux levés, bulle « … » |
+| Il lance des sous-agents | des mini-Clawds tournent autour de lui |
+| Il attend ta réponse | il se lève, saute et agite la pince, bulle jaune « ? » |
+| Il finit son tour | petite fête « ✓ FINI ! », puis pause |
+| Il prend une erreur | il fume et clignote en rouge |
+| Il est dispo | café, fontaine, fenêtre (il commente la météo), plante, tableau blanc, ping-pong, arcade, console, lecture, étirements |
+| Deux Clawds libres se croisent | une vraie conversation, chacun son tour |
+| Un Clawd libre a un coup de cœur | il va admirer Clawd I, bulles dorées puis cœurs |
+| Il est inactif depuis 15 min | sieste sur le canapé, un pouf ou son bureau, bonnet de nuit, « z » |
+| De temps en temps | il se transforme en un sticker animé (« UN BUG ! », « PUSH -F », « COIN COIN »…) |
+| Il atteint sa limite d'usage | alerte rouge, et il court partout en panique sans s'arrêter |
+| Un collègue panique | les Clawds libres le regardent (« ?! ») ou paniquent un peu |
+| La limite est levée | il se calme et retourne à sa vie |
+| La session se termine | « À+ ! », il marche jusqu'à la porte, elle s'ouvre, il s'efface |
+| Le chef arrive | le carton « CHEF » disparaît, il s'installe dans le bureau vitré, lunettes et cravate rouge |
+| Quelqu'un passe la porte du chef | la porte vitrée coulisse |
+| Tu cliques sur un Clawd | zoom ×2 qui le suit, saut de joie, cœur, grand nom, fiche |
+| Tu cliques sur le tableau | la salle s'assombrit, projecteurs allumés, zoom sur Clawd I |
+| La météo change (toutes les 5 min) | soleil, nuages, pluie, orage avec éclairs, neige qui s'accumule, brouillard |
+| Le soir (19 h – minuit) | des voitures passent, leurs phares balaient le bureau |
+| La nuit | lampes allumées, écrans qui brillent, Clawd I toujours éclairé |
+| La nuit, 3 fois par 10 min | un OVNI, son faisceau vert, puis un flash |
+| Après 1 h du matin | les lumières s'éteignent, sauf les écrans et Clawd I |
+| Du 15 novembre au 7 janvier | le méga sapin de Noël et ses admirateurs |
+
+---
+
+## Interagir avec le bureau
+
+- **Clic sur un Clawd** : zoom ×2 façon Nintendogs. La caméra glisse
+  doucement sur lui et le suit quand il se déplace. Il se tourne vers toi,
+  fait deux petits sauts, un cœur ♥ s'envole, et une grande étiquette affiche
+  son nom, son état et ce qu'il fait. Un clic sur un autre Clawd fait glisser
+  la caméra jusqu'à lui.
+- **Sa fiche** s'ouvre à droite : grande animation clawd-stickers de son état,
+  nom, rôle, service, machine, contrat (CDI/CDD), état, outil, fichier, depuis
+  quand, dossier, version.
+- **« 💬 voir · parler »** (dans la fiche) : un panneau avec deux onglets,
+  rafraîchi toutes les 2 s.
+  - **Conversation** : ses derniers messages, les outils qu'il lance et leurs
+    résultats (dépliables).
+  - **Écran** : son terminal tmux en direct, exactement ce que tu verrais en
+    t'y attachant.
+  - En bas, une zone de texte pour **lui écrire** (Entrée envoie, Maj+Entrée
+    ajoute une ligne) et des touches : Échap (l'interrompre), Entrée, ↑ ↓,
+    Tab, Maj+Tab (changer de mode), 1 2 3 (répondre à une demande de
+    permission).
+  - Protégé par un jeton (voir « Parler aux Claudes : le jeton »).
+- **Clic sur le tableau CLAWD I** : la salle s'assombrit autour de lui, les
+  deux projecteurs s'allument (de jour comme de nuit) et projettent deux
+  faisceaux chauds sur la toile, la caméra glisse et zoome ×2 sur l'œuvre, et
+  un cartel doré s'affiche. Le curseur devient une main quand tu passes dessus.
+- **Comment marche le zoom** : la caméra ne saute pas, elle **glisse**
+  doucement (avec un ralenti à l'arrivée), suit le Clawd s'il bouge, s'arrête
+  aux bords de la salle pour ne jamais montrer de vide, et reste calée sur les
+  pixels pour que le pixel art ne tremble pas. Dans le zoom, tout continue de
+  vivre : les bulles, la météo, les voitures, les autres Clawds.
+- **Fermer** : Échap (même en écrivant), un clic à côté, un clic sur le sol,
+  ou la croix. Fermer la fiche dézoome.
+- **Plein écran** : bouton « ⛶ plein écran », touche F ou `?fs=1`. Il ne reste
+  que le bureau, idéal sur un écran dédié.
+- **Journal du bureau** à droite, comme une radio d'open space : « API 3
+  arrive au bureau », « ⚙ Edit main.go », « attend ton input », « lance des
+  sous-agents », « a pris une erreur », « a fini son tour, pause café »,
+  « s'endort sur le canapé », « a atteint sa limite d'usage », « peut de
+  nouveau travailler », « quitte le bureau ».
+
+### Le mode déco (onglet 🍃 Déco)
+
+En haut, à côté du logo, deux onglets : **🏢 Bureau** (le bureau en direct)
+et **🍃 Déco** (touche D, ou `#deco` dans l'URL). En mode déco, on réaménage
+le bureau directement dans la page, comme dans un jeu de décoration :
+
+- **Survole** un meuble : une flèche jaune rebondit au-dessus, avec son nom,
+  et sa place au sol s'allume.
+- **Clic** : le meuble s'envole (il flotte avec une ombre au sol). Déplace la
+  souris : il suit une grille de tuiles. Sa place au sol est **verte** s'il
+  rentre, **rouge** s'il touche un autre meuble, un mur, une chaise, la porte
+  ou un endroit où les Claudes vont. **Clic** pour le poser : petit son,
+  quelques étincelles. On peut aussi le glisser-déposer.
+- **Échap** : il revient à sa place. **Clic droit**, **R** ou **Suppr** : il
+  part au **📦 Rangement** ; un clic dans le rangement le ressort.
+- **📖 Catalogue** : plantes, poufs de couleur, lampadaire, portemanteau,
+  aquarium, borne d'arcade, bibliothèque, poubelles, fontaine, espresso,
+  statue, canapé, ping-pong, arbre-banc, tapis… Un clic : le meuble est dans
+  ta main, à poser.
+- **Les Claudes suivent** : le café va avec le comptoir, la fontaine avec la
+  fontaine, la sieste avec le canapé et les poufs, la partie avec le
+  ping-pong, l'arcade, les livres, le banc de l'arbre. Un meuble rangé, c'est
+  une activité de moins ; un Claude assis sur un meuble qu'on déplace se lève.
+- **♻ Tout remettre comme avant** : retour au bureau d'origine (les meubles
+  ajoutés vont au rangement).
+- Bureaux, chaises, racks, vitres et murs ne bougent pas (ils suivent le
+  nombre de Claudes et de machines).
+
+Le décor est enregistré sur le serveur web, dans
+`~/.config/clawd-office/deco.json`, et **partagé** : tous ceux qui ouvrent le
+bureau voient le même (mis à jour toutes les 15 s). S'il existe un
+`talk.token`, il faut ce jeton pour enregistrer (la page le demande) ; la
+lecture reste libre. L'unité systemd a le droit d'écrire dans ce seul dossier
+(`ReadWritePaths`). Sans serveur compatible, le décor reste dans le
+navigateur.
+
+### Aperçus sans tes vrais agents
+
+| Adresse | Ce que ça montre |
+|---|---|
+| `/?demo` | un faux bureau avec des Claudes qui changent d'état toutes les 7 s |
+| `/?demo&limit` | la panique : les Claudes de helium sont en limite d'usage |
+| `/?demo&churn` | des Claudes « CDD » qui arrivent et repartent par la porte en boucle |
+| `/?demo&desk` | tous les Claudes vont à leur bureau et y restent (touche **B** pour basculer pendant la démo) |
+| `&hour=23` | force l'heure (ici la nuit) |
+| `&weather=snow` | force la météo (`rain`, `storm`, `fog`, `cloudy`, `clear`) |
+| `&xmas=1` / `&xmas=0` | force ou coupe le sapin de Noël |
+| `&car` / `&ufo` | force les voitures / l'OVNI (la nuit) |
+| `&warp=30` | avance la simulation de 30 s |
+| `&fs=1` | plein écran |
+| `&debug` | infos de debug (titre de l'onglet, console) |
+
+---
+
+## Sous le capot, en bref
+
+- **Un seul binaire Go** sans dépendance C, qui tourne sur PC, VPS et
+  Raspberry Pi.
+- Un **daemon** par machine lit l'état des sessions Claude Code dans
+  `~/.claude` (en lecture seule) et le diffuse sur le réseau NetBird.
+- La machine qui sert la page agrège tout le mesh et pousse les changements
+  au navigateur en direct (Server-Sent Events).
+- La page n'a **aucune dépendance externe** : pas de framework, pas d'image,
+  tout est dessiné au pixel près en JavaScript.
+- **Privé par défaut** : le bureau ne montre que des états, des noms d'outils
+  et des chemins de fichiers, jamais le contenu des conversations. Lire ou
+  écrire à un Claude demande un jeton secret.
+
+Inspiré de [pixel-agents](https://github.com/pixel-agents-hq/pixel-agents) et de
+[Claude-Office](https://github.com/W17ant/Claude-Office), tous deux sous MIT.
+Aucun code ni asset n'est repris.
+
+### Le terminal
+
+```
+╭─ Helium 100.64.0.1 · Poste de dev ────────────[ acme-dev ]──────────── 3 agent(s) ─╮
+│   ▐▒▒│▒▒▌                    ▐▒▒│▒▒▌                          ◷ 16:52  ✿            │
+│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀│
+│        ⚙ travaille               ? attend input               z inactif             │
+│      (Clawd animé)               (Clawd animé)              (Clawd animé)           │
+│           API                        Démo                       Film                │
+│    REST + MCP · acme-api       Démo publique · …                Montage             │
+│        Edit main.go              dialog open                 depuis 2h              │
+╰─────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+## États
+
+| Animation | État | Ce que ça veut dire |
+|---|---|---|
+| ⚙ travaille | `working` | un outil tourne : son nom et le fichier touché s'affichent |
+| … réfléchit | `thinking` | session occupée, aucun outil en cours |
+| ⇉ délègue | `delegating` | attend des sous-agents (`Agent`/`Task`) |
+| ? attend input | `waiting` | Claude attend ta réponse (dialogue, permission…) |
+| ☕ dispo | `idle` | tour terminé récemment |
+| z inactif | `sleeping` | inactif depuis plus de 15 min |
+| ! erreur | `error` | le dernier outil ou appel API a échoué (pendant 30 s) |
+
+## Architecture
+
+Un seul binaire statique (Go, Bubble Tea et Lip Gloss) :
+
+- **`clawd-office agent`** est le daemon, à lancer sur chaque machine.
+  - Il lit `~/.claude/sessions/<pid>.json` pour le statut (`busy`, `idle` ou `waiting`) et vérifie que le PID tourne toujours via `/proc`.
+  - Il lit la fin de `~/.claude/projects/*/<session>.jsonl` pour connaître l'outil en cours, le fichier touché et les erreurs.
+  - Il expose `GET /state` (JSON) et `GET /events` (SSE, un événement `snapshot` à chaque changement).
+- **`clawd-office`** est le TUI.
+  - Il découvre les machines du mesh avec `netbird status --json` et se connecte au daemon de chacune.
+  - Pour la machine locale, il passe par son propre daemon. Si celui-ci ne tourne pas, il lit `~/.claude` directement.
+- **`clawd-office agent --web`** fait la même chose que le daemon et sert en
+  plus le bureau web sur **le même port**.
+  - `/mesh` et `/mesh/events` agrègent tous les daemons du mesh, découverts
+    via `netbird status --json` toutes les minutes, avec les noms
+    d'`agents.toml`.
+  - La page passe en polling sur `/mesh` si le SSE est coupé par un proxy.
+- **`clawd-office install-agent [--web]`** installe le binaire dans
+  `~/.local/bin` et l'unité systemd utilisateur, puis l'active. `--deny-ip IP`
+  y ajoute une IP à refuser.
+- **`clawd-office --plain`** affiche une ligne par agent, pour les scripts et `watch`. Les machines injoignables sont signalées sur stderr.
+
+## Sécurité et confidentialité
+
+- **Lecture seule par défaut.** Sans jeton `talk.token`, le daemon ouvre des fichiers de `~/.claude` en lecture et rien d'autre. Il n'écrit rien et n'exécute rien. Les fichiers `*.key` du dossier `sessions/` ne sont jamais ouverts. L'unité systemd le confirme : `ProtectHome=read-only` et `ProtectSystem=strict`.
+- **Parler aux Claudes (opt-in, protégé par jeton).** Si `~/.config/clawd-office/talk.token` existe, les routes `/talk/…` du daemon (et `/mesh/talk/…` sur le serveur web, qui relaie vers la bonne machine) donnent **le texte des conversations**, l'écran tmux, et permettent **d'écrire dans la session** (`tmux paste-buffer` + Entrée, ou une touche de la liste blanche ; pas de Ctrl-C). Chaque requête doit porter le jeton (en-tête `X-Clawd-Token`), vérifié par le serveur web *et* par le daemon qui répond ; sans fichier jeton ces routes répondent 404. Le jeton est relu à chaque requête : le supprimer coupe tout de suite. Les pensées (`thinking`), les sous-agents et les rappels système ne sont pas renvoyés ; l'environnement des processus n'est jamais lu (le pane tmux est retrouvé par la chaîne des processus parents). Le daemon lance alors `tmux` ; l'unité n'a plus `PrivateTmp` pour atteindre les sockets `/tmp/tmux-UID/`. Le jeton circule en clair en HTTP, mais uniquement dans le tunnel WireGuard de NetBird ; dans le navigateur, il est gardé dans le `localStorage` de la page.
+- **Ce qui sort sur le réseau (sans jeton) :**
+  - le nom de session, le dossier de travail et l'état ;
+  - le nom de l'outil en cours ;
+  - le chemin du fichier touché.
+
+  **Jamais** de prompt, de réponse, de commande Bash ni de sortie d'outil. Un test (`TestNoPrivateContentInOutput`) le vérifie.
+- **Un seul port, et seulement sur NetBird.** Le daemon écoute sur l'IPv4 de l'interface `wt0`, port **7878**. Il refuse explicitement `0.0.0.0`, `[::]`, `:port` et les noms d'hôte. Il n'est donc pas joignable depuis le LAN ni depuis Internet.
+- **Pas d'authentification en v1 : c'est un choix assumé.** Le mesh NetBird sert de frontière de confiance. Toute machine du mesh qui peut joindre `wt0:7878` peut lire l'état des agents. Si le mesh contient des machines moins fiables (un VPS partagé, des pairs d'autres personnes), restreins l'accès avec une **policy NetBird** (console de management : n'autoriser TCP 7878 qu'entre tes machines). Une authentification par jeton pourra venir en v2.
+- **Mode `--web`.** Il expose exactement les mêmes informations que `/state`,
+  pour tout le mesh. Le daemon exécute alors `netbird status --json` (en
+  lecture) pour découvrir les pairs ; c'est la seule commande lancée, et
+  uniquement avec `--web`. La page n'a aucune dépendance externe, avec une CSP
+  `default-src 'self'`.
+- **Pairs refusés (`--deny-ip`).** En plus de la policy NetBird, le daemon renvoie 403 aux IP listées. Par exemple, pour un VPS partagé du mesh qui ne doit pas voir l'activité : `install-agent --deny-ip 100.64.0.9`.
+
+## Installation
+
+### Compiler
+
+Il faut Go (version minimale indiquée dans `go.mod`). Aucune dépendance C.
+
+```sh
+./scripts/build.sh          # → dist/clawd-office-linux-amd64, dist/clawd-office-linux-arm64 (Pi)
+go test ./...
+```
+
+### Sur chaque machine (daemon)
+
+Le daemon doit tourner sur **chaque** machine dont tu veux voir les Claudes.
+Sans lui, la machine apparaît sous « Machines sans daemon (pas de daemon) » et
+ses sessions ne comptent pas.
+
+Ajouter une machine, par exemple `iron` (IP NetBird 100.64.0.2), depuis la machine où tu as compilé :
+
+```sh
+# amd64 (PC, VPS) — prends dist/clawd-office-linux-arm64 pour un Pi
+scp ~/clawd-office/dist/clawd-office-linux-amd64 UTILISATEUR@100.64.0.2:/tmp/clawd-office
+ssh UTILISATEUR@100.64.0.2 'chmod +x /tmp/clawd-office && /tmp/clawd-office install-agent && rm /tmp/clawd-office'
+```
+
+`install-agent` fait tout dans le home de l'utilisateur, sans root :
+- il copie le binaire dans `~/.local/bin` ;
+- il écrit l'unité utilisateur `~/.config/systemd/user/clawd-office-agent.service`,
+  (avec les `--deny-ip` demandés) ;
+- il active et démarre le service.
+
+Il signale aussi si le linger n'est pas activé. Pour que le daemon tourne au
+boot sans session ouverte, il faut lancer une fois `sudo loginctl enable-linger $USER`.
+Le bureau web découvre la nouvelle machine en moins d'une minute.
+`install-agent --dry-run` affiche ce qui serait fait.
+
+Sur **une** machine (le serveur web), installe avec `--web`
+(`clawd-office install-agent --web`). Le bureau est alors disponible sur
+**http://<ip-netbird-de-cette-machine>:7878/**, joignable seulement depuis le
+mesh NetBird.
+
+Installation manuelle, équivalente :
+
+```sh
+install -Dm755 dist/clawd-office-linux-amd64 ~/.local/bin/clawd-office
+install -Dm644 contrib/systemd/clawd-office-agent.service ~/.config/systemd/user/clawd-office-agent.service
+systemctl --user daemon-reload && systemctl --user enable --now clawd-office-agent
+```
+
+Si NetBird démarre après le daemon, celui-ci réessaie toutes les 10 s.
+
+Options du daemon :
+- `--iface wt0`, `--port 7878` et `--interval 1s` ;
+- `--web` et `--config` (le fichier `agents.toml` à utiliser pour le web) ;
+- `--deny-ip IP` pour refuser une IP ;
+- `--listen IP:PORT` pour donner une adresse exacte (les adresses génériques
+  sont refusées).
+
+### Sur ta machine (TUI)
+
+```sh
+install -Dm644 examples/agents.toml ~/.config/clawd-office/agents.toml   # puis adapte
+clawd-office                 # TUI : q quitter, ↑↓ défiler, o machines hors ligne
+clawd-office --plain         # une ligne par agent
+watch -n2 clawd-office --plain
+clawd-office --local         # seulement cette machine, sans réseau
+clawd-office --256           # force 256 couleurs (truecolor auto si COLORTERM=truecolor)
+```
+
+## Parler aux Claudes : le jeton
+
+```sh
+clawd-office talk-token                 # sur le serveur web : crée le jeton (ou l'affiche) dans ~/.config/clawd-office/talk.token
+clawd-office talk-token --set <jeton>   # sur chaque autre machine : le même jeton
+```
+
+Pas besoin de redémarrer : le fichier est relu à chaque requête. Le binaire
+doit être à jour sur la machine du Claude, et l'unité ne doit plus contenir
+`PrivateTmp=yes` (une réinstallation avec `install-agent` s'en charge). Ensuite,
+dans la page : clic sur un Claude → « 💬 voir · parler » → colle le jeton une fois.
+Pour tout couper sur une machine : `rm ~/.config/clawd-office/talk.token`.
+
+## Configuration : `~/.config/clawd-office/agents.toml`
+
+Ce fichier donne un nom, un rôle et un service à chaque machine (clé : nom
+court NetBird) et à chaque dossier de projet (le plus profond qui correspond
+l'emporte). `~/x` correspond à `/home/<n'importe qui>/x`, ce qui permet
+d'utiliser le même fichier sur toutes les machines. Voir
+[`examples/agents.toml`](examples/agents.toml), un exemple avec un projet fictif
+« acme » (`acme-core`, `acme-api`, `acme-demo`…).
+
+## Statut du code
+
+Projet perso, fan-art non officiel. Pas encore de licence pour le code Go : tous droits réservés tant qu'aucun fichier `LICENSE` n'est ajouté. Les sprites restent sous CC BY-NC-SA quoi qu'il arrive (voir ci-dessous).
+
+## Sprites et licences
+
+- Les animations de Clawd viennent de
+  [alwinecor/clawd-stickers](https://github.com/alwinecor/clawd-stickers). Elles sont
+  converties en pixels terminal (demi-blocs `▀`) par `tools/spriteconv` et
+  embarquées avec `go:embed`.
+- Ces dessins sont sous **CC BY-NC-SA 4.0** : attribution obligatoire, **pas d'usage
+  commercial**, et partage dans les mêmes conditions. Les frames converties
+  (`internal/sprites/data/`) restent sous cette licence ; voir
+  [`NOTICE.md`](internal/sprites/data/NOTICE.md).
+- Le personnage de Clawd appartient à Anthropic. Ce projet est une création de fan
+  non officielle, sans lien avec Anthropic.
+
+Pour régénérer les sprites :
+
+```sh
+git clone https://github.com/alwinecor/clawd-stickers /tmp/clawd-stickers
+CLAWD_STICKERS=/tmp/clawd-stickers go generate ./internal/sprites
+```
+
+## Format des transcripts (pour la maintenance)
+
+Le format n'est pas documenté par Anthropic et évolue d'une version de Claude Code à l'autre. Le parseur ignore tout type d'enregistrement qu'il ne connaît pas.
+
+- `sessions/<pid>.json` contient `sessionId`, `cwd`, `status`, `waitingFor`, `statusUpdatedAt` et `procStart`. Ce dernier champ correspond au champ 22 de `/proc/<pid>/stat`, ce qui protège contre la réutilisation d'un PID.
+- `projects/<cwd avec chaque caractère non alphanumérique remplacé par ->/<sessionId>.jsonl` contient une ligne JSON par enregistrement. Seuls les enregistrements `assistant` et `user` (hors `isSidechain`) sont lus :
+  - `assistant` porte des blocs `tool_use` avec `id`, `name` et `input.file_path`, `notebook_path` ou `path` ;
+  - `user` porte des blocs `tool_result` avec `tool_use_id` et `is_error`.

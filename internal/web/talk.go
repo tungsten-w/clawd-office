@@ -1,0 +1,68 @@
+package web
+
+import (
+	"io"
+	"net/http"
+	"regexp"
+	"time"
+
+	"github.com/tungsten-w/clawd-office/internal/mesh"
+	"github.com/tungsten-w/clawd-office/internal/talk"
+)
+
+var machineRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+var talkClient = &http.Client{Timeout: 8 * time.Second}
+
+// talkProxy relays /mesh/talk/{machine}/... to the /talk/... routes of that
+// machine's daemon (this one for the local machine). The token is checked
+// here and again by the daemon that answers.
+func talkProxy(agg *mesh.Aggregator, local http.Handler, tokenPath string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		authorized, on := talk.Authorized(r, tokenPath)
+		if !on {
+			http.Error(w, "talk disabled (no talk.token on the web server)", http.StatusNotFound)
+			return
+		}
+		if !authorized {
+			http.Error(w, "bad token", http.StatusUnauthorized)
+			return
+		}
+		name, rest := r.PathValue("machine"), r.PathValue("rest")
+		if !machineRe.MatchString(name) {
+			http.Error(w, "bad machine", http.StatusBadRequest)
+			return
+		}
+		addr, self, ok := agg.Locate(name)
+		if !ok {
+			http.Error(w, "unknown machine", http.StatusNotFound)
+			return
+		}
+		path := "/talk/" + rest
+		if self {
+			r2 := r.Clone(r.Context())
+			r2.URL.Path, r2.URL.RawPath = path, ""
+			local.ServeHTTP(w, r2)
+			return
+		}
+		req, err := http.NewRequestWithContext(r.Context(), r.Method, "http://"+addr+path, http.MaxBytesReader(w, r.Body, 64<<10))
+		if err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		req.Header.Set(talk.Header, r.Header.Get(talk.Header))
+		req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
+		res, err := talkClient.Do(req)
+		if err != nil {
+			http.Error(w, "daemon "+name+" unreachable", http.StatusBadGateway)
+			return
+		}
+		defer res.Body.Close()
+		if ct := res.Header.Get("Content-Type"); ct != "" {
+			w.Header().Set("Content-Type", ct)
+		}
+		w.WriteHeader(res.StatusCode)
+		io.Copy(w, io.LimitReader(res.Body, 4<<20))
+	}
+}

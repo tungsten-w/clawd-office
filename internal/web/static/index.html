@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clawd-office</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 9' shape-rendering='crispEdges'%3E%3Crect x='2' width='11' height='7' fill='%23d77757'/%3E%3Crect y='3' width='15' height='2' fill='%23d77757'/%3E%3Crect x='5' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='11' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='3' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='5' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='9' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='11' y='7' width='1' height='2' fill='%23d77757'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><canvas id="logo" width="15" height="9"></canvas><span>clawd-office</span></div>
+  <nav class="modes" role="tablist" aria-label="Mode">
+    <button id="mode-live" role="tab" aria-selected="true" class="on" title="Le bureau en direct">🏢 Bureau</button>
+    <button id="mode-deco" role="tab" aria-selected="false" title="Déplacer, ranger et ajouter des meubles (touche D)">🍃 Déco</button>
+  </nav>
+  <div id="stats" class="stats"></div>
+  <div class="right">
+    <span id="weather" class="chip" title="Météo (change toutes les 5 min)"></span>
+    <label class="toggle"><input type="checkbox" id="names" checked> noms</label>
+    <button id="fs-btn" class="chip fs-btn" title="Plein écran (touche F)">⛶ plein écran</button>
+    <span id="conn" class="conn">connexion…</span>
+  </div>
+</header>
+<main class="layout">
+  <section id="rooms" class="rooms"></section>
+  <aside class="side">
+    <div id="inspector" class="panel inspector hidden">
+      <div class="panel-title"><span>Agent</span><button id="close-insp" title="Fermer (Échap ou clic à côté)" aria-label="Fermer">×</button></div>
+      <div class="insp-body">
+        <canvas id="sticker" width="23" height="24"></canvas>
+        <dl id="insp-fields"></dl>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title"><span>Journal du bureau</span></div>
+      <ol id="feed" class="feed"></ol>
+    </div>
+    <div id="offline" class="panel offline hidden">
+      <div class="panel-title"><span>Machines sans daemon</span></div>
+      <ul id="offline-list"></ul>
+      <p class="hint">Pour les ajouter : <code>clawd-office install-agent</code> sur la machine (voir README).</p>
+    </div>
+  </aside>
+</main>
+<footer class="foot">Clawd © Anthropic · animations <a href="https://github.com/alwinecor/clawd-stickers">clawd-stickers</a> (CC BY-NC-SA 4.0) · fan-art non officiel</footer>
+<div id="talk" class="talk hidden" role="dialog" aria-label="Parler à un Claude">
+  <div class="talk-head">
+    <div class="talk-who"><b id="talk-name"></b> <span id="talk-meta"></span></div>
+    <div class="talk-tabs"><button data-tab="conv" class="on">Conversation</button><button data-tab="screen">Écran</button></div>
+    <button id="talk-close" class="talk-x" title="Fermer (Échap ou clic à côté)" aria-label="Fermer">×</button>
+  </div>
+  <div id="talk-body" class="talk-body"></div>
+  <form id="talk-auth" class="talk-auth hidden">
+    <p>Il faut le jeton <code>talk.token</code> pour lire et écrire aux Claudes. Sur la machine qui sert la page web : <code>clawd-office talk-token</code></p>
+    <input id="talk-token" type="password" autocomplete="off" placeholder="jeton">
+    <button type="submit">OK</button>
+    <span id="talk-auth-err" class="talk-err"></span>
+  </form>
+  <div id="talk-foot" class="talk-foot">
+    <div class="talk-keys">
+      <button data-key="Escape" title="Interrompre (Échap)">Échap</button>
+      <button data-key="Enter">Entrée</button>
+      <button data-key="Up">↑</button><button data-key="Down">↓</button>
+      <button data-key="Tab" title="Tab">⇥</button><button data-key="BTab" title="Maj+Tab (mode)">⇤</button>
+      <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+      <span id="talk-status" class="talk-status"></span>
+    </div>
+    <form id="talk-form" class="talk-form">
+      <textarea id="talk-input" rows="2" placeholder="Écris-lui… (Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne)"></textarea>
+      <button type="submit">Envoyer</button>
+    </form>
+  </div>
+</div>
+<button id="fs-exit" class="fs-exit" title="Quitter le plein écran (Échap)">×</button>
+<script src="app.js"></script>
+<script src="deco.js"></script>
+</body>
+</html>
