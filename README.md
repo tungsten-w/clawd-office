@@ -477,7 +477,11 @@ panneau a cinq onglets :
   un autre meuble, un mur, une chaise, la porte ou un endroit où les Claudes
   vont. **Clic** pour le poser (petit son, étincelles), ou glisser-déposer.
   **Échap** : il revient à sa place. **Clic droit**, **R** ou **Suppr** : au
-  rangement.
+  rangement. **T**, la molette ou **⟳ Tourner** : un quart de tour (Maj+T
+  dans l'autre sens), comme dans les jeux de déco : on voit le meuble de
+  face, de profil ou de dos, et son emprise au sol tourne avec lui. Les
+  objets du catalogue et les cloisons tournent ; les meubles d'origine du
+  bureau non.
 - **📖 Catalogue** : **159 objets** en 12 catégories (bureau, salon, cuisine,
   plantes, jeux, musique, sport, tech, rangement, déco, dehors, cloisons),
   avec une recherche. Piano, billard, flipper, batterie, frigo, distributeurs,

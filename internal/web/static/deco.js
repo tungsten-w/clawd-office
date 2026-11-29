@@ -115,9 +115,12 @@
   const num = (v, d) => (Number.isFinite(v) ? v : d);
   const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
   // A catalogue spec (or a saved entry) for a kind: legacy kind, obj:<id>, or seg.
-  function specOf(kind, color, w, d) {
+  function specOf(kind, color, w, d, rot) {
     if (kind === 'seg') return { kind: 'obj', obj: 'seg', w: clampN(num(w, 24), 2, 400), d: clampN(num(d, 2), 2, 400), solid: true };
-    if (kind.startsWith('obj:')) { const o = OBJ.get(kind.slice(4)); return o ? { kind: 'obj', obj: o.id, w: o.w, d: o.d, solid: o.solid !== false && !o.flat, flat: !!o.flat } : null; }
+    if (kind.startsWith('obj:')) {
+      const o = OBJ.get(kind.slice(4)), r = (Math.round(num(rot, 0)) % 4 + 4) % 4;
+      return o ? { kind: 'obj', obj: o.id, w: r % 2 ? o.d : o.w, d: r % 2 ? o.w : o.d, rot: r, solid: o.solid !== false && !o.flat, flat: !!o.flat } : null;
+    }
     const s = LEGACY.find((c) => c.kind === kind && (!color || c.color === color)) || LEGACY.find((c) => c.kind === kind);
     return s ? { ...s, color: color || s.color } : null;
   }
@@ -125,11 +128,12 @@
   function makeItem(spec, id) {
     const it = { kind: spec.kind, x: num(spec.x, 0), y: num(spec.y, 0), w: spec.w, d: spec.d, depth: 0, solid: !!spec.solid, id };
     if (spec.obj) it.obj = spec.obj;
+    if (spec.rot) it.rot = spec.rot;
     if (spec.flat) { it.flat = true; it.depth = -1; it.solid = false; }
     if (spec.color) it.color = spec.color;
     return it;
   }
-  const entryOf = (it) => ({ kind: savedKind(it), ...(it.color ? { color: it.color } : {}), ...(it.obj === 'seg' ? { w: it.w, d: it.d } : {}) });
+  const entryOf = (it) => ({ kind: savedKind(it), ...(it.color ? { color: it.color } : {}), ...(it.obj === 'seg' ? { w: it.w, d: it.d } : {}), ...(it.rot ? { rot: it.rot } : {}) });
 
   // Office size added in the Map tab (read by Room.layout()).
   D.extra = (room) => { const m = conf(room.name).map; return { w: clampN(num(m.w, 0), 0, 400), d: clampN(num(m.d, 0), 0, 200) }; };
@@ -152,7 +156,7 @@
       return true;
     });
     for (const a of c.added) {
-      const spec = a && a.uid && typeof a.kind === 'string' && specOf(a.kind, a.color, a.w, a.d);
+      const spec = a && a.uid && typeof a.kind === 'string' && specOf(a.kind, a.color, a.w, a.d, a.rot);
       if (spec) room.items.push(makeItem({ ...spec, x: a.x, y: a.y }, 'add:' + a.uid));
     }
     if (!room.decoBound) bind(room);
@@ -255,12 +259,66 @@
     }
   }
   function wallPal(room) { const m = conf(room.name).map; return WALLS[m.wall] || WALLS.lavender; }
+  // ── rotation (a quarter turn at a time, clockwise seen from above) ──
+  // 1: the front turns to face right; 2: it faces the wall; 3: it faces left.
+  function rotPt(r, w, d, x, y) { return r === 1 ? [y, w - x] : r === 2 ? [w - x, d - y] : r === 3 ? [d - y, x] : [x, y]; }
+  function rotRect(r, w, d, x, y, bw, bd) {
+    return r === 1 ? [y, w - x - bw, bd, bw] : r === 2 ? [w - x - bw, d - y - bd, bw, bd] : r === 3 ? [d - y - bd, x, bd, bw] : [x, y, bw, bd];
+  }
+  const backOf = (c) => (typeof c === 'string' && c[0] === '#' && c.length === 7 ? shade(c, -0.45) : '#2b2e3f');
+  const rotCache = new Map();
+  // The parts of def turned r quarters, sorted back to front for the painter.
+  function rotatedParts(def, r) {
+    const key = def.id + ':' + r;
+    if (rotCache.has(key)) return rotCache.get(key);
+    const W = def.w, Dd = def.d, out = [];
+    def.parts.forEach((p, i) => {
+      let q = null, k = 0, rank = 0;
+      switch (p[0]) {
+        case 'b': { const [x, y, bw, bd] = rotRect(r, W, Dd, p[1], p[2], p[4], p[5]); q = ['b', x, y, p[3], bw, bd, ...p.slice(6)]; k = y + bd; break; }
+        case 't': { const [x, y, bw, bd] = rotRect(r, W, Dd, p[1], p[2], p[3], p[4]); q = ['t', x, y, bw, bd, p[5], p[6]]; k = y + bd; rank = 0.5; break; }
+        case 'wall': case 'glass': { const [x, y, bw, bd] = rotRect(r, W, Dd, p[1], p[2], p[3], p[4]); q = [p[0], x, y, bw, bd, p[5]]; k = y + bd; break; }
+        case 'p': case 'l': case 'd': case 'c': case 's': {
+          const [x, y] = rotPt(r, W, Dd, p[1], p[2]); q = [p[0], x, y, ...p.slice(3)];
+          k = p[0] === 'l' ? 1000 + y : p[0] === 'c' ? y + p[4] * K : y; rank = p[0] === 'd' ? 2 : p[0] === 'l' ? 3 : 0.5;
+          break;
+        }
+        case 'o': { const [x, y] = rotPt(r, W, Dd, p[1], p[2]), odd = r % 2; q = ['o', x, y, p[3], odd ? p[5] : p[4], odd ? p[4] : p[5], p[6]]; k = y + (odd ? p[4] : p[5]); rank = 1; break; }
+        case 'f': {
+          const yp = p[6] ?? Dd, onFront = yp >= Dd - 0.01;
+          if (r === 1) { q = ['sf', yp, W - p[2], W - p[1], p[3], p[4], p[5]]; k = 999; rank = 1; } // on the right face: over its box
+          else if (r === 2 && !onFront) { q = ['f', W - p[2], W - p[1], p[3], p[4], backOf(p[5]), Dd - yp]; k = Dd - yp; rank = 1; }
+          else if (r === 3 && !onFront) { q = ['sf', Dd - yp, p[1], p[2], p[3], p[4], backOf(p[5])]; k = p[2]; rank = 1; }
+          break;
+        }
+        case 'k': if (r === 1) { q = ['ks', p[5] ?? Dd, W - p[2], W - p[1], p[3], p[4]]; k = 999; rank = 1; } break;
+        // text stays on the front: hidden once turned
+      }
+      if (q) out.push({ q, k, rank, i });
+    });
+    out.sort((a, b) => a.k - b.k || a.rank - b.rank || a.i - b.i);
+    const parts = out.map((o) => o.q);
+    rotCache.set(key, parts);
+    return parts;
+  }
+  const canTurn = (it) => it && it.kind === 'obj';
   D.drawObj = function (room, g, it, t) {
     const def = it.obj === 'seg' ? { parts: [['wall', 0, 0, it.w, it.d, SEG_H]] } : OBJ.get(it.obj);
     if (!def) return;
     const X = it.x, Y = it.y, Dp = it.d, seed = Math.abs(X * 7 + Y * 13) % 11;
-    for (const p of def.parts) {
+    const parts = it.rot && it.obj !== 'seg' ? rotatedParts(def, it.rot) : def.parts;
+    for (const p of parts) {
       switch (p[0]) {
+        case 'sf': fillPoly(g, [P(X + p[1], Y + p[2], p[5]), P(X + p[1], Y + p[3], p[5]), P(X + p[1], Y + p[3], p[4]), P(X + p[1], Y + p[2], p[4])], col(p[6], t, seed)); break;
+        case 'ks': {
+          const xp = X + p[1], cols = ['#e06c75', '#88c0d0', '#ebcb8b', '#a3be8c', '#c79bd8', '#f0a35e', '#7fb4d6'];
+          for (let b = 0, y = p[2]; y < p[3] - 1; b++) {
+            const w = 1.5 + (hash(it.id + b) % 2) * 0.5, h = p[5] * (0.7 + (hash(b + it.id) % 4) * 0.1);
+            fillPoly(g, [P(xp, Y + y, p[4] + h), P(xp, Y + y + w, p[4] + h), P(xp, Y + y + w, p[4]), P(xp, Y + y, p[4])], cols[(b + seed) % cols.length]);
+            y += w + 0.4;
+          }
+          break;
+        }
         case 'b': box(g, X + p[1], Y + p[2], p[3], p[4], p[5], p[6], col(p[7], t, seed), p[8] && col(p[8], t, seed), p[9] && col(p[9], t, seed)); break;
         case 'f': { const y = Y + (p[6] ?? Dp); fillPoly(g, [P(X + p[1], y, p[4]), P(X + p[2], y, p[4]), P(X + p[2], y, p[3]), P(X + p[1], y, p[3])], col(p[5], t, seed)); break; }
         case 't': fillPoly(g, [P(X + p[1], Y + p[2], p[5]), P(X + p[1] + p[3], Y + p[2], p[5]), P(X + p[1] + p[3], Y + p[2] + p[4], p[5]), P(X + p[1], Y + p[2] + p[4], p[5])], col(p[6], t, seed)); break;
@@ -454,7 +512,7 @@
 
   // ── holding ──
   function pickUp(room, it, fx, fy, isNew) {
-    D.held = { room, it, ox: isNew ? it.w / 2 : fx - it.x, oy: isNew ? it.d / 2 : fy - it.y, from: { x: it.x, y: it.y }, isNew, moved: false, t0: performance.now() };
+    D.held = { room, it, ox: isNew ? it.w / 2 : fx - it.x, oy: isNew ? it.d / 2 : fy - it.y, from: { x: it.x, y: it.y, w: it.w, d: it.d, rot: it.rot || 0 }, isNew, moved: false, t0: performance.now() };
     it.lift = true;
     D.held.ok = fits(room, it);
     D.hover = null; D.hoverWall = null;
@@ -475,7 +533,7 @@
     if (h.wall) { if (!h.isNew) { h.e.x = h.from.x; h.e.z = h.from.z; } }
     else {
       if (h.isNew) h.room.items = h.room.items.filter((i) => i !== h.it);
-      else { h.it.x = h.from.x; h.it.y = h.from.y; }
+      else { h.it.x = h.from.x; h.it.y = h.from.y; h.it.w = h.from.w; h.it.d = h.from.d; if (h.from.rot) h.it.rot = h.from.rot; else delete h.it.rot; }
       h.it.lift = false;
     }
     D.held = null;
@@ -506,7 +564,10 @@
       setMove(c, it);
     } else if (it.id.startsWith('add:')) {
       const a = c.added.find((k) => 'add:' + k.uid === it.id);
-      if (a) { a.x = it.x; a.y = it.y; }
+      if (a) {
+        a.x = it.x; a.y = it.y;
+        if (it.obj === 'seg') { a.w = it.w; a.d = it.d; } else if (it.rot) a.rot = it.rot; else delete a.rot;
+      }
     } else setMove(c, it);
     it.lift = false;
     D.held = null;
@@ -514,6 +575,22 @@
     SFX.place();
     relayout(room);
     save();
+    renderPanel();
+  }
+  // Turn the piece in hand a quarter, around its centre (T, wheel, button).
+  function turn(dir = 1) {
+    const h = D.held;
+    if (!h || h.wall) return;
+    const it = h.it;
+    if (!canTurn(it)) { setStatus('Ce meuble-là ne tourne pas (seuls les objets du catalogue tournent).', true); SFX.nope(); return; }
+    const cx = it.x + it.w / 2, cy = it.y + it.d / 2;
+    if (it.obj !== 'seg') it.rot = (((it.rot || 0) + dir) % 4 + 4) % 4;
+    [it.w, it.d] = [it.d, it.w];
+    if (!it.rot) delete it.rot;
+    it.x = snap(cx - it.w / 2); it.y = snap(cy - it.d / 2);
+    h.ox = it.w / 2; h.oy = it.d / 2;
+    h.ok = fits(h.room, it); h.turned = performance.now();
+    blip([[880, 0.04], [1047, 0.06]], 'triangle', 0.05);
     renderPanel();
   }
   function setMove(c, it) {
@@ -690,6 +767,14 @@
       if (D.held) D.held.down = false;
     });
     cv.addEventListener('contextmenu', (e) => { if (D.on) e.preventDefault(); });
+    // Mouse wheel turns the piece in hand.
+    cv.addEventListener('wheel', (e) => {
+      if (!D.on || !D.held || D.held.wall || D.held.room !== room) return;
+      e.preventDefault();
+      const now = performance.now();
+      if (now - (D.lastWheel || 0) < 160) return;
+      D.lastWheel = now; turn(e.deltaY > 0 ? 1 : -1);
+    }, { passive: false });
   }
 
   // ── overlays (called from Room.render in déco mode) ──
@@ -775,7 +860,7 @@
   function wallName(e) { const d = WOBJ.get(e.kind); return d ? (d.neon ? 'Néon « ' + neonText(e) + ' »' : d.name) : 'Déco'; }
   const thumbs = new Map();
   function thumb(room, spec) {
-    const key = spec.kind + (spec.obj || '') + (spec.color || '') + (spec.obj === 'seg' ? spec.w + 'x' + spec.d : '');
+    const key = spec.kind + (spec.obj || '') + (spec.color || '') + (spec.rot ? '@' + spec.rot : '') + (spec.obj === 'seg' ? spec.w + 'x' + spec.d : '');
     if (thumbs.has(key)) return thumbs.get(key);
     const it = makeItem({ ...spec, x: 0, y: 0 }, 'thumb');
     const h = spec.flat ? 0 : heightOf(it), pad = 4;
@@ -876,10 +961,11 @@
     else if (act === 'stash') {
       const s = c.stash[i];
       if (s && s.wall) spawnWall(room, { kind: s.kind, x: 0, z: 0, ...(s.text ? { text: s.text } : {}), ...(s.color ? { color: s.color } : {}) }, 'stash', { stashIdx: i });
-      else { const spec = s && specOf(s.kind, s.color, s.w, s.d); if (spec) spawn(room, makeItem(spec, 'new:stash'), 'stash', { stashIdx: i }); }
+      else { const spec = s && specOf(s.kind, s.color, s.w, s.d, s.rot); if (spec) spawn(room, makeItem(spec, 'new:stash'), 'stash', { stashIdx: i }); }
     }
     else if (act === 'cancel') cancel();
     else if (act === 'place') { if (D.held) place(); }
+    else if (act === 'turn') turn(1);
     else if (act === 'store') { const h = D.held; if (h) { if (h.wall) storeWall(h.room, h.e); else store(h.room, h.it); } }
     else if (act === 'floor') { if (v === 'carpet') delete c.map.floor; else c.map.floor = v; D.bgVer++; room.bgKey = ''; save(); SFX.place(); renderPanel(); }
     else if (act === 'wallc') { if (v === 'lavender') delete c.map.wall; else c.map.wall = v; D.bgVer++; room.bgKey = ''; save(); SFX.place(); renderPanel(); }
@@ -922,12 +1008,12 @@
       const img = room ? (h.wall ? thumbWall(room, h.e) : thumb(room, h.it)) : '', name = h.wall ? wallName(h.e) : itemName(h.it);
       html = `<div class="deco-held"><img alt="" src="${img}"><div><b>${esc(name)}</b>
         <p>${h.ok ? (h.wall ? 'Glisse-la sur le mur et clique pour l\'accrocher.' : 'Glisse-le où tu veux et clique pour le poser.') : 'Ça ne rentre pas ici : trouve une place verte.'}</p></div>
-        <div class="deco-actions">${h.ok ? '<button data-act="place">✓ Poser ici</button>' : ''}<button data-act="cancel">↩ Annuler <kbd>Échap</kbd></button>${h.isNew === 'catalog' ? '' : '<button data-act="store">📦 Ranger <kbd>R</kbd></button>'}</div></div>`;
+        <div class="deco-actions">${h.ok ? '<button data-act="place">✓ Poser ici</button>' : ''}${!h.wall && canTurn(h.it) ? '<button data-act="turn">⟳ Tourner <kbd>T</kbd></button>' : ''}<button data-act="cancel">↩ Annuler <kbd>Échap</kbd></button>${h.isNew === 'catalog' ? '' : '<button data-act="store">📦 Ranger <kbd>R</kbd></button>'}</div></div>`;
     } else if (D.tab === 'move') {
       const hv = D.hover ? itemName(D.hover) : D.hoverWall ? wallName(D.hoverWall) : '';
       html = `<div class="deco-help"><p><b>Clique</b> sur un meuble (ou une déco du mur) pour le prendre, puis clique là où tu veux le poser (ou glisse-le).
         La place est <span class="ok">verte</span> quand il rentre, <span class="ko">rouge</span> quand il gêne.</p>
-        <p><b>Clic droit</b> ou <kbd>R</kbd> : ranger ce qui est survolé. Les Claudes suivent : le café, le canapé ou le ping-pong vont avec leur meuble.</p>
+        <p><kbd>T</kbd>, la molette ou ⟳ : tourner l'objet que tu tiens (Maj+T dans l'autre sens). <b>Clic droit</b> ou <kbd>R</kbd> : ranger ce qui est survolé. Les Claudes suivent : le café, le canapé ou le ping-pong vont avec leur meuble.</p>
         ${hv ? `<p class="deco-hover">👆 ${esc(hv)}</p>` : ''}
         <div class="deco-actions"><button data-act="reset">♻ Tout remettre comme avant</button></div></div>`;
     } else if (D.tab === 'catalog') {
@@ -953,7 +1039,7 @@
     } else {
       const items = room ? [...room.decoStored.map((it, i) => card(thumb(room, it), itemName(it), 'stored', i)), ...c.stash.map((s, i) => {
         if (s.wall) return WOBJ.get(s.kind) ? card(thumbWall(room, { ...s, x: 0, z: 0 }), wallName(s), 'stash', i) : '';
-        const spec = specOf(s.kind, s.color, s.w, s.d);
+        const spec = specOf(s.kind, s.color, s.w, s.d, s.rot);
         return spec ? card(thumb(room, spec), itemName(makeItem(spec, '')), 'stash', i) : '';
       })] : [];
       html = items.length ? `<div class="deco-grid">${items.join('')}</div>` : '<p class="deco-empty">Le rangement est vide. Clic droit sur un meuble ou une déco pour l\'y mettre.</p>';
@@ -999,6 +1085,7 @@
       e.preventDefault(); e.stopImmediatePropagation();
       return;
     }
+    if ((e.key === 't' || e.key === 'T') && D.held) { turn(e.shiftKey ? -1 : 1); e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.key === 'd' || e.key === 'D') { setMode(false); e.stopImmediatePropagation(); return; }
     if (e.key === 'f' || e.key === 'F') return; // full screen still works
     e.stopImmediatePropagation();
