@@ -442,7 +442,9 @@ class Room {
     // Right of the desks: the big tree (or the Christmas tree).
     const vx = 40 + cols * 48 + 16;
     // The boss office (glass walls) closes the room on the right.
-    const B = Math.max(240, doorX + 124, vx + 96), bx = B + 6, bossW = 76, bossD = 70;
+    // Extra room made in déco mode (Map tab).
+    const ex = window.Deco?.extra ? window.Deco.extra(this) : { w: 0, d: 0 };
+    const B = Math.max(240, doorX + 124, vx + 96) + ex.w, bx = B + 6, bossW = 76, bossD = 70;
     this.baseRW = B;
     this.boss = { x: bx, w: bossW, d: bossD };
     this.bossDoor = { x: bx + 8, w: 16, y: bossD };
@@ -451,7 +453,7 @@ class Room {
     const sy = bossD + 14, sD = bossD;
     this.studio = { x: bx, y: sy, w: bossW, d: sD };
     this.studioDoor = { x: bx + 8, w: 16, y: sy };
-    setGeometry(bx + bossW, Math.max(front + 44, sy + sD + 2)); // the map ends right under the studio
+    setGeometry(bx + bossW, Math.max(front + 44, sy + sD + 2) + ex.d); // the map ends right under the studio
     const treeY = 38;
     for (const c of [this.buf, this.bg]) if (c.width !== LW * RES || c.height !== LH * RES) { c.width = LW * RES; c.height = LH * RES; }
     this.door = { x: doorX, w: 22 };
@@ -698,25 +700,28 @@ class Room {
   // ── background: floor, walls, windows, door, clock face ──
   renderBackground(now) {
     const day = daylight(now);
-    const key = `${day.phase}${day.off ? '-off' : ''}|${this.nDesks}|${this.rackKey}|${RW}x${RD}`;
+    const key = `${day.phase}${day.off ? '-off' : ''}|${this.nDesks}|${this.rackKey}|${RW}x${RD}|${window.Deco?.bgKey ? window.Deco.bgKey(this) : ''}`;
     if (key === this.bgKey) return;
     this.bgKey = key; this.day = day;
     const g = this.bg.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.bg.width, this.bg.height); g.setTransform(RES, 0, 0, RES, 0, 0);
-    // Floor: carpet tiles.
-    for (let x = 0; x < RW; x += 14) for (let y = 0; y < RD; y += 14) {
+    // Floor: carpet tiles (or the floor chosen in déco mode).
+    const decoFloor = window.Deco?.drawFloor && window.Deco.drawFloor(this, g);
+    if (!decoFloor) for (let x = 0; x < RW; x += 14) for (let y = 0; y < RD; y += 14) {
       const alt = ((x / 14 + y / 14) % 2) === 0;
       fillPoly(g, [P(x, y), P(Math.min(x + 14, RW), y), P(Math.min(x + 14, RW), Math.min(y + 14, RD)), P(x, Math.min(y + 14, RD))], alt ? '#474a66' : '#42455f');
     }
     // Floor front edge.
     fillPoly(g, [P(0, RD), P(RW, RD), P(RW, RD, -5), P(0, RD, -5)], '#2a2c3d');
     // Back wall, baseboard and cap.
-    wallY(g, 0, RW, 0, WALL, '#c9c2d8');
-    wallY(g, 0, RW, 0, 4, '#7d7391');
-    wallY(g, 0, RW, WALL, WALL + 3, '#e7e1f0');
+    const wc = (window.Deco?.wallColors && window.Deco.wallColors(this)) || { wall: '#c9c2d8', base: '#7d7391', cap: '#e7e1f0', side: '#b3abc4', side2: '#a29ab4' };
+    wallY(g, 0, RW, 0, WALL, wc.wall);
+    window.Deco?.wallPattern?.(this, g);
+    wallY(g, 0, RW, 0, 4, wc.base);
+    wallY(g, 0, RW, WALL, WALL + 3, wc.cap);
     // Side walls, seen from above as thick bands.
-    box(g, -8, 0, 0, 8, RD, WALL + 3, '#e7e1f0', '#b3abc4', '#a29ab4');
-    box(g, RW, 0, 0, 8, RD, WALL + 3, '#e7e1f0', '#b3abc4', '#a29ab4');
+    box(g, -8, 0, 0, 8, RD, WALL + 3, wc.cap, wc.side, wc.side2);
+    box(g, RW, 0, 0, 8, RD, WALL + 3, wc.cap, wc.side, wc.side2);
     // Windows with a skyline.
     const dx = this.door.x;
     const wins = [[6, 42], [dx + 30, dx + 66]];
@@ -1320,6 +1325,8 @@ class Room {
         fillPoly(g, [P(it.x + 3, it.y + 3), P(it.x + it.w - 3, it.y + 3), P(it.x + it.w - 3, it.y + it.d - 3), P(it.x + 3, it.y + it.d - 3)], '#a06f8e');
         break;
       }
+      // Catalogue objects added in déco mode (objects.js, drawn by deco.js).
+      case 'obj': window.Deco?.drawObj?.(this, g, it, t); break;
     }
   }
 
@@ -2056,6 +2063,7 @@ class Room {
     g.setTransform(RES, 0, 0, RES, 0, 0);
     this.drawClock(g, now);
     this.drawBoardMarks(g);
+    window.Deco?.drawWall?.(this, g, t); // posters, neons… hung in déco mode
     this.drawDoor(g, t);
     this.nightEv = this.nightEvents(now);
     this.drawWeather(g, t);
@@ -2092,6 +2100,7 @@ class Room {
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
       this.drawNightLights(g, t);
     }
+    window.Deco?.afterNight?.(this, g, t);
     if (this.flash) { g.globalAlpha = 0.1; rect(g, 0, 0, LW, LH, '#e8eeff'); g.globalAlpha = 1; }
     this.drawLimitPanel(g, t, now);
     const alert = this.limitInfo().n > 0;

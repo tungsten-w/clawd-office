@@ -468,29 +468,49 @@ Un récapitulatif, pour ne rien rater :
 
 En haut, à côté du logo, deux onglets : **🏢 Bureau** (le bureau en direct)
 et **🍃 Déco** (touche D, ou `#deco` dans l'URL). En mode déco, on réaménage
-le bureau directement dans la page, comme dans un jeu de décoration :
+le bureau directement dans la page, comme dans un jeu de décoration. Le
+panneau a cinq onglets :
 
-- **Survole** un meuble : une flèche jaune rebondit au-dessus, avec son nom,
-  et sa place au sol s'allume.
-- **Clic** : le meuble s'envole (il flotte avec une ombre au sol). Déplace la
-  souris : il suit une grille de tuiles. Sa place au sol est **verte** s'il
-  rentre, **rouge** s'il touche un autre meuble, un mur, une chaise, la porte
-  ou un endroit où les Claudes vont. **Clic** pour le poser : petit son,
-  quelques étincelles. On peut aussi le glisser-déposer.
-- **Échap** : il revient à sa place. **Clic droit**, **R** ou **Suppr** : il
-  part au **📦 Rangement** ; un clic dans le rangement le ressort.
-- **📖 Catalogue** : plantes, poufs de couleur, lampadaire, portemanteau,
-  aquarium, borne d'arcade, bibliothèque, poubelles, fontaine, espresso,
-  statue, canapé, ping-pong, arbre-banc, tapis… Un clic : le meuble est dans
-  ta main, à poser.
-- **Les Claudes suivent** : le café va avec le comptoir, la fontaine avec la
-  fontaine, la sieste avec le canapé et les poufs, la partie avec le
-  ping-pong, l'arcade, les livres, le banc de l'arbre. Un meuble rangé, c'est
-  une activité de moins ; un Claude assis sur un meuble qu'on déplace se lève.
-- **♻ Tout remettre comme avant** : retour au bureau d'origine (les meubles
-  ajoutés vont au rangement).
-- Bureaux, chaises, racks, vitres et murs ne bougent pas (ils suivent le
-  nombre de Claudes et de machines).
+- **✋ Déplacer** : survole un meuble (ou une déco du mur) : une flèche jaune
+  rebondit au-dessus avec son nom. **Clic** : il s'envole et suit la souris
+  sur une grille ; sa place est **verte** s'il rentre, **rouge** s'il touche
+  un autre meuble, un mur, une chaise, la porte ou un endroit où les Claudes
+  vont. **Clic** pour le poser (petit son, étincelles), ou glisser-déposer.
+  **Échap** : il revient à sa place. **Clic droit**, **R** ou **Suppr** : au
+  rangement.
+- **📖 Catalogue** : **159 objets** en 12 catégories (bureau, salon, cuisine,
+  plantes, jeux, musique, sport, tech, rangement, déco, dehors, cloisons),
+  avec une recherche. Piano, billard, flipper, batterie, frigo, distributeurs,
+  cheminée qui crépite, jukebox qui clignote, T-rex en carton, arbre à chat,
+  fontaine, parasol… Un clic : l'objet arrive sur la place libre la plus
+  proche, il n'y a plus qu'à cliquer sur **✓ Poser ici** ou à le déplacer.
+  On en met autant qu'on veut.
+- **🖼 Mur** : 29 décos pour le mur du fond (posters, tableaux, diplôme,
+  étagère, plante suspendue, horloge à l'heure réelle, calendrier, carte,
+  télé, miroir, liège, fléchettes, vinyles, guitare, fanions, applique, panneau
+  EXIT, kanban, photos…) et un **néon à texte libre** (24 caractères, 7
+  couleurs) qui grésille et brille la nuit. Les fenêtres, le tableau blanc,
+  les racks, la porte et le tableau de Clawd I restent dégagés. Pour avoir
+  plus de mur : onglet Map, Largeur.
+- **🗺 Map** :
+  - **sol** de tout le bureau : moquette (3 couleurs), parquet, bois foncé,
+    carrelage, damier, tomettes, béton ciré, marbre, gazon, sable, eau, sol
+    sportif, lave ;
+  - **couleur des murs** : lavande, blanc, sauge, menthe, pêche, terracotta,
+    soleil, bleu nuit, anthracite, brique, lambris ;
+  - **taille du bureau** : jusqu'à +240 en largeur et +120 en profondeur ;
+  - **🖌 peindre des tuiles** une par une (cliquer-glisser), gomme comprise ;
+  - **🧱 tracer une cloison** : appuyer, glisser, relâcher ; les Claudes la
+    contournent.
+- **📦 Rangement** : tout ce qui a été rangé, prêt à ressortir.
+
+**Les Claudes suivent** : le café va avec le comptoir, la fontaine avec la
+fontaine, la sieste avec le canapé et les poufs, la partie avec le ping-pong,
+l'arcade, les livres, le banc de l'arbre. Un meuble rangé, c'est une activité
+de moins ; un Claude assis sur un meuble qu'on déplace se lève. **♻ Tout
+remettre comme avant** rend le bureau d'origine (les ajouts vont au
+rangement). Bureaux, chaises, racks et vitres ne bougent pas (ils suivent le
+nombre de Claudes et de machines).
 
 Le décor est enregistré sur le serveur web, dans
 `~/.config/clawd-office/deco.json`, et **partagé** : tous ceux qui ouvrent le
@@ -498,7 +518,8 @@ bureau voient le même (mis à jour toutes les 15 s). S'il existe un
 `talk.token`, il faut ce jeton pour enregistrer (la page le demande) ; la
 lecture reste libre. L'unité systemd a le droit d'écrire dans ce seul dossier
 (`ReadWritePaths`). Sans serveur compatible, le décor reste dans le
-navigateur.
+navigateur. Les objets sont décrits en quelques lignes chacun dans
+`internal/web/static/objects.js` : en ajouter un, c'est ajouter une ligne.
 
 ### Aperçus sans tes vrais agents
 

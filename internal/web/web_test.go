@@ -23,6 +23,8 @@ func TestRoutes(t *testing.T) {
 		{"/", "text/html", "app.js"},
 		{"/app.js", "javascript", "class Room"},
 		{"/style.css", "text/css", ".room"},
+		{"/deco.js", "javascript", "window.Deco"},
+		{"/objects.js", "javascript", "DECO_OBJECTS"},
 		{"/sprites/working.json", "application/json", `"frames"`},
 		{"/mesh", "application/json", `"machines"`},
 	}
