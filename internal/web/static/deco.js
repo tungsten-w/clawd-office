@@ -195,7 +195,15 @@
     if (!text || text === D.lastText) return;
     try {
       const j = JSON.parse(text);
-      if (j && j.rooms && typeof j.rooms === 'object') { D.data = j.rooms; D.lastText = text; relayoutAll(); }
+      if (!j || !j.rooms || typeof j.rooms !== 'object') return;
+      // Work saved only in this browser (before saving was open to all)
+      // goes up to the server the first time it finds it empty.
+      if (D.remote && !D.lastText && !Object.keys(j.rooms).length) {
+        let mine = null;
+        try { mine = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch (_) { /* ignore */ }
+        if (mine && typeof mine === 'object' && Object.keys(mine).length) { D.data = mine; D.lastText = text; relayoutAll(); save(); return; }
+      }
+      D.data = j.rooms; D.lastText = text; relayoutAll();
     } catch (_) { /* keep the current layout */ }
   }
   function save() {
@@ -205,7 +213,7 @@
       try { localStorage.setItem(LS_KEY, JSON.stringify(D.data)); } catch (_) { /* private mode */ }
       if (!D.remote) { setStatus('✓ enregistré dans ce navigateur'); return; }
       try {
-        const r = await fetch('deco', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Clawd-Token': talkToken() }, body });
+        const r = await fetch('deco', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
         if (r.status === 401) { D.needToken = true; setStatus('jeton requis pour enregistrer', true); return; }
         if (r.status === 404 || r.status === 405) { D.remote = false; setStatus('✓ enregistré dans ce navigateur'); return; }
         if (r.status === 413) { setStatus('⚠ trop de choses à enregistrer', true); return; }

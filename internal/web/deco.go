@@ -9,18 +9,17 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-
-	"github.com/tungsten-w/clawd-office/internal/talk"
 )
 
 // decoStore keeps the office decoration made in the web "déco" mode
 // (furniture moved, stored or added), shared by every viewer. It lives in
-// deco.json next to the talk token. When a talk token exists, saving needs
-// it; reading is public like the rest of the office.
+// deco.json next to the talk token. Reading and saving are open to whoever
+// can open the office (the NetBird mesh, minus --deny-ip): it is only
+// furniture, bounded in size, and never touches the Claude sessions — the
+// talk token keeps guarding those.
 type decoStore struct {
-	mu        sync.Mutex
-	path      string
-	tokenPath string
+	mu   sync.Mutex
+	path string
 }
 
 const decoMax = 256 << 10
@@ -32,7 +31,7 @@ func newDecoStore(tokenPath string) *decoStore {
 			dir = filepath.Join(d, "clawd-office")
 		}
 	}
-	return &decoStore{path: filepath.Join(dir, "deco.json"), tokenPath: tokenPath}
+	return &decoStore{path: filepath.Join(dir, "deco.json")}
 }
 
 func (s *decoStore) get(w http.ResponseWriter, r *http.Request) {
@@ -48,24 +47,11 @@ func (s *decoStore) get(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	_, _, on := s.auth(r)
-	if on {
-		w.Header().Set("X-Clawd-Deco-Auth", "token")
-	}
 	w.Write(b)
-}
-
-func (s *decoStore) auth(r *http.Request) (ok bool, authorized bool, on bool) {
-	authorized, on = talk.Authorized(r, s.tokenPath)
-	return !on || authorized, authorized, on
 }
 
 func (s *decoStore) put(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if ok, _, _ := s.auth(r); !ok {
-		http.Error(w, "bad token", http.StatusUnauthorized)
-		return
-	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, decoMax))
 	if err != nil {
 		http.Error(w, "too big", http.StatusRequestEntityTooLarge)

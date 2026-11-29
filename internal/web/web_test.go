@@ -114,11 +114,9 @@ func TestDeco(t *testing.T) {
 	if c, _ := do("PUT", `nope`, ""); c != 400 {
 		t.Errorf("bad json: %d", c)
 	}
+	// The talk token guards the sessions, not the furniture.
 	os.WriteFile(tokPath, []byte("0123456789abcdef0123\n"), 0o600)
-	if c, _ := do("PUT", room, "nope"); c != 401 {
-		t.Errorf("bad token: %d", c)
-	}
-	if c, _ := do("PUT", room, "0123456789abcdef0123"); c != 204 {
-		t.Errorf("good token: %d", c)
+	if c, _ := do("PUT", room, ""); c != 204 {
+		t.Errorf("save with a talk token around: %d", c)
 	}
 }

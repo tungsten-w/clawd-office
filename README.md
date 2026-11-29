@@ -518,9 +518,12 @@ nombre de Claudes et de machines).
 
 Le décor est enregistré sur le serveur web, dans
 `~/.config/clawd-office/deco.json`, et **partagé** : tous ceux qui ouvrent le
-bureau voient le même (mis à jour toutes les 15 s). S'il existe un
-`talk.token`, il faut ce jeton pour enregistrer (la page le demande) ; la
-lecture reste libre. L'unité systemd a le droit d'écrire dans ce seul dossier
+bureau voient le même (mis à jour toutes les 15 s). Chaque changement est
+enregistré tout de suite, **sans jeton** : ce ne sont que des meubles (taille
+limitée, rien à voir avec les sessions), ouverts à qui peut ouvrir le bureau
+(le mesh NetBird, moins les `--deny-ip`). Le `talk.token` ne protège que la
+lecture et l'écriture dans les sessions. Un décor resté dans un navigateur
+est envoyé au serveur la première fois qu'il le trouve vide. L'unité systemd a le droit d'écrire dans ce seul dossier
 (`ReadWritePaths`). Sans serveur compatible, le décor reste dans le
 navigateur. Les objets sont décrits en quelques lignes chacun dans
 `internal/web/static/objects.js` : en ajouter un, c'est ajouter une ligne.
