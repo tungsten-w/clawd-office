@@ -2476,7 +2476,7 @@ class Bot {
   // Already in the office when the page opens: skip the walk from the door.
   placeAtHome() {
     const st = this.agent.state, d = this.desk();
-    const p = st === 'waiting' ? d.stand : DESK_STATES.has(st) ? d.seat : pick([d.seat, this.room.pois.window1, this.room.pois.board, this.room.pois.coffee]);
+    const p = st === 'waiting' ? d.stand : DESK_STATES.has(st) ? d.seat : pick([d.seat, this.room.pois.window1, this.room.pois.board, this.room.pois.coffee].filter(Boolean));
     this.x = p.x; this.y = p.y; this.alpha = 1;
   }
 
@@ -2545,7 +2545,7 @@ class Bot {
       // Long inactive: naps, but also hobbies. More naps at night.
       const pNap = h >= 22 || h < 7 ? 0.7 : h >= 13 && h < 15 ? 0.45 : 0.25;
       if (Math.random() < pNap) {
-        const spot = ['couchL', 'couchR', 'bean1', 'bean2'].find((k) => !room.poiTaken.has(k));
+        const spot = ['couchL', 'couchR', 'bean1', 'bean2'].find((k) => room.pois[k] && !room.poiTaken.has(k));
         if (spot) { room.poiTaken.set(spot, this.id); this.goTo(room.pois[spot], { kind: 'sleep', z: room.pois[spot].z || 5, poi: spot, dur: rnd(25, 60) }); }
         else this.goTo(this.desk().seat, { kind: 'deskSleep', dur: rnd(20, 40) });
         return;
@@ -3252,8 +3252,11 @@ function frame(nowMs) {
   // Simulate every frame, draw at ~30 fps (pixel art does not need more).
   const draw = nowMs - lastDraw > 30;
   if (draw) lastDraw = nowMs;
-  for (const r of rooms.values()) { r.tick(dt, t); if (draw) r.render(t, now, showNames); }
-  drawSticker(t);
+  for (const r of rooms.values()) {
+    try { r.tick(dt, t); if (draw) r.render(t, now, showNames); }
+    catch (err) { if (nowMs - (frame.lastErr || 0) > 5000) { frame.lastErr = nowMs; console.error('[clawd] frame', err); } }
+  }
+  try { drawSticker(t); } catch (_) { /* never stop the loop */ }
   if (nowMs - lastWeatherUi > 2000) {
     lastWeatherUi = nowMs;
     const w = WEATHERS[weatherNow()], el = document.getElementById('weather');
