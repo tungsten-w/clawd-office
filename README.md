@@ -479,7 +479,11 @@ panneau a cinq onglets :
   **Échap** : il revient à sa place. **Clic droit**, **R** ou **Suppr** : au
   rangement. **T**, la molette ou **⟳ Tourner** : un quart de tour (Maj+T
   dans l'autre sens), comme dans les jeux de déco : on voit le meuble de
-  face, de profil ou de dos, et son emprise au sol tourne avec lui. Les
+  face, de profil ou de dos, et son emprise au sol tourne avec lui. De
+  profil, un écran devient une fine tranche du côté où il regarde, et sa
+  lumière déborde de ce côté ; de dos, on voit le dos sombre de l'écran avec
+  un liseré de lumière autour. La nuit, écrans, LED, ampoules et feux des
+  objets brillent, dans tous les sens. Les
   objets du catalogue et les cloisons tournent ; les meubles d'origine du
   bureau non.
 - **📖 Catalogue** : **159 objets** en 12 catégories (bureau, salon, cuisine,

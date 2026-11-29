@@ -279,7 +279,7 @@
   function rotatedParts(def, r) {
     const key = def.id + ':' + r;
     if (rotCache.has(key)) return rotCache.get(key);
-    const W = def.w, Dd = def.d, out = [];
+    const W = def.w, Dd = def.d, out = [], backs = [];
     def.parts.forEach((p, i) => {
       let q = null, k = 0, rank = 0;
       switch (p[0]) {
@@ -294,9 +294,22 @@
         case 'o': { const [x, y] = rotPt(r, W, Dd, p[1], p[2]), odd = r % 2; q = ['o', x, y, p[3], odd ? p[5] : p[4], odd ? p[4] : p[5], p[6]]; k = y + (odd ? p[4] : p[5]); rank = 1; break; }
         case 'f': {
           const yp = p[6] ?? Dd, onFront = yp >= Dd - 0.01;
-          if (r === 1) { q = ['sf', yp, W - p[2], W - p[1], p[3], p[4], p[5]]; k = 999; rank = 1; } // on the right face: over its box
-          else if (r === 2 && !onFront) { q = ['f', W - p[2], W - p[1], p[3], p[4], backOf(p[5]), Dd - yp]; k = Dd - yp; rank = 1; }
-          else if (r === 3 && !onFront) { q = ['sf', Dd - yp, p[1], p[2], p[3], p[4], backOf(p[5])]; k = p[2]; rank = 1; }
+          if (r === 1 || r === 3) {
+            // Seen in profile, a screen or a front panel is a thin slice on
+            // the side it faces (right for 1, left for 3); lights spill out.
+            const xp = r === 1 ? yp : Dd - yp, [ya, yb] = r === 1 ? [W - p[2], W - p[1]] : [p[1], p[2]];
+            q = ['edge', xp, ya, yb, p[3], p[4], p[5], r === 1 ? 1 : -1]; k = 999; rank = 1;
+          } else if (r === 2) {
+            if (!onFront) { q = ['f', W - p[2], W - p[1], p[3], p[4], backOf(p[5]), Dd - yp]; k = Dd - yp; rank = 1; }
+            else if (backs.some(([a, b, c, d]) => p[1] >= a && p[2] <= b && p[3] >= c && p[4] <= d)) { /* drawn on a bigger panel: no back of its own */ }
+            else {
+              backs.push([p[1], p[2], p[3], p[4]]);
+              // The back of a screen or panel: dark, behind everything else
+              // of the object; a lit screen leaves a rim of light around it.
+              out.push({ q: ['f', W - p[2], W - p[1], p[3], p[4], '#24263a', 0], k: -2, rank: 0, i });
+              if (isLight(p[5])) { q = ['halo', W - p[2], W - p[1], p[3], p[4], p[5]]; k = -1; }
+            }
+          }
           break;
         }
         case 'k': if (r === 1) { q = ['ks', p[5] ?? Dd, W - p[2], W - p[1], p[3], p[4]]; k = 999; rank = 1; } break;
@@ -310,6 +323,15 @@
     return parts;
   }
   const canTurn = (it) => it && it.kind === 'obj';
+  // Colours that give light: animated screens/LEDs/fire, and lamp bulbs.
+  const LIGHTS = new Set(['#ffe6a8', '#fff6d8', '#ffd98a', '#5ad1ff', '#7ee08a', '#f7c948']);
+  function isLight(c) { return typeof c === 'string' && (c[0] === '@' || LIGHTS.has(c)); }
+  function glowRect(g, x0, y0, w, h, c, a) {
+    const ga = g.globalAlpha, op = g.globalCompositeOperation;
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = ga * a; fine(g, x0, y0, w, h, c);
+    g.globalAlpha = ga; g.globalCompositeOperation = op;
+  }
+  const objParts = (it) => { const def = OBJ.get(it.obj); return !def ? [] : it.rot ? rotatedParts(def, it.rot) : def.parts; };
   D.drawObj = function (room, g, it, t) {
     const def = it.obj === 'seg' ? { parts: [['wall', 0, 0, it.w, it.d, SEG_H]] } : OBJ.get(it.obj);
     if (!def) return;
@@ -317,6 +339,17 @@
     const parts = it.rot && it.obj !== 'seg' ? rotatedParts(def, it.rot) : def.parts;
     for (const p of parts) {
       switch (p[0]) {
+        case 'edge': {
+          const c = col(p[6], t, seed), [sx, top] = P(X + p[1], Y + p[2], p[5]), [, bot] = P(X + p[1], Y + p[3], p[4]), w = 0.8;
+          fine(g, p[7] > 0 ? sx - w : sx, top, w, bot - top, c);
+          if (isLight(p[6])) glowRect(g, p[7] > 0 ? sx : sx - 3, top, 3, bot - top, c, 0.22);
+          break;
+        }
+        case 'halo': {
+          const c = col(p[5], t, seed), [x0, y0] = P(X + p[1], Y, p[4]), [x1, y1] = P(X + p[2], Y, p[3]), b = 1.5;
+          glowRect(g, x0 - b, y0 - b, x1 - x0 + 2 * b, b, c, 0.35); glowRect(g, x0 - b, y0, b, y1 - y0, c, 0.35); glowRect(g, x1, y0, b, y1 - y0, c, 0.35);
+          break;
+        }
         case 'sf': fillPoly(g, [P(X + p[1], Y + p[2], p[5]), P(X + p[1], Y + p[3], p[5]), P(X + p[1], Y + p[3], p[4]), P(X + p[1], Y + p[2], p[4])], col(p[6], t, seed)); break;
         case 'ks': {
           const xp = X + p[1], cols = ['#e06c75', '#88c0d0', '#ebcb8b', '#a3be8c', '#c79bd8', '#f0a35e', '#7fb4d6'];
@@ -424,6 +457,31 @@
   // Neons and lamps glow over the night (called after the night layer).
   D.afterNight = function (room, g, t) {
     for (const e of conf(room.name).wall) drawWallEntry(room, g, e, t, true);
+    const night = room.day ? room.day.night : 0;
+    if (night <= 0) return;
+    // Screens, LEDs, bulbs and fires of catalogue objects light up the night,
+    // whichever way the object is turned.
+    for (const it of room.items) {
+      if (it.kind !== 'obj' || it.obj === 'seg' || it.lift) continue;
+      const X = it.x, Y = it.y, seed = Math.abs(X * 7 + Y * 13) % 11, a = Math.min(1, night * 1.6);
+      for (const p of objParts(it)) {
+        if (p[0] === 'f' && isLight(p[5])) {
+          const y = Y + (p[6] ?? it.d), [x0, y0] = P(X + p[1], y, p[4]), [x1, y1] = P(X + p[2], y, p[3]);
+          glowRect(g, x0, y0, x1 - x0, y1 - y0, col(p[5], t, seed), 0.55 * a);
+          glowRect(g, x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4, col(p[5], t, seed), 0.18 * a);
+        } else if (p[0] === 'edge' && isLight(p[6])) {
+          const [sx, top] = P(X + p[1], Y + p[2], p[5]), [, bot] = P(X + p[1], Y + p[3], p[4]);
+          glowRect(g, p[7] > 0 ? sx - 1 : sx - 5, top - 1, 6, bot - top + 2, col(p[6], t, seed), 0.3 * a);
+        } else if (p[0] === 'halo' && isLight(p[5])) {
+          // Light from the screen spilling around its back.
+          const [x0, y0] = P(X + p[1], Y, p[4]), [x1, y1] = P(X + p[2], Y, p[3]), b = 4, c = col(p[5], t, seed);
+          glowRect(g, x0 - b, y0 - b, x1 - x0 + 2 * b, b, c, 0.3 * a); glowRect(g, x0 - b, y0, b, y1 - y0, c, 0.3 * a); glowRect(g, x1, y0, b, y1 - y0, c, 0.3 * a);
+        } else if (p[0] === 'd' && isLight(p[4])) {
+          const [sx, sy] = P(X + p[1], Y + p[2], p[3]), s = (p[5] || 1) + 2;
+          glowRect(g, sx - s / 2, sy - s / 2, s, s, col(p[4], t, seed), 0.45 * a);
+        }
+      }
+    }
   };
   // Fixed parts of the back wall that decorations must not cover.
   function wallBlocks(room) {
