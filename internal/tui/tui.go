@@ -365,7 +365,7 @@ func (m *Model) labels(r *Room) []config.Label {
 	ls := make([]config.Label, len(r.Snapshot.Agents))
 	count := map[string]int{}
 	for i, a := range r.Snapshot.Agents {
-		ls[i] = m.cfg.Agent(r.Machine, a.Cwd, a.Name, a.Project)
+		ls[i] = m.cfg.AgentTyped(r.Machine, a.Cwd, a.Name, a.Project, a.AgentType)
 		count[ls[i].Name]++
 	}
 	// Disambiguate several sessions sharing a project label.

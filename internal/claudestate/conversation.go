@@ -71,11 +71,17 @@ func ParentPID(opts Options, pid int) int {
 
 // Message is one line of the conversation feed.
 type Message struct {
-	Role  string    `json:"role"` // user, assistant, tool, result
-	Text  string    `json:"text,omitempty"`
-	Tool  string    `json:"tool,omitempty"`
-	Error bool      `json:"error,omitempty"`
-	Time  time.Time `json:"time"`
+	Role string `json:"role"` // user, assistant, tool, result, shell (a "!" command typed by the user), compact
+	Text string `json:"text,omitempty"`
+	Tool string `json:"tool,omitempty"`
+	// ID (tool) and Ref (result) pair a tool call with its result.
+	ID  string `json:"id,omitempty"`
+	Ref string `json:"ref,omitempty"`
+	// Input: the tool call's arguments, trimmed (long text becomes a line
+	// count), so the page can say in words what the tool does.
+	Input map[string]any `json:"input,omitempty"`
+	Error bool           `json:"error,omitempty"`
+	Time  time.Time      `json:"time"`
 }
 
 const (
@@ -117,18 +123,21 @@ type convRecord struct {
 	Timestamp   time.Time `json:"timestamp"`
 	IsSidechain bool      `json:"isSidechain"`
 	IsMeta      bool      `json:"isMeta"`
+	IsCompact   bool      `json:"isCompactSummary"`
 	Message     *struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 }
 
 type convBlock struct {
-	Type    string          `json:"type"`
-	Text    string          `json:"text"`
-	Name    string          `json:"name"`
-	IsError bool            `json:"is_error"`
-	Input   json.RawMessage `json:"input"`
-	Content json.RawMessage `json:"content"`
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	ID        string          `json:"id"`
+	ToolUseID string          `json:"tool_use_id"`
+	Name      string          `json:"name"`
+	IsError   bool            `json:"is_error"`
+	Input     json.RawMessage `json:"input"`
+	Content   json.RawMessage `json:"content"`
 }
 
 func parseMessages(line []byte) []Message {
@@ -147,10 +156,7 @@ func parseMessages(line []byte) []Message {
 		if rec.Type != "user" {
 			return []Message{{Role: "assistant", Text: clip(s, maxText), Time: rec.Timestamp}}
 		}
-		if t := userText(s); t != "" {
-			return []Message{{Role: "user", Text: t, Time: rec.Timestamp}}
-		}
-		return nil
+		return userMessages(s, rec.IsCompact, rec.Timestamp)
 	}
 	var blocks []convBlock
 	if json.Unmarshal(rec.Message.Content, &blocks) != nil {
@@ -164,13 +170,95 @@ func parseMessages(line []byte) []Message {
 				if t := strings.TrimSpace(b.Text); t != "" {
 					out = append(out, Message{Role: "assistant", Text: clip(t, maxText), Time: rec.Timestamp})
 				}
-			} else if t := userText(b.Text); t != "" {
-				out = append(out, Message{Role: "user", Text: t, Time: rec.Timestamp})
+			} else {
+				out = append(out, userMessages(b.Text, rec.IsCompact, rec.Timestamp)...)
 			}
 		case "tool_use":
-			out = append(out, Message{Role: "tool", Tool: b.Name, Text: clip(toolSummary(b.Input), 400), Time: rec.Timestamp})
+			out = append(out, Message{Role: "tool", Tool: b.Name, ID: b.ID, Text: clip(toolSummary(b.Input), 400), Input: toolInput(b.Input), Time: rec.Timestamp})
 		case "tool_result":
-			out = append(out, Message{Role: "result", Text: clip(resultText(b.Content), maxResult), Error: b.IsError, Time: rec.Timestamp})
+			out = append(out, Message{Role: "result", Ref: b.ToolUseID, Text: clip(resultText(b.Content), maxResult), Error: b.IsError, Time: rec.Timestamp})
+		}
+	}
+	return out
+}
+
+// userMessages turns one user text into feed lines: a "!" shell command and
+// its output, a compaction summary, or a plain prompt.
+func userMessages(s string, compact bool, at time.Time) []Message {
+	s = strings.TrimSpace(s)
+	if compact || strings.HasPrefix(s, "This session is being continued from a previous conversation") {
+		return []Message{{Role: "compact", Text: clip(s, maxText), Time: at}}
+	}
+	if strings.HasPrefix(s, "<bash-input>") {
+		return []Message{{Role: "shell", Text: clip(between(s, "<bash-input>", "</bash-input>"), 400), Time: at}}
+	}
+	if strings.HasPrefix(s, "<bash-stdout>") || strings.HasPrefix(s, "<bash-stderr>") {
+		out := strings.TrimSpace(between(s, "<bash-stdout>", "</bash-stdout>"))
+		errOut := strings.TrimSpace(between(s, "<bash-stderr>", "</bash-stderr>"))
+		txt := strings.TrimSpace(out + "\n" + errOut)
+		return []Message{{Role: "result", Ref: "shell", Text: clip(txt, maxResult), Error: errOut != "", Time: at}}
+	}
+	if t := userText(s); t != "" {
+		return []Message{{Role: "user", Text: t, Time: at}}
+	}
+	return nil
+}
+
+// toolInput keeps a tool call's arguments in a small, display-ready form:
+// short strings as they are, long text fields replaced by their line count,
+// to-do lists kept (status + text), anything else dropped.
+func toolInput(raw json.RawMessage) map[string]any {
+	var in map[string]any
+	if json.Unmarshal(raw, &in) != nil || len(in) == 0 {
+		return nil
+	}
+	out := map[string]any{}
+	for k, v := range in {
+		switch k {
+		case "content", "old_string", "new_string", "new_source", "plan":
+			if str, ok := v.(string); ok {
+				out[k+"_lines"] = strings.Count(str, "\n") + 1
+				if k == "plan" {
+					out[k] = clip(str, 1500)
+				}
+			}
+			continue
+		case "edits":
+			if arr, ok := v.([]any); ok {
+				out["edits"] = len(arr)
+			}
+			continue
+		case "todos":
+			if arr, ok := v.([]any); ok {
+				var todos []map[string]string
+				for _, it := range arr {
+					if m, ok := it.(map[string]any); ok {
+						c, _ := m["content"].(string)
+						st, _ := m["status"].(string)
+						todos = append(todos, map[string]string{"content": clip(c, 160), "status": st})
+					}
+				}
+				out["todos"] = todos
+			}
+			continue
+		case "questions":
+			if arr, ok := v.([]any); ok && len(arr) > 0 {
+				if m, ok := arr[0].(map[string]any); ok {
+					if q, ok := m["question"].(string); ok {
+						out["question"] = clip(q, 300)
+					}
+				}
+			}
+			continue
+		}
+		switch x := v.(type) {
+		case string:
+			out[k] = clip(x, 600)
+		case float64, bool:
+			out[k] = x
+		}
+		if len(out) >= 16 {
+			break
 		}
 	}
 	return out
@@ -181,7 +269,7 @@ func parseMessages(line []byte) []Message {
 func userText(s string) string {
 	s = strings.TrimSpace(s)
 	switch {
-	case s == "", strings.HasPrefix(s, "<system-reminder>"), strings.HasPrefix(s, "<local-command-"), strings.HasPrefix(s, "<task-notification>"):
+	case s == "", strings.HasPrefix(s, "<system-reminder>"), strings.HasPrefix(s, "<local-command-"), strings.HasPrefix(s, "<task-notification>"), strings.HasPrefix(s, "Caveat: The messages below"):
 		return ""
 	case strings.HasPrefix(s, "[Request interrupted"):
 		return "⏹ interrompu"

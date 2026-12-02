@@ -220,7 +220,7 @@ func runPlain(ctx context.Context, w, errw io.Writer, targets []target, cfg *con
 			continue
 		}
 		for _, a := range r.snap.Agents {
-			l := cfg.Agent(r.t.machine, a.Cwd, a.Name, a.Project)
+			l := cfg.AgentTyped(r.t.machine, a.Cwd, a.Name, a.Project, a.AgentType)
 			since := "-"
 			if !a.Since.IsZero() {
 				since = tui.Age(now.Sub(a.Since))

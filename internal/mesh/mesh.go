@@ -216,7 +216,7 @@ func (a *Aggregator) machine(name, ip string, self, online, seen bool, errS stri
 		return m
 	}
 	for _, ag := range s.Agents {
-		m.Agents = append(m.Agents, Agent{Agent: ag, Label: a.cfg.Agent(name, ag.Cwd, ag.Name, ag.Project)})
+		m.Agents = append(m.Agents, Agent{Agent: ag, Label: a.cfg.AgentTyped(name, ag.Cwd, ag.Name, ag.Project, ag.AgentType)})
 	}
 	return m
 }

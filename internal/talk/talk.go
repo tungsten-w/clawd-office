@@ -218,7 +218,7 @@ func (s *Service) conversation(w http.ResponseWriter, r *http.Request) {
 	}
 	rep := convReply{Messages: []claudestate.Message{}}
 	if sess.Transcript != "" {
-		if ms := claudestate.Conversation(sess.Transcript, 768<<10, 80); ms != nil {
+		if ms := claudestate.Conversation(sess.Transcript, 1<<20, 160); ms != nil {
 			rep.Messages = ms
 		}
 	}

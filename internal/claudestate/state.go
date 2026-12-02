@@ -43,7 +43,8 @@ type Agent struct {
 	WaitingFor string    `json:"waiting_for,omitempty"`
 	Since      time.Time `json:"since"`
 	Version    string    `json:"version,omitempty"`
-	Kind       string    `json:"kind,omitempty"` // interactive, bg, ...
+	Kind       string    `json:"kind,omitempty"`       // interactive, bg, ...
+	AgentType  string    `json:"agent_type,omitempty"` // `claude --agent <name>`, slug only
 	// Usage limit reached (only the fact, the reset time and the limit kind).
 	Limited     bool       `json:"limited,omitempty"`
 	LimitResets *time.Time `json:"limit_resets,omitempty"`
@@ -95,6 +96,7 @@ type sessionFile struct {
 	Name            string `json:"name"`
 	NameSource      string `json:"nameSource"`
 	Kind            string `json:"kind"`
+	Agent           string `json:"agent"`
 	Status          string `json:"status"`
 	WaitingFor      string `json:"waitingFor"`
 	StatusUpdatedAt int64  `json:"statusUpdatedAt"`
@@ -199,6 +201,9 @@ func buildAgent(opts Options, sf sessionFile, now time.Time) Agent {
 	}
 	a.Name = safeName(sf)
 	a.Kind = sanitizeShort(sf.Kind)
+	if slugName.MatchString(sf.Agent) {
+		a.AgentType = sf.Agent
+	}
 	tr := readTranscript(opts, sf)
 
 	switch sf.Status {

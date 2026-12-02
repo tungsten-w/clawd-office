@@ -157,6 +157,16 @@ function symbolWallY(g, s, x0, z0, c) {
   }
 }
 
+// Screen-space pixel text keeping lowercase letters.
+function textLC(g, s, x, y, c) {
+  g.fillStyle = c; x = Math.round(x); y = Math.round(y);
+  for (const ch of s) {
+    const gl = FONT_LC[ch] || FONT[ch.toUpperCase()] || FONT['?'];
+    for (let i = 0; i < 15; i++) if (gl[i] === '#') g.fillRect(x + (i % 3), y + Math.floor(i / 3), 1, 1);
+    x += 4;
+  }
+}
+
 function trunc(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 
 // ─── Clawd ──────────────────────────────────────────────────────────────
@@ -210,25 +220,32 @@ function drawClawd(g, sx, sy, o) {
   if (blink) { rect(g, X + 5 + ex, top + 2, 1, 1, EYE); rect(g, X + 11 + ex - 2, top + 2, 1, 1, EYE); }
   else { rect(g, X + 4 + ex, top + ey, 1, 2, EYE); rect(g, X + 10 + ex, top + ey, 1, 2, EYE); }
   if (o.eyes === 'x') { rect(g, X + 4, top + 1, 1, 1, '#fff'); rect(g, X + 10, top + 1, 1, 1, '#fff'); }
-  if (o.boss) drawBossKit(g, X, top, ex);
+  if (o.boss || o.tie) drawBossKit(g, X, top, ex, o.boss, o.tie);
   const up = o.panic ? 2 : 1; // raised claws reach one row higher
   return { x: X - 1, y: top - up, w: 17, h: yb - top + up };
 }
 // The boss wears round-ish glasses and a red tie, so you spot him at once.
-function drawBossKit(g, X, top, ex) {
+// Anyone with `tie = "#rrggbb"` in agents.toml gets the tie (no glasses).
+function shadeHex(hex, k) {
+  const n = parseInt(hex.slice(1), 16), c = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => c(v).toString(16).padStart(2, '0')).join('');
+}
+function drawBossKit(g, X, top, ex, boss = true, tie) {
   const F = '#1b1d29';
-  for (const lx of [X + 3 + ex, X + 9 + ex]) {
+  const T = /^#[0-9a-fA-F]{6}$/.test(tie || '') ? tie : null;
+  const main = T || '#d1303d', dark = T ? shadeHex(T, 0.75) : '#a8202c', stripe = T ? shadeHex(T, 1.35) : '#f2c14e';
+  if (boss) for (const lx of [X + 3 + ex, X + 9 + ex]) {
     // Frame around each eye (half-pixel lines), a faint lens glint.
     fine(g, lx - 0.5, top + 0.5, 4, 0.5, F); fine(g, lx - 0.5, top + 3, 4, 0.5, F);
     fine(g, lx - 0.5, top + 0.5, 0.5, 3, F); fine(g, lx + 3, top + 0.5, 0.5, 3, F);
     g.globalAlpha *= 0.5; fine(g, lx, top + 1, 0.5, 0.5, '#ffffff'); g.globalAlpha /= 0.5;
   }
-  fine(g, X + 6.5 + ex, top + 1.5, 2.5, 0.5, F); // bridge
+  if (boss) fine(g, X + 6.5 + ex, top + 1.5, 2.5, 0.5, F); // bridge
   // White collar points, knot, then the tie widening down the belly.
   fine(g, X + 6, top + 3.5, 1, 0.5, '#f4f1ea'); fine(g, X + 8, top + 3.5, 1, 0.5, '#f4f1ea');
-  fine(g, X + 7, top + 3.5, 1, 1, '#a8202c');
-  fine(g, X + 6.75, top + 4.5, 1.5, 0.5, '#f2c14e'); // gold stripe
-  fine(g, X + 6.5, top + 5, 2, 1, '#d1303d'); fine(g, X + 7, top + 6, 1, 0.5, '#a8202c');
+  fine(g, X + 7, top + 3.5, 1, 1, dark);
+  fine(g, X + 6.75, top + 4.5, 1.5, 0.5, stripe); // stripe (gold on the boss's red tie)
+  fine(g, X + 6.5, top + 5, 2, 1, main); fine(g, X + 7, top + 6, 1, 0.5, dark);
 }
 // Arms, eyes and facing for each boss desk task (see Bot.bossTask).
 function bossPose(task, t) {
@@ -430,8 +447,9 @@ class Room {
   // grows with the number of desks (Claudes) and racks (machines).
   layout(nDesks, machines, nVideo) {
     this.nDesks = nDesks;
-    // A single, compact video station.
-    const nV = 1;
+    // The studio holds two desks: the video corner station, plus a
+    // plain desk in front of it (studio Claudes: video, wispra).
+    const nV = 2;
     this.nVideo = nV;
     this.racks = machines || this.racks || [];
     const cols = nDesks <= 9 ? 3 : nDesks <= 16 ? 4 : 5, rows = Math.ceil(nDesks / cols);
@@ -468,7 +486,10 @@ class Room {
       // Corner desk: the editing desk along the back, a return along the
       // right wall (see 'vwing'); the Claude sits in the corner.
       const x = bx + 6, y = sy + 16;
-      this.desks.push({ x, y, w: 50, d: 14, seat: { x: x + 42, y: y - 5 }, stand: { x: x + 24, y: y + 22 }, video: true });
+      this.desks.push({ x, y, w: 50, d: 14, seat: { x: x + 42, y: y - 5 }, stand: { x: x + 24, y: y + 22 }, video: true, studio: true });
+      // Second studio desk, near the front glass, left of the tower PC.
+      const x2 = bx + 18, y2 = sy + 50;
+      this.desks.push({ x: x2, y: y2, w: 30, d: 12, seat: { x: x2 + 19, y: y2 - 5 }, stand: { x: x2 - 6, y: y2 + 15 }, deco: 2, studio: true });
     }
     this.couch = { x: B - 56, y: Math.max(front + 4, RD - 38), w: 34, d: 12 };
     this.items = [];
@@ -586,7 +607,7 @@ class Room {
   }
 
   ensureDesks(n, machines, nVideo) {
-    let want = Math.max(6, n - Math.min(1, nVideo));
+    let want = Math.max(6, n - Math.min(2, nVideo));
     const cols = want <= 9 ? 3 : want <= 16 ? 4 : 5;
     want = Math.ceil(want / cols) * cols;
     const key = machines.map((m) => m.name).join(',');
@@ -605,13 +626,18 @@ class Room {
   }
 
   // A free desk, next to the desks of the same machine when possible.
-  // The video station goes to the first video Claude; everyone else
-  // (including other video Claudes) gets a normal desk.
+  // Studio Claudes (video, wispra) always take a studio desk while one is
+  // free; only when the studio is full do they get a normal desk.
   freeDesk(id, machine, video, boss) {
     if (boss && this.bossDeskIdx !== undefined) { this.deskOf.set(id, this.bossDeskIdx); return this.bossDeskIdx; }
-    const vi = this.nDesks, used = new Set(this.deskOf.values());
-    if (this.deskOf.has(id)) { const i = this.deskOf.get(id); if (i < this.nDesks || (video && i === vi)) return i; }
-    if (video && !used.has(vi)) { this.deskOf.set(id, vi); return vi; }
+    const v0 = this.nDesks, v1 = this.nDesks + (this.nVideo || 1), used = new Set(this.deskOf.values());
+    let studioFree = -1;
+    for (let i = v0; i < v1 && studioFree < 0; i++) if (!used.has(i)) studioFree = i;
+    if (this.deskOf.has(id)) {
+      const i = this.deskOf.get(id);
+      if (i >= v0 && i < v1 ? video : i < this.nDesks && !(video && studioFree >= 0)) return i;
+    }
+    if (video && studioFree >= 0) { this.deskOf.set(id, studioFree); return studioFree; }
     const lo = 0, hi = this.nDesks;
     const mates = [...this.deskOf.entries()].filter(([k]) => k.startsWith(machine + '/')).map(([, i]) => i);
     let best = -1, bestD = Infinity;
@@ -1577,11 +1603,11 @@ class Room {
     }
     // Neon sign above the whiteboard, with a flicker now and then.
     const flick = dark ? 0 : Math.sin(t * 13) > 0.97 ? 0.4 : 1;
-    const s = 'CLAWD', [nx, ny] = P(93, 0, 59);
+    const s = 'tungsten.INC', [nx, ny] = P(93, 0, 59);
     g.globalAlpha = 0.25 * flick; g.globalCompositeOperation = 'lighter';
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) text(g, s, nx - textW(s) / 2 + dx, ny + dy, '#ff6ec7');
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) textLC(g, s, nx - textW(s) / 2 + dx, ny + dy, '#ff6ec7');
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = flick;
-    text(g, s, nx - textW(s) / 2, ny, dark ? '#5a4a58' : '#ffc2ea'); g.globalAlpha = 1;
+    textLC(g, s, nx - textW(s) / 2, ny, dark ? '#5a4a58' : '#ffc2ea'); g.globalAlpha = 1;
     // 24/7 neon in the boss office.
     const bs = '24/7', [bx, by] = P(this.boss.x + 22, 0, 54);
     g.globalAlpha = 0.3; g.globalCompositeOperation = 'lighter';
@@ -2235,7 +2261,11 @@ class Room {
   }
   click(e) {
     const b = this.hit(e);
-    if (b) { inspect(this, b); b.pet = b.t || 0; } // he hops, a heart pops up
+    if (b) {
+      // Already zoomed on him: he answers with a little chirp.
+      if (b === this.zoomBot() && this.cam.z > 1.5) chirp(b.id);
+      inspect(this, b); b.pet = b.t || 0; // he hops, a heart pops up
+    }
     else if (this.onPainting(e)) { closeInspector(); showcase = { room: this, t0: performance.now() }; } // spotlights on CLAWD I
     else if (!talkState.open) { closeInspector(); showcase = null; } // clicked the floor
   }
@@ -2298,7 +2328,7 @@ function drawMoment(g, an, sx, sy, ms) {
 function rackKind(m) { const r = m.role || ''; return /gpu|arch/i.test(r) ? 'gpu' : /nas|\bpi\b|raspberry/i.test(r) ? 'nas' : ''; }
 
 // Claudes working on anything video sit in the video corner.
-const VIDEO_RE = /vid[eé]o|montage|film/i;
+const VIDEO_RE = /vid[eé]o|montage|film|wispra/i;
 function isVideo(a) { return VIDEO_RE.test([a.project, a.cwd, a.label?.name, a.label?.role, a.label?.service].filter(Boolean).join(' ')); }
 
 // Sweat drops flying off the head.
@@ -2435,6 +2465,31 @@ const ADMIRE = [
   ['Il a fait rm -rf', 'Et rien a casse'],
 ];
 
+// A tiny synthesized "pip-pip" voice; each Claude has its own pitch.
+let audioCtx = null;
+function chirp(id) {
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    let h = 0;
+    for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const base = 520 + (h % 9) * 45, t0 = audioCtx.currentTime;
+    const notes = [[0, base, base * 1.5], [0.11, base * 1.25, base * 1.9]];
+    if (h & 1) notes.push([0.22, base * 1.5, base * 1.2]);
+    for (const [dt, f1, f2] of notes) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(f1, t0 + dt);
+      o.frequency.exponentialRampToValueAtTime(f2, t0 + dt + 0.08);
+      g.gain.setValueAtTime(0.0001, t0 + dt);
+      g.gain.exponentialRampToValueAtTime(0.06, t0 + dt + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.09);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t0 + dt); o.stop(t0 + dt + 0.1);
+    }
+  } catch (_) { /* no audio: stay silent */ }
+}
+
 // Zoom factor when a Claude is clicked.
 const ZOOM = 2;
 // A small pixel heart centred on x, bottom at y.
@@ -2528,6 +2583,13 @@ class Bot {
     }
     // Free colleagues react to a panicking one: they stare at it ("?!") or
     // catch a milder panic.
+    // Studio Claudes (wispra, video) mostly stay in the studio: idle or
+    // inactive, 70% of the time they stay at their studio desk; the other
+    // 30% they go out and live like everyone else (coffee, naps, games, chat).
+    if (this.video && !DESK_STATES.has(st) && Math.random() < 0.7) {
+      const d = this.desk();
+      if (d.studio) { this.goTo(d.seat, st === 'sleeping' ? { kind: 'deskSleep', dur: rnd(20, 40) } : { kind: 'deskIdle', dur: rnd(10, 20) }); return; }
+    }
     const panicking = st === 'idle' && [...room.bots.values()].find((b) => b !== this && b.agent.limited && !b.leaving);
     if (panicking && Math.random() < 0.6) {
       if (Math.random() < 0.55) this.act = { kind: 'stare', until: t + rnd(3, 6), who: panicking.id };
@@ -2703,6 +2765,8 @@ class Bot {
   }
 
   depth() {
+    // A seated Claude plays its moment in front of its desk: sort it there.
+    if (this.mom && this.seated) { const d = this.room.desks[this.deskIdx]; if (d) return d.y + d.d + 4.5; }
     // On the couch the Claude sits on top of it: draw after the couch.
     const onCouch = this.act && !this.act.pending && !this.path.length && ['couch', 'sleep', 'read', 'game', 'bench'].includes(this.act.kind);
     return this.y + (onCouch ? 30 : 0.5);
@@ -2762,7 +2826,14 @@ class Bot {
     const pose = this.pose(t), task = this.bossTask(t);
     g.globalAlpha = Math.max(0, Math.min(1, this.alpha));
     const st = this.agent.state;
-    if (this.mom) { g.globalAlpha = 1; return; } // drawn on top, in drawOverlay
+    if (this.mom) {
+      // Sticker moment: drawn in the scene, depth-sorted like everyone, so
+      // furniture in front of the spot still hides it (bubble in drawOverlay).
+      const [mx, my] = this.momentSpot();
+      this.bbox = drawMoment(g, this.mom.an, mx, my, (t - this.mom.t0) * 1000);
+      this.screen = [mx, my];
+      g.globalAlpha = 1; return;
+    }
     const tint = st === 'error' && Math.floor(t * 4) % 2 ? '#e0605a' : undefined;
     // Petted (clicked): two little hops, like a happy puppy.
     const pt = this.pet !== undefined ? t - this.pet : 99;
@@ -2772,7 +2843,7 @@ class Bot {
     const bt = task && bossPose(task, t + this.seed);
     const face = pt < 1.5 ? 0 : spin ? [1, 0, -1, 0][Math.floor(t * 10) % 4] : bt?.face ?? this.staring() ?? this.face;
     this.bbox = drawClawd(g, sx, sy - hop, { pose, t: t + this.seed, face, seed: this.seed, tint, noShadow: this.seated || hop > 0, arms: bt?.arms,
-      eyes: bt?.eyes ?? ((st === 'thinking' && this.seated) || (this.act && this.act.kind === 'admire' && !this.act.pending && !this.path.length) ? 'up' : undefined), boss: this.boss, panic });
+      eyes: bt?.eyes ?? ((st === 'thinking' && this.seated) || (this.act && this.act.kind === 'admire' && !this.act.pending && !this.path.length) ? 'up' : undefined), boss: this.boss, tie: this.agent.label?.tie, panic });
     if (task && !panic) drawBossProps(g, task, this.bbox.x + 1, this.bbox.y + (this.bbox.h - 9), t + this.seed, bt);
     this.screen = [sx, sy];
     if (pt < 1.6) drawHeart(g, this.bbox.x + this.bbox.w / 2, this.bbox.y - 3 - pt * 5, Math.min(1, (1.6 - pt) / 0.5));
@@ -2820,11 +2891,6 @@ class Bot {
   }
 
   drawOverlay(g, t, showNames) {
-    if (this.mom && this.alpha > 0.3) {
-      const [mx, my] = this.momentSpot();
-      this.bbox = drawMoment(g, this.mom.an, mx, my, (t - this.mom.t0) * 1000);
-      this.screen = [mx, my];
-    }
     if (!this.screen || this.alpha < 0.3) return;
     const [sx, sy] = this.screen;
     const top = this.bbox ? this.bbox.y : sy - 10;
@@ -2915,9 +2981,8 @@ function renderInspector() {
   // contract; everyone else comes and goes.
   const talk = a.label?.talk;
   rows.splice(4, 0, ['contrat', talk ? 'CDI · toujours là' : 'CDD · de passage']);
-  if (talk) rows.splice(5, 0, ['lui parler', `<code class="talk">${esc(talk)}</code> <button class="copy" data-copy="${esc(talk)}" title="Copier la commande">copier</button><br><span style="color:var(--dim)">à taper sur ${esc(m.name)}</span>`]);
-  rows.splice(talk ? 6 : 5, 0, ['en direct', '<button class="talk-open" data-talk="1">💬 voir · parler</button>']);
-  const html = rows.filter((r) => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${k === 'état' || k === 'lui parler' || k === 'en direct' ? v : esc(v)}</dd>`).join('');
+  rows.splice(5, 0, ['en direct', '<button class="talk-open" data-talk="1">💬 voir · parler</button>']);
+  const html = rows.filter((r) => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${k === 'état' || k === 'en direct' ? v : esc(v)}</dd>`).join('');
   const el = document.getElementById('insp-fields');
   if (el.innerHTML !== html) el.innerHTML = html;
 }
@@ -3017,7 +3082,11 @@ async function refreshTalk() {
       talkState.tmux = data.tmux;
       talkCanType(data.tmux);
       talkStatus(data.tmux ? 'tmux ✓' : 'pas dans tmux : lecture seule', !data.tmux);
-      body.innerHTML = data.messages.length ? data.messages.map(talkMsg).join('') : '<p class="note">pas encore de messages</p>';
+      // Keep the steps the reader unfolded open across refreshes.
+      const opened = new Set([...body.querySelectorAll('details[open][data-k]')].map((d) => d.dataset.k));
+      const bot = talkBot(), live = !!bot && ['working', 'delegating', 'thinking'].includes(bot.agent.state);
+      body.innerHTML = data.messages.length ? renderConversation(data.messages, live) : '<p class="note">pas encore de messages</p>';
+      for (const d of body.querySelectorAll('details[data-k]')) if (opened.has(d.dataset.k)) d.open = true;
     } else {
       talkCanType(true); talkStatus('écran en direct');
       body.innerHTML = `<pre class="screen">${esc(data.screen)}</pre>`;
@@ -3027,13 +3096,217 @@ async function refreshTalk() {
     talkStatus(location.search.includes('demo') ? 'pas de daemon en mode démo' : 'hors ligne', true);
   } finally { talkState.busy = false; }
 }
-function talkMsg(m) {
-  const t = m.time ? new Date(m.time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
-  if (m.role === 'user') return `<div class="msg user" title="${t}">${esc(m.text)}</div>`;
-  if (m.role === 'assistant') return `<div class="msg assistant" title="${t}">${esc(m.text)}</div>`;
-  if (m.role === 'tool') return `<div class="tool" title="${t}">⚙ <b>${esc(m.tool)}</b> ${esc(m.text || '')}</div>`;
-  const first = (m.text || '(vide)').split('\n')[0].slice(0, 90);
-  return `<details class="result${m.error ? ' err' : ''}"><summary>${m.error ? '✗' : '↳'} ${esc(first)}</summary><pre>${esc(m.text || '')}</pre></details>`;
+// ─── conversation, written for a human ─────────────────────────────────
+// The transcript is a flat list (prompt, text, tool call, tool result…).
+// It is shown as turns: your message, then what the Claude did, step by
+// step in plain words (a description, a status, the raw command and its
+// output folded away), then its answer.
+const baseName = (p) => String(p || '').replace(/\/+$/, '').split('/').pop() || String(p || '');
+const dirName = (p) => { const s = String(p || ''); const i = s.lastIndexOf('/'); return i > 0 ? s.slice(0, i).replace(/^\/home\/[^/]+/, '~') : ''; };
+const hostOf = (u) => { try { return new URL(u).host; } catch (_) { return String(u || ''); } };
+const firstLine = (s, n = 110) => { const l = String(s || '').trim().split('\n')[0]; return l.length > n ? l.slice(0, n - 1) + '…' : l; };
+const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+function inDuration(s) {
+  if (!(s > 0)) return '';
+  if (s < 90) return `${Math.round(s)} s`;
+  if (s < 5400) return `${Math.round(s / 60)} min`;
+  return `${Math.round(s / 360) / 10} h`;
+}
+// Tiny, safe markdown: code blocks, `code`, **bold**, headings, bullets.
+function miniMd(src) {
+  return String(src || '').split(/```[^\n]*\n?/).map((part, i) => {
+    if (i % 2) return `<pre class="code">${esc(part.replace(/\n$/, ''))}</pre>`;
+    return esc(part)
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+      .replace(/^#{1,6} +(.+)$/gm, '<b class="h">$1</b>')
+      .replace(/^(\s*)[-*] +/gm, '$1• ')
+      .replace(/^\n+|\n+$/g, '');
+  }).join('');
+}
+// A Bash command without a description, said in words from its first
+// program ("cd x && " skipped): "Lit app.js", "Git : commit", "Lance build.sh"…
+function explainCmd(cmd) {
+  // Heredoc bodies are data, not commands.
+  const flat = String(cmd || '').replace(/(<<-?\s*['"]?(\w+)['"]?[^\n]*)\n[^]*?\n\s*\2(?=\s|$)/g, '$1');
+  const parts = flat.split(/\s*(?:&&|\|\||;|\n)\s*/).map((p) => p.trim()).filter((p) => p && !/^(cd|export|set|source|\.)\s/.test(p) && !/^[A-Z_]+=\S*$/.test(p));
+  if (!parts.length) return firstLine(cmd, 80);
+  const p = parts[0].replace(/^(sudo|env|time|nohup)\s+/, '').replace(/^([A-Z_]+=\S+\s+)+/, '');
+  const out = p.match(/[^2&]>>?\s*([^\s|&;<>]+)/);
+  // Words of the first program only: no pipe, no redirections, no flags.
+  const w = p.split('|')[0].replace(/\d?>>?&?\s*\S+|<<-?\s*\S+|<\s*\S+/g, ' ').trim().split(/\s+/);
+  const prog = baseName(w[0]), args = w.slice(1).join(' ').replace(/(^|\s)-C\s+\S+/g, ' ').split(/\s+/).filter(Boolean).filter((a) => !a.startsWith('-')).map((a) => a.replace(/^['"]|['"]$/g, ''));
+  const file = args.length ? baseName(args[args.length - 1]) : '';
+  const others = parts.slice(1).filter((x) => !/^(echo|printf|sleep|true|done|fi|then|do)\b/.test(x)).length;
+  const say = (s) => s + (others ? ', etc.' : '');
+  if (/^(for|while|until|if|case)$/.test(prog)) return say('Lance une petite boucle shell');
+  switch (prog) {
+    case 'ls': case 'tree': return say(`Regarde le contenu de ${file || 'ce dossier'}`);
+    case 'cat': return say(out && /<</.test(p) ? `Écrit ${baseName(out[1])}` : `Lit ${file || 'un fichier'}`);
+    case 'head': case 'tail': case 'less': case 'more': case 'wc': return say(`Lit ${file || 'un fichier'}`);
+    case 'sed': return say(/\s-i/.test(p) ? `Modifie ${file}` : `Lit un passage de ${file || 'un fichier'}`);
+    case 'grep': case 'rg': case 'ag': return say('Cherche dans les fichiers');
+    case 'find': case 'fd': case 'locate': return say('Cherche des fichiers');
+    case 'git': return say(`Git : ${({ status: 'regarde l\'état', diff: 'regarde les changements', log: 'lit l\'historique', show: 'regarde un commit', add: 'prépare les fichiers', commit: 'enregistre un commit', push: 'envoie les commits', pull: 'récupère les commits', fetch: 'récupère les commits', checkout: 'change de branche', switch: 'change de branche', branch: 'gère les branches', stash: 'met de côté', rebase: 'rebase', merge: 'fusionne', clone: 'clone un dépôt', reset: 'annule des changements' })[args[0]] || args[0] || ''}`);
+    case 'gh': return say(`GitHub : ${args.slice(0, 2).join(' ')}`);
+    case 'npm': case 'pnpm': case 'yarn': case 'bun': return say(args[0] === 'install' || args[0] === 'i' || !args.length ? 'Installe les dépendances' : /^(test|t)$/.test(args[0]) ? 'Lance les tests' : `Lance ${prog} ${args.slice(0, 2).join(' ')}`);
+    case 'go': case 'cargo': return say(args[0] === 'test' ? 'Lance les tests' : args[0] === 'build' ? 'Compile le projet' : args[0] === 'run' ? 'Lance le programme' : `${prog} ${args[0] || ''}`);
+    case 'make': return say(`Lance make ${args[0] || ''}`.trim());
+    case 'pytest': return say('Lance les tests');
+    case 'python': case 'python3': case 'node': case 'bash': case 'sh': case 'deno': return say(/\s-c\s|\s-e\s|<</.test(p) ? `Lance un petit script ${prog === 'node' ? 'JS' : prog.startsWith('python') ? 'Python' : 'shell'}` : `Lance ${file || prog}`);
+    case 'curl': case 'wget': case 'http': { const u = p.match(/https?:\/\/[^\s'"]+/); return say(`Interroge ${u ? hostOf(u[0]) : 'un serveur'}`); }
+    case 'ssh': return say(`Se connecte à ${args[0] || 'une machine'}`);
+    case 'scp': case 'rsync': return say('Copie des fichiers vers une autre machine');
+    case 'mkdir': return say(`Crée le dossier ${file}`);
+    case 'cp': return say(`Copie ${args[0] ? baseName(args[0]) : 'des fichiers'}`);
+    case 'mv': return say(`Déplace ${args[0] ? baseName(args[0]) : 'des fichiers'}`);
+    case 'rm': return say(`Supprime ${file || 'des fichiers'}`);
+    case 'touch': return say(`Crée ${file}`);
+    case 'chmod': case 'chown': return say(`Change les droits de ${file}`);
+    case 'echo': case 'printf': return say(out ? `Écrit dans ${baseName(out[1])}` : 'Affiche un message');
+    case 'systemctl': case 'journalctl': case 'service': return say(prog === 'journalctl' ? 'Lit les journaux système' : `Service ${args[args.length - 1] || ''} : ${args[0] || ''}`);
+    case 'docker': case 'podman': return say(`Docker : ${args.slice(0, 2).join(' ')}`);
+    case 'tmux': return say('Pilote tmux');
+    case 'kill': case 'pkill': case 'killall': return say('Arrête un processus');
+    case 'ps': case 'pgrep': case 'top': case 'htop': return say('Regarde les processus');
+    case 'df': case 'du': case 'free': return say('Regarde l\'espace disque / mémoire');
+    case 'sleep': return say('Attend un peu');
+    case 'which': case 'type': case 'command': return say(`Vérifie que ${file} est installé`);
+    case 'diff': return say('Compare des fichiers');
+    case 'tar': case 'unzip': case 'zip': case 'gzip': return say('(Dé)compresse une archive');
+    case 'install': return say(`Installe ${file}`);
+    case 'jq': return say('Lit du JSON');
+    case 'apt': case 'apt-get': case 'pacman': case 'brew': case 'dnf': case 'pip': case 'pip3': return say(`Installe des paquets (${prog})`);
+  }
+  return say(`Lance ${prog}`);
+}
+// Older daemons send "!" shell commands as raw user text.
+function normalizeMsgs(msgs) {
+  const out = [];
+  for (const m of msgs) {
+    const t = m.role === 'user' ? (m.text || '') : '';
+    if (t.startsWith('<bash-input>')) out.push({ ...m, role: 'shell', text: t.replace(/<\/?bash-input>/g, '') });
+    else if (/^<bash-std(out|err)>/.test(t)) {
+      const o = (t.match(/<bash-stdout>([^]*?)<\/bash-stdout>/) || [])[1] || '', e = (t.match(/<bash-stderr>([^]*?)<\/bash-stderr>/) || [])[1] || '';
+      out.push({ ...m, role: 'result', ref: 'shell', text: (o.trim() + '\n' + e.trim()).trim(), error: !!e.trim() });
+    } else if (t.startsWith('This session is being continued from a previous conversation')) out.push({ ...m, role: 'compact' });
+    else out.push(m);
+  }
+  return out;
+}
+// What a tool call does, in words: { icon, title, detail (raw, monospace), kind }.
+// kind: read | edit | cmd | web | agent | plan | other (for the group summary).
+function describeTool(m) {
+  const n = m.tool || '', i = m.input || {}, raw = m.text || '';
+  const file = i.file_path || i.notebook_path || (/^(Read|Edit|Write|MultiEdit|NotebookEdit)$/.test(n) ? raw : '');
+  switch (n) {
+    case 'Bash': {
+      const cmd = i.command || raw;
+      return { icon: '⌨️', title: i.description || explainCmd(cmd), detail: cmd, kind: 'cmd', bg: !!i.run_in_background };
+    }
+    case 'Read': {
+      const range = i.offset ? ` · lignes ${i.offset}–${i.offset + (i.limit || 0)}` : '';
+      return { icon: '📖', title: `Lit ${baseName(file)}${range}`, where: dirName(file), kind: 'read' };
+    }
+    case 'Edit': {
+      const d = i.new_string_lines != null ? ` (${i.old_string_lines} → ${i.new_string_lines} ligne${i.new_string_lines > 1 ? 's' : ''})` : '';
+      return { icon: '✏️', title: `Modifie ${baseName(file)}${d}`, where: dirName(file), kind: 'edit' };
+    }
+    case 'MultiEdit': return { icon: '✏️', title: `Modifie ${baseName(file)}${i.edits ? ` (${plural(i.edits, 'retouche', 'retouches')})` : ''}`, where: dirName(file), kind: 'edit' };
+    case 'Write': return { icon: '📝', title: `Écrit ${baseName(file)}${i.content_lines ? ` (${i.content_lines} lignes)` : ''}`, where: dirName(file), kind: 'edit' };
+    case 'NotebookEdit': return { icon: '📓', title: `Modifie le notebook ${baseName(file)}`, where: dirName(file), kind: 'edit' };
+    case 'Grep': return { icon: '🔎', title: `Cherche « ${i.pattern || raw} »${i.path ? ' dans ' + baseName(i.path) : ''}${i.glob ? ' (' + i.glob + ')' : ''}`, kind: 'read' };
+    case 'Glob': return { icon: '🗂️', title: `Cherche les fichiers ${i.pattern || raw}${i.path ? ' dans ' + baseName(i.path) : ''}`, kind: 'read' };
+    case 'WebSearch': return { icon: '🌐', title: `Cherche sur le web : « ${i.query || raw} »`, kind: 'web' };
+    case 'WebFetch': return { icon: '🌐', title: `Lit la page ${hostOf(i.url || raw)}`, detail: i.url || raw, kind: 'web' };
+    case 'Agent': case 'Task': return { icon: '🤖', title: `Confie une tâche à un sous-agent : ${i.description || firstLine(i.prompt || raw, 80)}`, detail: i.prompt, kind: 'agent' };
+    case 'TodoWrite': return { icon: '📋', title: 'Met à jour sa liste de tâches', todos: i.todos, kind: 'plan' };
+    case 'AskUserQuestion': return { icon: '❓', title: `Te pose une question : ${i.question || ''}`, kind: 'plan' };
+    case 'ExitPlanMode': return { icon: '📐', title: 'Te propose un plan', detail: i.plan, kind: 'plan' };
+    case 'EnterPlanMode': return { icon: '📐', title: 'Prépare un plan avant d\'agir', kind: 'plan' };
+    case 'Skill': return { icon: '🧩', title: `Utilise le savoir-faire « ${i.skill || raw} »`, kind: 'other' };
+    case 'ScheduleWakeup': return { icon: '⏰', title: `Se remet en veille${i.delaySeconds ? ', réveil dans ' + inDuration(i.delaySeconds) : ''}`, where: i.reason, kind: 'other' };
+    case 'ToolSearch': return { icon: '🧰', title: 'Sort de nouveaux outils', kind: 'other' };
+    case 'BashOutput': case 'TaskOutput': case 'Monitor': return { icon: '👀', title: 'Surveille une tâche en arrière-plan', kind: 'cmd' };
+    case 'KillShell': case 'KillBash': case 'TaskStop': return { icon: '🛑', title: 'Arrête une tâche en arrière-plan', kind: 'cmd' };
+    case 'Artifact': return { icon: '🖼️', title: 'Publie une page', kind: 'other' };
+    case 'SendMessage': return { icon: '✉️', title: `Écrit à ${i.to || 'un autre agent'}`, kind: 'agent' };
+  }
+  const mcp = n.match(/^mcp__(.+?)__(.+)$/);
+  if (mcp) {
+    const srv = mcp[1].replace(/^claude_ai_/, '').replace(/_/g, ' '), what = mcp[2].replace(/[_-]+/g, ' ');
+    const arg = Object.entries(i).find(([, v]) => typeof v === 'string' && v && v.length < 120);
+    return { icon: '🔌', title: `${srv} · ${what}${arg ? ' : ' + arg[1] : ''}`, kind: 'other' };
+  }
+  return { icon: '⚙️', title: n || 'Outil', detail: raw, kind: 'other' };
+}
+const KIND_WORDS = { read: ['lecture', 'lectures'], edit: ['modif', 'modifs'], cmd: ['commande', 'commandes'], web: ['recherche web', 'recherches web'], agent: ['sous-agent', 'sous-agents'], plan: ['plan', 'plans'], other: ['autre', 'autres'] };
+function groupSummary(steps) {
+  const c = {};
+  for (const s of steps) c[s.d.kind] = (c[s.d.kind] || 0) + 1;
+  const parts = Object.keys(KIND_WORDS).filter((k) => c[k]).map((k) => plural(c[k], ...KIND_WORDS[k]));
+  const errs = steps.filter((s) => s.res && s.res.error).length;
+  return parts.join(' · ') + (errs ? ` · <span class="bad">${plural(errs, 'échec', 'échecs')}</span>` : '');
+}
+function hhmm(t) { return t ? new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''; }
+function renderStep(s, live) {
+  const d = s.d, r = s.res;
+  const status = r ? (r.error ? '<span class="st bad" title="échec">✗</span>' : '<span class="st ok" title="fait">✓</span>')
+    : live ? '<span class="st run" title="en cours">⏳</span>' : '<span class="st" title="pas de résultat">·</span>';
+  const errLine = r && r.error ? `<div class="step-err">${esc(firstLine(r.text, 160))}</div>` : '';
+  const todos = d.todos && d.todos.length ? `<ul class="todos">${d.todos.map((x) => `<li class="${esc(x.status)}">${x.status === 'completed' ? '☑' : x.status === 'in_progress' ? '▶' : '☐'} ${esc(x.content)}</li>`).join('')}</ul>` : '';
+  const more = [d.detail ? `<pre class="cmd">${esc(d.detail)}</pre>` : '', r && r.text ? `<pre class="out${r.error ? ' bad' : ''}">${esc(r.text)}</pre>` : ''].join('');
+  const head = `${status}<span class="ic">${d.icon}</span><span class="tt">${esc(d.title)}${d.bg ? ' <i>(en fond)</i>' : ''}${d.where ? ` <span class="where">${esc(d.where)}</span>` : ''}</span>`;
+  const body = errLine + todos;
+  // The error line and the to-do list stay visible; command and output fold.
+  if (!more) return `<div class="step">${head}</div>${body}`;
+  return `<details class="step" data-k="${esc(s.id)}"><summary>${head}</summary><div class="step-more">${more}</div></details>${body}`;
+}
+function renderConversation(msgs, live) {
+  msgs = normalizeMsgs(msgs);
+  const results = new Map();
+  for (const m of msgs) if (m.role === 'result' && m.ref) results.set(m.ref, m);
+  const out = [], seenPrompts = new Set();
+  let group = null, lastT = 0, shellCmd = null;
+  const flush = (isLast) => {
+    if (!group) return;
+    const steps = group, n = steps.length, k = 'g' + steps[0].id;
+    const running = isLast && live && steps.some((s) => !s.res);
+    const list = steps.map((s, i) => renderStep(s, running && i === n - 1)).join('');
+    if (n <= 3 || isLast) out.push(`<div class="steps">${list}</div>`);
+    else out.push(`<details class="steps folded" data-k="${esc(k)}"><summary><span class="ic">🛠️</span> ${n} étapes — ${groupSummary(steps)} <span class="last">dernière : ${esc(steps[n - 1].d.title)}</span></summary>${list}</details>`);
+    group = null;
+  };
+  msgs.forEach((m, idx) => {
+    const t = m.time ? Date.parse(m.time) : 0;
+    if (t && lastT && t - lastT > 15 * 60e3) { flush(false); out.push(`<div class="sep"><span>${hhmm(m.time)}</span></div>`); }
+    if (t) lastT = t;
+    if (m.role === 'tool') {
+      (group ||= []).push({ id: m.id || 'i' + idx, d: describeTool(m), res: m.id ? results.get(m.id) : (msgs[idx + 1]?.role === 'result' ? msgs[idx + 1] : null) });
+      return;
+    }
+    if (m.role === 'result') {
+      if (m.ref === 'shell' && shellCmd) { shellCmd.res = m; out.push(renderStep(shellCmd, false)); shellCmd = null; }
+      return; // shown inside its step
+    }
+    flush(false);
+    if (shellCmd) { out.push(renderStep(shellCmd, false)); shellCmd = null; }
+    if (m.role === 'shell') { shellCmd = { id: 'sh' + idx, d: { icon: '💲', title: 'Tu as tapé dans son terminal : ' + firstLine(m.text, 90), detail: m.text, kind: 'cmd' } }; return; }
+    if (m.role === 'compact') { out.push(`<details class="compact"><summary>🗜️ Conversation résumée pour libérer de la mémoire</summary><div class="md">${miniMd(m.text)}</div></details>`); return; }
+    if (m.role === 'user') {
+      const txt = m.text || '';
+      if (txt === '⏹ interrompu') { out.push('<div class="sep stop"><span>⏹ interrompu</span></div>'); return; }
+      const again = seenPrompts.has(txt); seenPrompts.add(txt);
+      if (again && txt.length > 60) { out.push(`<div class="msg user again" title="${hhmm(m.time)}">⟳ ${esc(firstLine(txt, 60))} <span class="where">(même consigne, relancée)</span></div>`); return; }
+      const long = txt.length > 400;
+      out.push(`<div class="msg user"><div class="who">Toi · ${hhmm(m.time)}</div>${long ? `<details><summary>${esc(firstLine(txt, 140))}</summary><div class="md">${miniMd(txt)}</div></details>` : `<div class="md">${miniMd(txt)}</div>`}</div>`);
+      return;
+    }
+    if (m.role === 'assistant') out.push(`<div class="msg assistant"><div class="who">Claude · ${hhmm(m.time)}</div><div class="md">${miniMd(m.text)}</div></div>`);
+  });
+  if (shellCmd) out.push(renderStep(shellCmd, false));
+  flush(true);
+  return out.join('');
 }
 async function talkSend(payload) {
   talkStatus('envoi…');

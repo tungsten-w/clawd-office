@@ -68,3 +68,19 @@ func TestBossLabel(t *testing.T) {
 		t.Fatalf("plain session marked boss: %+v", l)
 	}
 }
+
+func TestAgentTypedMatch(t *testing.T) {
+	c := &Config{Projects: []Project{
+		{Label: Label{Name: "Wispra"}, Path: "~/wispra"},
+		{Label: Label{Name: "claude-video", Talk: "talk.sh", Tie: "#785F8C"}, Agent: "claude-video", Host: "gallium"},
+	}}
+	if l := c.AgentTyped("gallium", "/home/u/wispra", "s", "wispra", "claude-video"); l.Name != "claude-video" || l.Tie != "#785F8C" || l.Talk == "" {
+		t.Fatalf("agent entry should win: %+v", l)
+	}
+	if l := c.AgentTyped("gallium", "/home/u/wispra", "s", "wispra", ""); l.Name != "Wispra" || l.Tie != "" {
+		t.Fatalf("plain session must keep the path entry: %+v", l)
+	}
+	if l := c.AgentTyped("oxygen", "/home/u/wispra", "s", "wispra", "claude-video"); l.Name != "Wispra" {
+		t.Fatalf("host filter ignored: %+v", l)
+	}
+}

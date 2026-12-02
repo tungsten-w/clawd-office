@@ -22,6 +22,9 @@ type Label struct {
 	// Talk: the command to reach a permanent session, typed on its own machine
 	// (e.g. "tmux attach -t chef"). Set only for always-on agents.
 	Talk string `toml:"talk" json:"talk,omitempty"`
+	// Tie: colour of a necktie drawn on this Clawd (e.g. "#785F8C"). The boss
+	// keeps his red tie unless this is set.
+	Tie string `toml:"tie" json:"tie,omitempty"`
 }
 
 // Project labels the sessions whose working directory is Path or below it.
@@ -29,6 +32,9 @@ type Project struct {
 	Label
 	Path string `toml:"path"` // absolute, or "~/x" to match any home directory
 	Host string `toml:"host"` // optional: only on this machine
+	// Agent: optional, only sessions started with `claude --agent <Agent>`.
+	// Such an entry beats any path-only entry; Path may then be empty.
+	Agent string `toml:"agent"`
 }
 
 // Config is the whole file.
@@ -73,6 +79,12 @@ func (c *Config) Machine(host string) Label { return c.Machines[host] }
 // Agent resolves the label of a session: the deepest matching project wins,
 // then machine defaults, then the session's own name and project folder.
 func (c *Config) Agent(host, cwd, sessionName, project string) Label {
+	return c.AgentTyped(host, cwd, sessionName, project, "")
+}
+
+// AgentTyped is Agent for a session started with `claude --agent <agentType>`
+// (empty for a plain session): entries with a matching `agent` win.
+func (c *Config) AgentTyped(host, cwd, sessionName, project, agentType string) Label {
 	var best *Project
 	bestLen := -1
 	for i := range c.Projects {
@@ -80,8 +92,19 @@ func (c *Config) Agent(host, cwd, sessionName, project string) Label {
 		if p.Host != "" && p.Host != host {
 			continue
 		}
-		if n, ok := matchPath(p.Path, cwd); ok && n > bestLen {
-			best, bestLen = p, n
+		bonus := 0
+		if p.Agent != "" {
+			if p.Agent != agentType {
+				continue
+			}
+			bonus = 1 << 20
+		}
+		n, ok := 0, p.Path == "" && p.Agent != ""
+		if p.Path != "" {
+			n, ok = matchPath(p.Path, cwd)
+		}
+		if ok && n+bonus > bestLen {
+			best, bestLen = p, n+bonus
 		}
 	}
 	m := c.Machines[host]
@@ -92,6 +115,7 @@ func (c *Config) Agent(host, cwd, sessionName, project string) Label {
 		l.Service = first(best.Service, l.Service)
 		l.Boss = best.Boss
 		l.Talk = best.Talk
+		l.Tie = best.Tie
 	}
 	return l
 }
