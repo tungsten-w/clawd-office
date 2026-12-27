@@ -85,6 +85,9 @@ type Swarm struct {
 	Tasks    []*Task           `json:"tasks"`
 	Created  time.Time         `json:"created"`
 	Closed   time.Time         `json:"closed,omitzero"`
+	// Launched by the user: equal members, run by "clawd-office essaim-moteur".
+	Auto      *Auto       `json:"auto,omitempty"`
+	Proposals []*Proposal `json:"proposals,omitempty"`
 }
 
 type state struct {
@@ -97,6 +100,7 @@ type state struct {
 type Service struct {
 	View   func() mesh.View
 	Notify func(id, machine, sid, text string) // types a notice in a session
+	Launch func(swarm string) error            // starts the engine of a swarm, nil: cannot
 	Path   string                              // board.json, "" keeps it in memory
 
 	now     func() time.Time
@@ -158,10 +162,23 @@ type Agent struct {
 	State   claudestate.State `json:"state"`
 	pid     int
 	sid     string
+	swarm   string // it is a member of this launched swarm
+	away    bool   // between two turns: no process
 }
 
-// agents lists the live sessions with names that are all different.
+// agents lists the live sessions, and the members of the launched swarms
+// whether they are speaking or not, with names that are all different.
+// s.mu is held.
 func (s *Service) agents() []Agent {
+	member, seenMember := map[string]Agent{}, map[string]bool{}
+	for _, w := range s.st.Swarms {
+		if w.Auto == nil || !w.Closed.IsZero() {
+			continue
+		}
+		for _, p := range w.Auto.Peers {
+			member[p.Key] = Agent{Key: p.Key, Name: p.Name, Machine: w.Auto.Machine, Project: w.Name, State: claudestate.Sleeping, sid: p.SID, swarm: w.Name, away: true}
+		}
+	}
 	var out []Agent
 	seen := map[string]int{}
 	for _, m := range s.View().Machines {
@@ -176,12 +193,22 @@ func (s *Service) agents() []Agent {
 			if n == "" {
 				n = a.Project
 			}
+			if p, ok := member[m.Name+"/"+a.SessionID]; ok {
+				p.State, p.pid, p.away, seenMember[p.Key] = a.State, a.PID, false, true
+				out = append(out, p)
+				continue
+			}
 			out = append(out, Agent{Key: m.Name + "/" + a.SessionID, Name: n, Machine: m.Name, Project: a.Project, State: a.State, pid: a.PID, sid: a.SessionID})
 			seen[strings.ToLower(n)]++
 		}
 	}
+	for k, p := range member {
+		if !seenMember[k] {
+			out = append(out, p)
+		}
+	}
 	for i, a := range out {
-		if seen[strings.ToLower(a.Name)] > 1 {
+		if a.swarm == "" && seen[strings.ToLower(a.Name)] > 1 {
 			out[i].Name = a.Name + "-" + a.sid[:min(4, len(a.sid))]
 		}
 	}
@@ -267,6 +294,9 @@ func active(a Agent) bool {
 func (s *Service) whoLines(me string, list []Agent) string {
 	var b strings.Builder
 	for _, a := range list {
+		if a.away {
+			continue
+		}
 		st := "disponible"
 		if active(a) {
 			st = "au travail"
@@ -355,7 +385,11 @@ func (w *Swarm) describe() string {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	fmt.Fprintf(&b, "Essaim « %s » : %s\nMené par %s ; membres : %s ; %d/%d tâches finies.\n", w.Name, w.Goal, w.LeadName, strings.Join(names, ", "), done, len(w.Tasks))
+	lead := "Mené par " + w.LeadName
+	if w.Auto != nil {
+		lead = "Sans chef, tous égaux"
+	}
+	fmt.Fprintf(&b, "Essaim « %s » : %s\n%s ; membres : %s ; %d/%d tâches finies.\n", w.Name, w.Goal, lead, strings.Join(names, ", "), done, len(w.Tasks))
 	for _, t := range w.Tasks {
 		st := "libre"
 		switch {
@@ -371,6 +405,11 @@ func (w *Swarm) describe() string {
 			fmt.Fprintf(&b, "\n   Résultat : %s", t.Result)
 		}
 		b.WriteByte('\n')
+	}
+	for _, p := range w.Proposals {
+		if p.Status == "" {
+			b.WriteString(p.describe(w))
+		}
 	}
 	return b.String()
 }

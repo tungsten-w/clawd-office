@@ -91,7 +91,9 @@ func runAgent(ctx context.Context, args []string) error {
 		box.Register(mux)
 		go agg.Run(ctx)
 		go box.Run(ctx)
-		office.New(func() mesh.View { return agg.Build(time.Now()) }, box.Notice, office.DefaultPath(*tokenPath)).Register(mux, gate)
+		of := office.New(func() mesh.View { return agg.Build(time.Now()) }, box.Notice, office.DefaultPath(*tokenPath))
+		of.Launch = func(swarm string) error { return launchEngine("http://"+addr, swarm) }
+		of.Register(mux, gate)
 		vs := &voice.Service{Dir: *voiceDir, Gate: gate, HTTPSPort: *httpsPort}
 		vs.Register(mux)
 		if *httpsPort != 0 {

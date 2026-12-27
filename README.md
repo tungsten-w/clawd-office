@@ -622,6 +622,23 @@ et le message est lu avec un outil, marqué comme venant d'un agent, sans valeur
 d'autorisation. Au plus 12 messages directs par heure d'un agent à un autre, pour
 qu'ils ne tournent pas en rond.
 
+**Lancer un essaim.** Le bouton « 🐝 Lancer un essaim » part d'une idée et d'un
+nombre d'agents (2 à 20). Ces Claudes sont égaux : mêmes droits, pas de chef,
+chacun avec un regard différent (coûts, risques, usages…). Ils débattent, votent
+un plan à la majorité, prennent les tâches une par une, relisent l'ensemble, et ne
+s'arrêtent que si la majorité vote la fin. Tu peux leur écrire à tout moment.
+
+- Chacun est une vraie session, reprise à chaque tour ; quelques-uns seulement
+  parlent en même temps, selon la mémoire libre. Le moteur
+  (`clawd-office essaim-moteur`, lancé par systemd) ne décide de rien et survit au
+  redémarrage du bureau.
+- Droits, les mêmes pour tous : leur dossier `~/essaims/<nom>` et le web ; ou le
+  mode auto de Claude Code, qui ajoute les commandes.
+- Un nombre de tours borne la dépense : l'essaim se met alors en pause et tu
+  décides s'il continue. Il attend aussi tout seul la fin d'une limite d'usage.
+- Un seul essaim lancé à la fois, sur la machine du serveur web (Linux, systemd).
+  Il reste entre lui : il ne peut pas écrire à tes autres agents.
+
 ```sh
 clawd-office install-mcp            # --allow : sans demander à chaque outil ; --remove : annule
 clawd-office appel qui_fait_quoi    # le même outil, depuis un terminal

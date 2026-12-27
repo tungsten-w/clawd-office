@@ -64,6 +64,8 @@ var tools = []schema{
 	{"name": "essaim_prendre", "description": "Prend la prochaine tâche libre (ou celle que tu dis). Elle n'est donnée qu'à toi.", "inputSchema": obj("", schema{"essaim": swarmArg, "tache": num("numéro voulu, sinon la prochaine"), "attendre": waitArg})},
 	{"name": "essaim_finir", "description": "Marque ta tâche comme finie et donne son résultat aux autres.", "inputSchema": obj("resultat", schema{"essaim": swarmArg, "tache": num("numéro, si besoin"), "resultat": str("ce qui a été fait, où, et ce que les autres doivent savoir")})},
 	{"name": "essaim_rendre", "description": "Rend ta tâche sans l'avoir finie : elle redevient libre.", "inputSchema": obj("", schema{"essaim": swarmArg, "tache": num("numéro, si besoin")})},
+	{"name": "essaim_proposer", "description": "Essaim sans chef : met au vote des tâches à ajouter (un plan), ou la fin quand tout est réalisé. Adopté à la majorité des membres.", "inputSchema": obj("texte", schema{"essaim": swarmArg, "texte": str("la proposition et ses raisons ; pour la fin : le résumé pour l'utilisateur et le fichier à ouvrir en premier"), "taches": tasksArg, "fin": schema{"type": "boolean", "description": "propose de terminer"}})},
+	{"name": "essaim_voter", "description": "Essaim sans chef : vote sur une proposition ; revoter remplace ton vote.", "inputSchema": obj("proposition pour", schema{"essaim": swarmArg, "proposition": num("son numéro"), "pour": schema{"type": "boolean"}, "texte": str("pourquoi (obligatoire si contre : ce qu'il faudrait changer)")})},
 	{"name": "essaim_fermer", "description": "Ferme l'essaim quand le but est atteint (meneur).", "inputSchema": obj("", schema{"essaim": swarmArg})},
 }
 
@@ -113,6 +115,10 @@ func (c *officeClient) find(ctx context.Context, again bool) (string, error) {
 	defer c.mu.Unlock()
 	if c.base != "" && !again {
 		return c.base, nil
+	}
+	if u := os.Getenv("CLAWD_OFFICE_URL"); u != "" { // given by the engine of a swarm
+		c.base = u
+		return u, nil
 	}
 	cfg, err := config.Load(config.DefaultPath())
 	if err != nil {
@@ -172,6 +178,9 @@ func (c *officeClient) find(ctx context.Context, again bool) (string, error) {
 
 func (c *officeClient) post(ctx context.Context, path string, args map[string]any) (string, error) {
 	args["machine"], args["sid"], args["pids"] = c.machine, os.Getenv("CLAUDE_CODE_SESSION_ID"), ancestors()
+	if s := os.Getenv("CLAWD_OFFICE_SID"); s != "" { // member of a launched swarm
+		args["sid"], args["pids"] = s, []int{}
+	}
 	if s, ok := args["session_id"].(string); ok {
 		args["sid"] = s
 	}
@@ -202,7 +211,8 @@ func (c *officeClient) post(ctx context.Context, path string, args map[string]an
 	var res struct {
 		Text string `json:"texte"`
 	}
-	return res.Text, json.Unmarshal(b, &res)
+	err = json.Unmarshal(b, &res)
+	return res.Text, err
 }
 
 // ancestors are the processes above this one, closest first: one of them is

@@ -93,6 +93,25 @@
     <button type="submit">Ouvrir</button>
   </div>
 </form>
+<form id="lancer" class="auth" role="dialog" aria-labelledby="l-t" hidden>
+  <div>
+    <h2 id="l-t">Lancer un essaim</h2>
+    <p>Des Claudes égaux, sans chef : ils débattent de ton idée, votent un plan, se partagent les tâches et continuent jusqu'à ce que la majorité juge le travail fini.</p>
+    <label>L'idée<textarea id="l-goal" rows="4" required placeholder="Concevoir une maison de luxe climatisée sur une île…"></textarea></label>
+    <label>Nom court<input id="l-name" required pattern="[\p{L}\p{N}][\p{L}\p{N}._\-]{0,39}" placeholder="villa" autocomplete="off" spellcheck="false"></label>
+    <div class="l-row">
+      <label>Agents<input id="l-count" type="number" min="2" max="20" value="16" required></label>
+      <label>En même temps<input id="l-once" type="number" min="1" max="6" value="3" required></label>
+      <label>Tours au plus<input id="l-max" type="number" min="2" max="2000" value="240" required></label>
+    </div>
+    <label>Modèle<select id="l-model"><option value="sonnet">Sonnet (équilibré)</option><option value="haiku">Haiku (le plus économe)</option><option value="opus">Opus (le plus gourmand)</option></select></label>
+    <label>Droits, les mêmes pour tous<select id="l-rights"><option value="fichiers">Leur dossier et le web, sans commandes</option><option value="auto">Mode auto : aussi des commandes, avec le contrôle de Claude Code</option></select></label>
+    <p id="l-note" class="t-dim"></p>
+    <span id="l-err" class="bad" role="alert"></span>
+    <button type="submit" id="l-go">Lancer</button>
+    <button type="button" id="l-no" class="plain">Annuler</button>
+  </div>
+</form>
 <form id="nouveau" class="auth" role="dialog" aria-labelledby="new-t" hidden>
   <div>
     <h2 id="new-t">Nouvelle session</h2>

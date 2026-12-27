@@ -16,25 +16,31 @@ import (
 	"github.com/tungsten-w/clawd-office/internal/talk"
 )
 
+// NewTask is a task to add; After counts from the first one given with it.
+type NewTask struct {
+	Text  string `json:"texte"`
+	After []int  `json:"apres,omitempty"`
+}
+
 // Request is what an agent asks. Machine, SID and PIDs (its process and the
 // ones above) say who it is.
 type Request struct {
-	Machine string   `json:"machine"`
-	SID     string   `json:"sid"`
-	PIDs    []int    `json:"pids"`
-	To      string   `json:"a"`
-	Text    string   `json:"texte"`
-	Files   []string `json:"fichiers"`
-	Swarm   string   `json:"essaim"`
-	Goal    string   `json:"but"`
-	Tasks   []struct {
-		Text  string `json:"texte"`
-		After []int  `json:"apres"`
-	} `json:"taches"`
-	Invite []string `json:"inviter"`
-	Task   int      `json:"tache"`
-	Result string   `json:"resultat"`
-	Wait   int      `json:"attendre"` // seconds
+	Machine string    `json:"machine"`
+	SID     string    `json:"sid"`
+	PIDs    []int     `json:"pids"`
+	To      string    `json:"a"`
+	Text    string    `json:"texte"`
+	Files   []string  `json:"fichiers"`
+	Swarm   string    `json:"essaim"`
+	Goal    string    `json:"but"`
+	Tasks   []NewTask `json:"taches"`
+	Invite  []string  `json:"inviter"`
+	Task    int       `json:"tache"`
+	Result  string    `json:"resultat"`
+	Wait    int       `json:"attendre"` // seconds
+	Vote    int       `json:"proposition"`
+	Yes     *bool     `json:"pour"`
+	End     bool      `json:"fin"`
 }
 
 const (
@@ -51,6 +57,7 @@ var ops = map[string]op{
 	"qui_fait_quoi": (*Service).who, "annoncer": (*Service).announce, "dire": (*Service).say, "lire": (*Service).read,
 	"essaim_creer": (*Service).create, "essaim_rejoindre": (*Service).join, "essaim_voir": (*Service).show,
 	"essaim_ajouter": (*Service).add, "essaim_prendre": (*Service).take, "essaim_rendre": (*Service).giveBack,
+	"essaim_proposer": (*Service).propose, "essaim_voter": (*Service).vote,
 	"essaim_finir": (*Service).finish, "essaim_fermer": (*Service).shut,
 }
 
@@ -87,6 +94,7 @@ func (s *Service) Register(mux *http.ServeMux, gate talk.Gate) {
 		}
 		return q, true
 	}
+	s.registerSwarms(mux, guard, reply)
 	mux.HandleFunc("GET /office", guard(func(w http.ResponseWriter, r *http.Request) { reply(w, s.board()) }))
 	mux.HandleFunc("POST /office/message", guard(func(w http.ResponseWriter, r *http.Request) {
 		if q, ok := read(w, r); ok {
@@ -140,7 +148,10 @@ func (s *Service) identify(ctx context.Context, q *Request) (Agent, bool) {
 		var bySID *Agent
 		best := len(q.PIDs) // the closest process: a session may start another
 		var near Agent
-		for _, a := range s.agents() {
+		s.mu.Lock()
+		list := s.agents()
+		s.mu.Unlock()
+		for _, a := range list {
 			if a.Machine != q.Machine {
 				continue
 			}
@@ -247,10 +258,15 @@ func (s *Service) post(me Agent, to, text string) (*Message, error) {
 		return nil, fmt.Errorf("message trop long (%d octets au plus) : écris l'essentiel, et donne le chemin d'un fichier pour le reste", maxText)
 	}
 	m := &Message{ID: newID(), From: me.Key, FromName: me.Name, Text: text, Created: s.now()}
-	list, wake := s.agents(), false
+	list, wake := slices.DeleteFunc(s.agents(), func(a Agent) bool { // a launched swarm keeps to itself
+		return me.Key != "" && a.swarm != me.swarm
+	}), false
 	kind, name, _ := strings.Cut(to, ":")
 	switch kind = strings.ToLower(kind); {
+	case me.swarm != "" && (kind == "tous" || kind == "projet"):
+		return nil, errors.New("écris à ton essaim (essaim:" + me.swarm + ") ou à l'un de ses membres")
 	case kind == "tous" && name == "":
+		list = slices.DeleteFunc(list, func(a Agent) bool { return a.swarm != "" })
 		m.To, m.ToName = "tous", "tous"
 		for _, a := range list {
 			m.For = append(m.For, a.Key)
@@ -311,6 +327,11 @@ func (s *Service) post(me Agent, to, text string) (*Message, error) {
 
 // tell types a notice in a session, once until it reads its messages.
 func (s *Service) tell(key, text string) {
+	for _, w := range s.st.Swarms { // its engine wakes it up
+		if w.Auto != nil && w.Members[key] != "" {
+			return
+		}
+	}
 	if s.noticed[key] || s.waiting[key] > 0 || s.Notify == nil {
 		return
 	}
@@ -491,6 +512,9 @@ func (s *Service) join(_ context.Context, me Agent, r *Request) (string, error) 
 	if w == nil {
 		return "", fmt.Errorf("aucun essaim ouvert ne s'appelle « %s »", r.Swarm)
 	}
+	if w.Auto != nil && w.Members[me.Key] == "" {
+		return "", errors.New("cet essaim a été lancé par l'utilisateur avec ses propres membres")
+	}
 	w.Members[me.Key] = me.Name
 	return w.describe() + "Tu en fais partie. Prends une tâche avec essaim_prendre ; écris au groupe avec dire, à « essaim:" + w.Name + " ».", s.save()
 }
@@ -513,6 +537,9 @@ func (s *Service) add(_ context.Context, me Agent, r *Request) (string, error) {
 	}
 	if len(r.Tasks) == 0 {
 		return "", errors.New("aucune tâche donnée")
+	}
+	if w.Auto != nil {
+		return "", errors.New("ici les tâches se décident ensemble : essaim_proposer avec des taches")
 	}
 	if err := w.push(r); err != nil {
 		return "", err
@@ -637,6 +664,9 @@ func (s *Service) finish(_ context.Context, me Agent, r *Request) (string, error
 		s.rouse(w, me.Key)
 		return "Bravo. Continue avec essaim_prendre s'il reste une tâche libre.\n" + w.describe(), s.save()
 	}
+	if w.Auto != nil {
+		return "Toutes les tâches sont finies. Relis l'ensemble : s'il manque quelque chose, propose de nouvelles tâches ; sinon propose la fin (essaim_proposer).\n" + w.describe(), s.save()
+	}
 	if w.Lead == me.Key {
 		return "Tout est fini. Vérifie l'ensemble, puis ferme l'essaim avec essaim_fermer.\n" + w.describe(), s.save()
 	}
@@ -650,6 +680,9 @@ func (s *Service) shut(_ context.Context, me Agent, r *Request) (string, error) 
 	w, err := s.member(me, r.Swarm)
 	if err != nil {
 		return "", err
+	}
+	if w.Auto != nil {
+		return "", errors.New("personne ne ferme cet essaim seul : propose la fin (essaim_proposer avec fin)")
 	}
 	live := false
 	for _, a := range s.agents() {
@@ -727,6 +760,9 @@ func (s *Service) board() any {
 	}
 	rows := []row{}
 	for _, a := range list {
+		if a.away {
+			continue
+		}
 		w := s.st.Works[a.Key]
 		x := row{Agent: a, Work: w}
 		if w != nil && (w.Text != "" || active(a)) {
@@ -735,6 +771,6 @@ func (s *Service) board() any {
 		rows = append(rows, x)
 	}
 	// Copies: the encoding happens after the lock is released.
-	b, _ := json.Marshal(map[string]any{"agents": rows, "messages": append([]*Message{}, s.st.Messages[max(0, len(s.st.Messages)-200):]...), "swarms": append([]*Swarm{}, s.st.Swarms...)})
+	b, _ := json.Marshal(map[string]any{"agents": rows, "messages": append([]*Message{}, s.st.Messages[max(0, len(s.st.Messages)-400):]...), "swarms": append([]*Swarm{}, s.st.Swarms...)})
 	return json.RawMessage(b)
 }

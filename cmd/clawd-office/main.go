@@ -42,6 +42,8 @@ func main() {
 		err = runToken(os.Args[2:])
 	case len(os.Args) > 1 && os.Args[1] == "mcp":
 		err = runMCP(ctx, os.Stdin, os.Stdout)
+	case len(os.Args) == 3 && os.Args[1] == "essaim-moteur":
+		err = runEngine(ctx, os.Args[2])
 	case len(os.Args) > 1 && os.Args[1] == "appel":
 		err = runCall(ctx, os.Args[2:])
 	case len(os.Args) > 1 && os.Args[1] == "hook":

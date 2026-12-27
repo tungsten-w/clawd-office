@@ -40,11 +40,36 @@ function teamWho(d) {
   }).join('')}</div>`).join('');
 }
 function teamSwarm(w) {
+  w.tasks ||= [];
   const done = w.tasks.filter((t) => t.done).length, closed = !!w.closed, finished = new Set(w.tasks.filter((t) => t.done).map((t) => t.id));
+  const a = w.auto;
   return `<details class="t-card" data-id="${esc(w.name + w.created)}"${closed ? '' : ' open'}><summary><b>${esc(w.name)}</b> <span class="t-dim">${closed ? 'fermé · ' : ''}${done}/${w.tasks.length} tâches</span><progress max="${w.tasks.length || 1}" value="${done}"></progress></summary>
-    <p>${esc(w.goal)}</p><p class="t-dim">Mené par ${esc(w.lead_name)} · ${Object.entries(w.members).map(([k, n]) => teamBadge(k) + ' ' + esc(n)).join(', ')}</p>
+    <p>${esc(w.goal)}</p>${a ? teamEngine(w) : ''}<p class="t-dim">${a ? 'Sans chef, tous égaux' : 'Mené par ' + esc(w.lead_name)} · ${a ? a.peers.map((p) => `<span class="t-peer${p.running ? ' on' : ''}" title="${esc(p.angle)} · ${p.turns} tours">${esc(p.name)}</span>`).join(' ') : Object.entries(w.members).map(([k, n]) => teamBadge(k) + ' ' + esc(n)).join(', ')}</p>
+    ${(w.proposals || []).map((p) => teamProposal(w, p)).join('')}
     <ol>${w.tasks.map((t) => { const wait = (t.after || []).filter((i) => !finished.has(i));
-    return `<li class="${t.done ? 'done' : t.by ? 'taken' : ''}">${esc(t.text)} <span class="t-dim">${t.done ? '✓ ' + esc(t.by_name) : t.by ? '⚙ ' + esc(t.by_name) : wait.length ? 'attend ' + wait.join(', ') : 'libre'}</span>${t.result ? `<p class="t-dim">${esc(t.result)}</p>` : ''}</li>`; }).join('')}</ol></details>`;
+    return `<li class="${t.done ? 'done' : t.by ? 'taken' : ''}">${esc(t.text)} <span class="t-dim">${t.done ? '✓ ' + esc(t.by_name) : t.by ? '⚙ ' + esc(t.by_name) : wait.length ? 'attend ' + wait.join(', ') : 'libre'}</span>${t.result ? `<p class="t-dim">${esc(t.result)}</p>` : ''}</li>`; }).join('')}</ol>
+    ${a ? teamDebate(w) : ''}</details>`;
+}
+// A launched swarm: how its engine is doing, the votes, the debate.
+function teamEngine(w) {
+  const a = w.auto, lost = !a.paused && !w.closed && Date.now() - Date.parse(a.beat) > 60e3, on = a.peers.filter((p) => p.running).length;
+  const ended = (w.proposals || []).find((p) => p.end && p.status === 'adoptée');
+  const st = w.closed ? (ended ? '✓ Terminé, à la majorité' : 'Arrêté par toi') : a.paused ? 'En pause' : lost ? 'Moteur arrêté' : !a.planned ? 'Ils débattent' : 'Au travail';
+  const btn = (what, label) => `<button type="button" data-swarm="${esc(w.name)}" data-do="${what}">${label}</button>`;
+  return `<p><b>${st}</b> <span class="t-dim">${w.closed ? '' : on + ' en train de parler · '}${a.turns}/${a.max} tours · ≈ ${a.cost.toFixed(2)} $ au tarif API · ${esc(a.model)}</span></p>
+    ${a.why && !w.closed ? `<p class="t-clash">${esc(a.why)}</p>` : ''}${ended ? `<p class="t-end">${esc(ended.text)}</p>` : ''}
+    ${a.dir ? `<p class="t-dim">Dossier : <code>${esc(a.dir)}</code></p>` : ''}
+    ${w.closed ? '' : `<p class="t-btns">${a.paused || lost ? btn('reprendre', 'Reprendre') : btn('pause', 'Pause')}${btn('arreter', 'Arrêter')}</p>`}`;
+}
+function teamProposal(w, p) {
+  const v = Object.values(p.votes), yes = v.filter((x) => x.yes).length, n = Object.keys(w.members).length;
+  const head = `<b>${p.end ? 'Fin proposée' : 'Plan proposé'} par ${esc(p.by_name)}</b> <span class="t-dim">${esc(p.status || 'au vote')} · ${yes} pour, ${v.length - yes} contre, majorité à ${Math.floor(n / 2) + 1}</span>`;
+  const body = `<p>${esc(p.text)}</p>${v.filter((x) => !x.yes && x.why).map((x) => `<p class="t-dim">✗ ${esc(x.name)} : ${esc(x.why)}</p>`).join('')}`;
+  return p.status ? `<details class="t-vote" data-id="${esc(w.name + '#' + p.id)}"><summary>${head}</summary>${body}</details>` : `<div class="t-vote">${head}${body}</div>`;
+}
+function teamDebate(w) {
+  const l = teamData.messages.filter((m) => m.to === 'essaim:' + w.name || (w.members[m.from] && w.members[m.to]));
+  return `<h4>Débat</h4>${l.length ? l.slice(-60).reverse().map((m) => `<div class="t-msg${m.from ? '' : ' me'}"><div class="t-dim"><b>${m.from ? esc(m.from_name) : 'Toi'}</b>${m.to.startsWith('essaim:') ? '' : ' → ' + esc(m.to_name)} · ${new Date(m.created).toLocaleTimeString('fr', { hour: '2-digit', minute: '2-digit' })}</div>${esc(m.text)}</div>`).join('') : '<p class="t-dim">Personne n\'a encore parlé.</p>'}`;
 }
 function teamMessage(m) {
   const left = m.for.length - (m.read || []).length;
@@ -56,10 +81,11 @@ function renderTeam() {
   let html = teamBad ? `<p class="bad">${esc(teamBad)}</p>` : '';
   if (!d) html ||= '<p class="none">Chargement…</p>';
   else {
+    const auto = d.swarms.filter((w) => w.auto), talk = d.messages.filter((m) => !auto.some((w) => m.to === 'essaim:' + w.name || w.members[m.from]));
     const swarms = [...d.swarms].sort((a, b) => !!a.closed - !!b.closed || Date.parse(b.created) - Date.parse(a.created));
     html += `<h2>Qui fait quoi</h2><div class="t-grid">${teamWho(d)}</div>
-      <h2>Essaims</h2>${swarms.length ? swarms.map(teamSwarm).join('') : '<p class="none">Aucun essaim. Demande à un agent : « crée un essaim pour… et invite… ».</p>'}
-      <h2>Messages</h2>${d.messages.length ? `<div class="t-msgs">${[...d.messages].reverse().map(teamMessage).join('')}</div>` : '<p class="none">Aucun message pour l\'instant.</p>'}`;
+      <h2>Essaims <button type="button" id="l-open" class="t-launch">🐝 Lancer un essaim</button></h2>${swarms.length ? swarms.map(teamSwarm).join('') : '<p class="none">Aucun essaim. Lance-en un avec ton idée.</p>'}
+      <h2>Messages</h2>${talk.length ? `<div class="t-msgs">${talk.reverse().map(teamMessage).join('')}</div>` : '<p class="none">Aucun message pour l\'instant.</p>'}`;
     const to = $('team-to'), opts = [['tous', 'Tous'], ...d.swarms.filter((w) => !w.closed).map((w) => ['essaim:' + w.name, 'Essaim ' + w.name]), ...[...new Set(d.agents.map((a) => a.project))].map((p) => ['projet:' + p, 'Projet ' + p]), ...d.agents.map((a) => [a.key, a.name])];
     const o = opts.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('');
     if (to.dataset.html !== o) { const v = to.value; to.innerHTML = o; to.dataset.html = o; if (opts.some((x) => x[0] === v)) to.value = v; }
@@ -81,4 +107,41 @@ $('team-form').addEventListener('submit', async (e) => {
     const r = await api('../office/message', 'POST', { a: $('team-to').value, texte: text });
     if (r.ok) { $('team-text').value = ''; pollTeam(); } else flash('Pas envoyé : ' + (await r.text()).trim(), 9e3);
   } catch (_) { flash('Pas envoyé : le serveur ne répond pas.', 9e3); } finally { btn.disabled = false; }
+});
+
+// Buttons live in a part of the page that is drawn again and again.
+$('team-body').addEventListener('click', async (e) => {
+  if (e.target.id === 'l-open') { openLaunch(); return; }
+  const b = e.target.closest('[data-do]'); if (!b) return;
+  const { swarm, do: what } = b.dataset;
+  if (what === 'arreter' && !confirm(`Arrêter l'essaim « ${swarm} » pour de bon ? Les fichiers déjà faits restent.`)) return;
+  b.disabled = true;
+  try {
+    const r = await api(`../office/essaims/${encodeURIComponent(swarm)}/${what}`, 'POST');
+    if (!r.ok) flash((await r.text()).trim(), 9e3);
+  } catch (_) { flash('Le serveur ne répond pas.', 9e3); }
+  b.disabled = false; pollTeam();
+});
+function openLaunch() { $('lancer').hidden = false; $('l-err').textContent = ''; launchNote(); $('l-goal').focus(); }
+function launchNote() {
+  const n = +$('l-count').value || 0;
+  $('l-note').textContent = `${n} agents, chacun avec sa propre mémoire ; ${$('l-once').value || 1} parlent en même temps pour ménager la machine. À ${$('l-max').value || 0} tours, l'essaim se met en pause et te demande s'il continue. Ça consomme ton forfait Claude : commence petit pour voir.`;
+}
+let nameTouched = false;
+$('l-name').addEventListener('input', () => { nameTouched = !!$('l-name').value; });
+$('l-goal').addEventListener('input', () => {
+  if (nameTouched) return;
+  const skip = new Set('une des les pour avec dans sur concevoir créer faire construire imaginer'.split(' '));
+  $('l-name').value = ($('l-goal').value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]{3,}/g) || []).filter((x) => !skip.has(x)).slice(0, 3).join('-').slice(0, 40);
+});
+$('l-count').addEventListener('input', () => { $('l-max').value = Math.max(2, (+$('l-count').value || 0) * 15); });
+$('lancer').addEventListener('input', launchNote);
+$('l-no').addEventListener('click', () => { $('lancer').hidden = true; });
+$('lancer').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('lancer').hidden = true; });
+$('lancer').addEventListener('submit', async (e) => {
+  e.preventDefault(); $('l-go').disabled = true; $('l-err').textContent = '';
+  try {
+    const r = await api('../office/essaims', 'POST', { but: $('l-goal').value, essaim: $('l-name').value, nombre: +$('l-count').value, ensemble: +$('l-once').value, tours: +$('l-max').value, modele: $('l-model').value, droits: $('l-rights').value });
+    if (r.ok) { $('lancer').hidden = true; $('l-goal').value = $('l-name').value = ''; nameTouched = false; pollTeam(); } else $('l-err').textContent = (await r.text()).trim();
+  } catch (_) { $('l-err').textContent = 'Le serveur ne répond pas.'; } finally { $('l-go').disabled = false; }
 });
