@@ -29,7 +29,6 @@ a { color: var(--delegating); }
 .new:hover { background: var(--panel-2); }
 /* Which machine: same colour and symbol as its rack in the office. */
 .sym { display: inline-block; min-width: 20px; padding: 0 4px; border-radius: 4px; background: var(--c); color: #14151f; font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
-.mname { color: var(--c); font-weight: 600; }
 .conn { margin-left: auto; font-size: 12px; color: var(--dim); }
 .conn.ok::before, .conn.bad::before { content: "● "; color: var(--idle); }
 .conn.bad::before { color: var(--error); }

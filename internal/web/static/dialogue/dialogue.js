@@ -98,8 +98,7 @@ function onMesh(view) {
   markSeen(); renderList(); renderHead(); renderQuestion();
   if (current && conv) renderBody();
 }
-const badge = (machine) => `<span class="sym" style="--c:${colorOf(machine)}" title="${esc(machine)}">${esc(element(machine).symbol)}</span>`;
-const origin = (machine, title) => `${badge(machine)} <span class="mname" style="--c:${colorOf(machine)}">${esc(title || machine)}</span>`;
+const badge = (machine) => `<span class="sym" style="--c:${colorOf(machine)}" role="img" aria-label="${esc(machine)}" title="${esc(machine)}">${esc(element(machine).symbol)}</span>`;
 const nameOf = (a) => a.label?.name || a.name;
 function unread(a) { return !a.offline && a.key !== current && !BUSY.has(a.state) && Date.parse(a.since) > (seen[a.key] || 0); }
 function markSeen() {
@@ -136,7 +135,7 @@ function renderList() {
       const role = a.label?.role && a.label.role !== nameOf(a) ? ' · ' + esc(a.label.role) : '';
       html += `<a href="#${esc(a.key)}" class="agent${a.key === current ? ' on' : ''}${unread(a) ? ' unread' : ''}"${a.key === current ? ' aria-current="page"' : ''}>${clawd(a)}
         <span class="l1"><b>${esc(nameOf(a))}</b><time>${ago(a.since)}</time></span>
-        <span class="l2">${origin(a.machine, a.title)} · <i style="background:var(${color})"></i>${label}${role}${wait ? ` · ${wait} à envoyer` : ''}</span></a>`;
+        <span class="l2">${badge(a.machine)} <i style="background:var(${color})"></i>${label}${role}${wait ? ` · ${wait} à envoyer` : ''}</span></a>`;
     }
   }
   if (!html) html = `<p class="none">${!meshReady ? 'Chargement…' : q ? 'Aucun agent ne correspond.' : 'Aucune session Claude Code ou Codex ouverte.'}</p>`;
@@ -192,8 +191,8 @@ function renderHead() {
   $('name').textContent = a ? nameOf(a) : 'Session terminée';
   const st = !a ? '' : a.offline ? 'hors ligne' : (STATE[a.state] || STATE.idle)[0];
   const tool = a && !a.offline && a.tool ? ` (${a.tool}${a.file ? ' ' + baseName(a.file) : ''})` : '';
-  $('origin').innerHTML = origin(machine, a?.title);
-  $('meta').textContent = a ? ` · ${a.provider === 'codex' ? 'Codex' : 'Claude'} · ${st}${tool}` : '';
+  $('origin').innerHTML = badge(machine);
+  $('meta').textContent = a ? ` ${a.provider === 'codex' ? 'Codex' : 'Claude'} · ${st}${tool}` : '';
   const input = conv?.input;
   $('stop').hidden = !(a && !a.offline && BUSY.has(a.state) && input);
   let n = '';
