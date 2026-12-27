@@ -48,6 +48,8 @@ func runInstall(ctx context.Context, args []string) error {
 	dry := fs.Bool("dry-run", false, "print what would be done")
 	var deny multiFlag
 	fs.Var(&deny, "deny-ip", "source IP to refuse (repeatable), e.g. a mesh peer that must not see agent activity")
+	var trust multiFlag
+	fs.Var(&trust, "trust", "with --web: talk to the agents without the token from these devices (mesh, IP or CIDR, repeatable)")
 	fs.Parse(args)
 	if _, err := agentd.ParseIPs(deny); err != nil {
 		return err
@@ -70,6 +72,9 @@ func runInstall(ctx context.Context, args []string) error {
 	cmd := []string{"%h/.local/bin/clawd-office", "agent"}
 	if *withWeb {
 		cmd = append(cmd, "--web")
+	}
+	for _, t := range trust {
+		cmd = append(cmd, "--trust", t)
 	}
 	for _, d := range deny {
 		cmd = append(cmd, "--deny-ip", d)

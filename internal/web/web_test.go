@@ -9,13 +9,14 @@ import (
 	"testing"
 
 	"github.com/tungsten-w/clawd-office/internal/mesh"
+	"github.com/tungsten-w/clawd-office/internal/talk"
 )
 
 func TestRoutes(t *testing.T) {
 	agg := mesh.New(7878, "", "helium", "100.0.0.1")
 	agg.Hub.Publish([]byte(`{"machines":[]}`))
 	mux := http.NewServeMux()
-	Register(mux, agg, http.NotFoundHandler(), "")
+	Register(mux, agg, http.NotFoundHandler(), talk.Gate{})
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
@@ -56,7 +57,7 @@ func TestTalkProxy(t *testing.T) {
 	local := http.NewServeMux()
 	local.HandleFunc("GET /talk/{sid}/screen", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "local "+r.PathValue("sid")) })
 	mux := http.NewServeMux()
-	Register(mux, agg, local, tokPath)
+	Register(mux, agg, local, talk.Gate{TokenPath: tokPath})
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 	get := func(path, tok string) (int, string) {
@@ -89,7 +90,7 @@ func TestDeco(t *testing.T) {
 	agg := mesh.New(7878, "", "helium", "100.0.0.1")
 	tokPath := t.TempDir() + "/talk.token"
 	mux := http.NewServeMux()
-	Register(mux, agg, http.NotFoundHandler(), tokPath)
+	Register(mux, agg, http.NotFoundHandler(), talk.Gate{TokenPath: tokPath})
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 	do := func(method, body, tok string) (int, string) {
@@ -123,5 +124,36 @@ func TestDeco(t *testing.T) {
 	os.WriteFile(tokPath, []byte("0123456789abcdef0123\n"), 0o600)
 	if c, _ := do("PUT", room, ""); c != 204 {
 		t.Errorf("save with a talk token around: %d", c)
+	}
+}
+
+// A trusted device sends no token; the daemon still gets the right one.
+func TestTalkProxyTrusted(t *testing.T) {
+	tokPath := t.TempDir() + "/talk.token"
+	os.WriteFile(tokPath, []byte("0123456789abcdef0123\n"), 0o600)
+	local := http.NewServeMux()
+	local.HandleFunc("GET /talk/{sid}/screen", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, r.Header.Get(talk.Header)) })
+	trust, err := talk.ParseTrust([]string{"127.0.0.1"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	Register(mux, mesh.New(7878, "", "helium", "100.0.0.1"), local, talk.Gate{TokenPath: tokPath, Trusted: trust})
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	for ours, want := range map[bool]string{true: "0123456789abcdef0123", false: "bad token\n"} {
+		req, _ := http.NewRequest("GET", ts.URL+"/mesh/talk/helium/abcdefgh-1/screen", nil)
+		if ours {
+			req.Header.Set(talk.Header, "")
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if string(b) != want {
+			t.Errorf("our page %v: %q", ours, b)
+		}
 	}
 }

@@ -3227,14 +3227,13 @@ async function refreshTalk() {
   if (!talkState.open || document.hidden || talkState.busy || !$t('talk-auth').classList.contains('hidden')) return;
   talkHead();
   if (!talkBot()) { talkStatus('cet agent est parti', true); talkCanType(false); clearInterval(talkState.timer); return; }
-  if (!talkToken()) { showAuth(); return; }
   talkState.busy = true;
   const tab = talkState.tab;
   try {
     const res = await talkFetch(tab === 'conv' ? 'conversation' : 'screen');
     if (!talkState.open || tab !== talkState.tab) return;
     const text = await res.text();
-    if (res.status === 401) { showAuth(talkState.last === '' ? 'jeton refusé' : ''); return; }
+    if (res.status === 401) { showAuth(talkState.last === '' && talkToken() ? 'jeton refusé' : ''); return; }
     $t('talk-auth').classList.add('hidden'); $t('talk-foot').classList.remove('hidden');
     if (!res.ok) {
       const why = res.status === 404 && /disabled/.test(text) ? `parler est désactivé sur ${talkState.machine} : pas de talk.token (clawd-office talk-token --set …)`

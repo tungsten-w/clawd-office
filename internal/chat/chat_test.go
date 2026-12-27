@@ -90,7 +90,7 @@ func (e *env) daemon() http.Handler {
 
 func (e *env) start() {
 	ctx, cancel := context.WithCancel(context.Background())
-	e.s = New(e.dir, e.daemon(), e.tok)
+	e.s = New(e.dir, e.daemon(), talk.Gate{TokenPath: e.tok})
 	mux := http.NewServeMux()
 	e.s.Register(mux)
 	e.ts = httptest.NewServer(mux)
@@ -229,16 +229,16 @@ func TestSurvivesRestart(t *testing.T) {
 	e.dir.set(func() { e.dir.online = false })
 	e.post("helium", "msg-00001", "a")
 	e.wait("helium", Queued, "offline")
-	s2 := New(e.dir, e.daemon(), e.tok)
+	s2 := New(e.dir, e.daemon(), talk.Gate{TokenPath: e.tok})
 	if l := s2.list("helium", sid); len(l) != 1 || l[0].Status != Queued || l[0].Text != "a" {
 		t.Fatalf("lost: %+v", l)
 	}
 	os.WriteFile(e.s.path, []byte(`[{"id":"x","machine":"helium","sid":"s","status":"sending"}]`), 0o600)
-	if l := New(e.dir, nil, e.tok).list("helium", "s"); len(l) != 1 || l[0].Status != Unsure {
+	if l := New(e.dir, nil, talk.Gate{TokenPath: e.tok}).list("helium", "s"); len(l) != 1 || l[0].Status != Unsure {
 		t.Fatalf("cut in the middle of a delivery: %+v", l)
 	}
 	os.WriteFile(e.s.path, []byte(`{broken`), 0o600)
-	New(e.dir, nil, e.tok)
+	New(e.dir, nil, talk.Gate{TokenPath: e.tok})
 	if _, err := os.Stat(e.s.path + ".bad"); err != nil {
 		t.Fatal("unreadable outbox thrown away")
 	}

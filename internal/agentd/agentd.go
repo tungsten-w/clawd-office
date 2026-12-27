@@ -248,6 +248,15 @@ func ListenAddr(explicit, iface string, port int) (string, error) {
 
 // InterfaceIPv4 returns the first IPv4 address of the named interface.
 func InterfaceIPv4(name string) (net.IP, error) {
+	n, err := InterfaceNet(name)
+	if err != nil {
+		return nil, err
+	}
+	return n.IP, nil
+}
+
+// InterfaceNet returns that address with the mask of its network.
+func InterfaceNet(name string) (*net.IPNet, error) {
 	ifc, err := net.InterfaceByName(name)
 	if err != nil {
 		return nil, fmt.Errorf("interface %s: %w (is NetBird up?)", name, err)
@@ -258,7 +267,7 @@ func InterfaceIPv4(name string) (net.IP, error) {
 	}
 	for _, a := range addrs {
 		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil {
-			return n.IP.To4(), nil
+			return &net.IPNet{IP: n.IP.To4(), Mask: n.Mask}, nil
 		}
 	}
 	return nil, errors.New("interface " + name + " has no IPv4 address")

@@ -68,6 +68,7 @@ type Directory interface {
 type Service struct {
 	dir       Directory
 	local     http.Handler // /talk routes of this machine
+	gate      talk.Gate
 	tokenPath string
 	path      string // outbox.json
 	now       func() time.Time
@@ -81,8 +82,9 @@ type Service struct {
 }
 
 // New loads the outbox kept next to the talk token.
-func New(dir Directory, local http.Handler, tokenPath string) *Service {
-	s := &Service{dir: dir, local: local, tokenPath: tokenPath, now: time.Now,
+func New(dir Directory, local http.Handler, gate talk.Gate) *Service {
+	tokenPath := gate.TokenPath
+	s := &Service{dir: dir, local: local, gate: gate, tokenPath: tokenPath, now: time.Now,
 		missing: map[string]time.Time{}, busy: map[string]bool{},
 		subs: map[chan struct{}]struct{}{}, wake: make(chan struct{}, 1)}
 	if tokenPath != "" {
@@ -337,9 +339,9 @@ func (s *Service) subscribe() (chan struct{}, func()) {
 	}
 }
 
-func authorized(w http.ResponseWriter, r *http.Request, tokenPath string) bool {
+func authorized(w http.ResponseWriter, r *http.Request, gate talk.Gate) bool {
 	w.Header().Set("Cache-Control", "no-store")
-	ok, on := talk.Authorized(r, tokenPath)
+	ok, on := gate.Authorized(r)
 	if !on {
 		http.Error(w, "talk disabled (no talk.token on the web server)", http.StatusNotFound)
 	} else if !ok {

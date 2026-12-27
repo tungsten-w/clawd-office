@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -33,10 +34,26 @@ func runAgent(ctx context.Context, args []string) error {
 	tokenPath := fs.String("talk-token", talk.DefaultTokenPath(), "shared token file that enables reading and typing into sessions from the web office (absent: off)")
 	var deny multiFlag
 	fs.Var(&deny, "deny-ip", "refuse requests from this source IP (repeatable or comma list), e.g. a mesh peer that must not see activity")
+	var trust multiFlag
+	fs.Var(&trust, "trust", "with --web, devices that may talk to the agents without the token: mesh (every NetBird peer but --deny-ip), an IP or a CIDR (repeatable or comma list)")
 	fs.Parse(args)
 	denyIPs, err := agentd.ParseIPs(deny)
 	if err != nil {
 		return err
+	}
+
+	var meshNet *net.IPNet
+	if len(trust) > 0 {
+		meshNet, _ = agentd.InterfaceNet(*iface) // nil: refused below if needed
+	}
+	gate := talk.Gate{TokenPath: *tokenPath}
+	if gate.Trusted, err = talk.ParseTrust(trust, meshNet); err != nil {
+		return err // NetBird not up yet: the unit retries
+	}
+	if len(gate.Trusted) > 0 { // still used between machines
+		if _, err := talk.NewToken(*tokenPath); err != nil {
+			return err
+		}
 	}
 
 	addr, err := agentd.ListenAddr(*listen, *iface, *port)
@@ -62,12 +79,12 @@ func runAgent(ctx context.Context, args []string) error {
 		ip, _, _ := net.SplitHostPort(addr)
 		agg := mesh.New(*port, *cfgPath, host, ip)
 		srv.OnChange = agg.SetLocal
-		web.Register(mux, agg, mux, *tokenPath)
-		box := chat.New(agg, mux, *tokenPath)
+		web.Register(mux, agg, mux, gate)
+		box := chat.New(agg, mux, gate)
 		box.Register(mux)
 		go agg.Run(ctx)
 		go box.Run(ctx)
-		mode = ", web office on /"
+		mode = fmt.Sprintf(", web office on /, %d trusted network(s)", len(gate.Trusted))
 	}
 	srv.Refresh() // serve a real snapshot from the first request
 	go srv.Run(ctx)

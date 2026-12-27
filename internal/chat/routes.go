@@ -23,7 +23,8 @@ var (
 	idRe      = regexp.MustCompile(`^[0-9A-Za-z-]{8,64}$`)
 )
 
-// Register adds the routes of the dialogue page. All need the talk token.
+// Register adds the routes of the dialogue page. All need the
+// talk token or a trusted device.
 //
 //	GET    /chat/{machine}/{sid}/events         SSE: "conv", "outbox", "link"
 //	POST   /chat/{machine}/{sid}/messages       {"id","text"}: queue a message
@@ -32,7 +33,7 @@ var (
 func (s *Service) Register(mux *http.ServeMux) {
 	guard := func(h func(w http.ResponseWriter, r *http.Request, machine, sid string)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if !authorized(w, r, s.tokenPath) {
+			if !authorized(w, r, s.gate) {
 				return
 			}
 			machine, sid := r.PathValue("machine"), r.PathValue("sid")

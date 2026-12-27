@@ -144,7 +144,7 @@ const parts = (k) => { const i = k.indexOf('/'); return [k.slice(0, i), k.slice(
 const path = (k) => parts(k).map(encodeURIComponent).join('/');
 function api(url, method, body) {
   return fetch(url, { method, headers: { 'X-Clawd-Token': token(), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(12e3) })
-    .then((r) => { if (r.status === 401) askToken('Jeton refusé.'); return r; });
+    .then((r) => { if (r.status === 401) askToken(token() ? 'Jeton refusé.' : ''); return r; });
 }
 function route() {
   const k = decodeURIComponent(location.hash.slice(1));
@@ -163,7 +163,7 @@ function route() {
 }
 function listen() {
   convStream?.close(); convStream = null;
-  if (!current || document.hidden || !token()) { if (current && !token()) askToken(''); return; }
+  if (!current || document.hidden) return;
   const k = current;
   convStream = new Stream(`../chat/${path(k)}/events`, (ev, data) => {
     if (k !== current) return;
@@ -273,7 +273,7 @@ const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b
 function dropLocal(test) { const n = localBox.length; localBox = localBox.filter((m) => !test(m)); if (localBox.length !== n) store.set('dialogue-unsent', localBox); }
 let flushing = false;
 async function flush() {
-  if (flushing || !token()) return;
+  if (flushing) return;
   flushing = true;
   try {
     const down = new Set();
@@ -322,7 +322,7 @@ async function sendKey(k) {
 }
 const asking = () => { const a = agents.get(current); return !!a && !a.offline && a.state === 'waiting'; };
 async function readScreen() {
-  if (screenBusy || document.hidden || !current || !token() || conv?.input !== 'tmux' || !(tab === 'screen' || asking())) return;
+  if (screenBusy || document.hidden || !current || conv?.input !== 'tmux' || !(tab === 'screen' || asking())) return;
   screenBusy = true;
   const k = current;
   try {

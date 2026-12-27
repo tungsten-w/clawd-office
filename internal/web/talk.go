@@ -16,11 +16,12 @@ var talkClient = &http.Client{Timeout: 8 * time.Second}
 
 // talkProxy relays /mesh/talk/{machine}/... to the /talk/... routes of that
 // machine's daemon (this one for the local machine). The token is checked
-// here and again by the daemon that answers.
-func talkProxy(agg *mesh.Aggregator, local http.Handler, tokenPath string) http.HandlerFunc {
+// here (or the device trusted, see talk.Gate), then the daemon that answers
+// gets the token of this server.
+func talkProxy(agg *mesh.Aggregator, local http.Handler, gate talk.Gate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		authorized, on := talk.Authorized(r, tokenPath)
+		authorized, on := gate.Authorized(r)
 		if !on {
 			http.Error(w, "talk disabled (no talk.token on the web server)", http.StatusNotFound)
 			return
@@ -43,6 +44,7 @@ func talkProxy(agg *mesh.Aggregator, local http.Handler, tokenPath string) http.
 		if self {
 			r2 := r.Clone(r.Context())
 			r2.URL.Path, r2.URL.RawPath = path, ""
+			r2.Header.Set(talk.Header, talk.ReadToken(gate.TokenPath))
 			local.ServeHTTP(w, r2)
 			return
 		}
@@ -51,7 +53,7 @@ func talkProxy(agg *mesh.Aggregator, local http.Handler, tokenPath string) http.
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		req.Header.Set(talk.Header, r.Header.Get(talk.Header))
+		req.Header.Set(talk.Header, talk.ReadToken(gate.TokenPath))
 		req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
 		res, err := talkClient.Do(req)
 		if err != nil {

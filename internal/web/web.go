@@ -11,6 +11,7 @@ import (
 
 	"github.com/tungsten-w/clawd-office/internal/mesh"
 	"github.com/tungsten-w/clawd-office/internal/sprites"
+	"github.com/tungsten-w/clawd-office/internal/talk"
 )
 
 //go:embed static
@@ -49,15 +50,15 @@ func registerAssets(mux *http.ServeMux) {
 }
 
 // Register adds the web routes to mux. talkLocal serves this machine's
-// /talk routes; tokenPath is the shared talk token (see package talk).
-func Register(mux *http.ServeMux, agg *mesh.Aggregator, talkLocal http.Handler, tokenPath string) {
+// /talk routes; gate says who may use them.
+func Register(mux *http.ServeMux, agg *mesh.Aggregator, talkLocal http.Handler, gate talk.Gate) {
 	registerAssets(mux)
 	mux.HandleFunc("GET /mesh", agg.Hub.ServeJSON)
 	mux.Handle("GET /mesh/events", agg.Hub)
-	proxy := talkProxy(agg, talkLocal, tokenPath)
+	proxy := talkProxy(agg, talkLocal, gate)
 	mux.HandleFunc("GET /mesh/talk/{machine}/{rest...}", proxy)
 	mux.HandleFunc("POST /mesh/talk/{machine}/{rest...}", proxy)
-	deco := newDecoStore(tokenPath)
+	deco := newDecoStore(gate.TokenPath)
 	// The office journal lives next to the decoration. Like /mesh, which it
 	// is derived from, it is open to whoever can open the office.
 	if agg.Journal == nil {
@@ -72,7 +73,7 @@ func noCache(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'")
 		h.ServeHTTP(w, r)
 	})
 }

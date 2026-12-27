@@ -547,7 +547,7 @@ non-lus en gras), la conversation à droite, en direct.
 - Brouillons gardés par agent ; onglet **Écran** pour voir et piloter le
   terminal ; **Interrompre** pendant qu'il travaille.
 
-Même jeton que le panneau du bureau. Les demandes de permission d'un Codex hors
+Avec `--trust mesh`, tes appareils NetBird entrent sans jeton (voir « Parler aux Claudes »). Les demandes de permission d'un Codex hors
 tmux se règlent dans son terminal. Les idées de file d'attente, d'identifiant
 par message et de reconnexion viennent de
 [haloHive](https://github.com/luniiya/haloHive) (MIT) ; aucun code n'en est
@@ -712,7 +712,8 @@ Un seul binaire statique (Go, Bubble Tea et Lip Gloss) :
 
 - **Lecture seule par défaut.** Sans jeton `talk.token`, le daemon lit les métadonnées et les journaux de Claude Code et Codex sans modifier les sessions. Les fichiers `*.key` du dossier `sessions/` ne sont jamais ouverts. L'unité systemd le confirme : `ProtectHome=read-only` et `ProtectSystem=strict`.
 - **Parler aux agents (opt-in, protégé par jeton).** Si `~/.config/clawd-office/talk.token` existe, les routes `/talk/…` du daemon (et `/mesh/talk/…` sur le serveur web, qui relaie vers la bonne machine) donnent **le texte des conversations**, l'écran tmux, et permettent **d'écrire dans la session** (`tmux paste-buffer` + Entrée, ou une touche de la liste blanche ; pas de Ctrl-C). Chaque requête doit porter le jeton (en-tête `X-Clawd-Token`), vérifié par le serveur web *et* par le daemon qui répond ; sans fichier jeton ces routes répondent 404. Le jeton est relu à chaque requête : le supprimer coupe tout de suite. Les pensées (`thinking`), les sous-agents et les rappels système ne sont pas renvoyés ; l'environnement des processus n'est jamais lu (le pane tmux est retrouvé par la chaîne des processus parents). Le daemon lance alors `tmux` ; l'unité n'a plus `PrivateTmp` pour atteindre les sockets `/tmp/tmux-UID/`. Le jeton circule en clair en HTTP, mais uniquement dans le tunnel WireGuard de NetBird ; dans le navigateur, il est gardé dans le `localStorage` de la page.
-- **La file d'envoi.** Les messages écrits depuis `/dialogue` sont gardés sur le serveur web dans `~/.config/clawd-office/outbox.json` (droits `0600`) : 24 h une fois envoyés, 7 jours s'ils ont échoué. Toutes les routes `/chat/…` demandent le jeton. Pour Codex, le daemon parle au socket de l'app-server (`~/.codex/app-server-control/`), que seul ton utilisateur peut ouvrir, et n'écrit que dans une conversation déjà ouverte.
+- **Sans jeton (`--trust`, désactivé par défaut).** Le serveur web accepte alors les appareils indiqués sur leur seule adresse NetBird, que WireGuard authentifie, et ajoute lui-même le jeton vers les daemons. **Tout appareil accepté peut écrire dans tes sessions, donc faire lancer des commandes** : avec `mesh`, c'est chaque pair du mesh, présent et futur, sauf les `--deny-ip`. Pour restreindre, donne des adresses : `--trust 100.64.0.2,100.64.0.3`. Une adresse hors du mesh (LAN, conteneur) n'est pas acceptée. Un autre site ouvert dans le navigateur ne peut pas en profiter : la requête doit porter l'en-tête de la page et viser une adresse IP ou un nom de machine, pas un domaine étranger ; la page ne s'affiche pas non plus dans un cadre d'un autre site.
+- **La file d'envoi.** Les messages écrits depuis `/dialogue` sont gardés sur le serveur web dans `~/.config/clawd-office/outbox.json` (droits `0600`) : 24 h une fois envoyés, 7 jours s'ils ont échoué. Toutes les routes `/chat/…` demandent le jeton ou un appareil accepté. Pour Codex, le daemon parle au socket de l'app-server (`~/.codex/app-server-control/`), que seul ton utilisateur peut ouvrir, et n'écrit que dans une conversation déjà ouverte.
 - **Ce qui sort sur le réseau (sans jeton) :**
   - le nom de session, le dossier de travail et l'état ;
   - le nom de l'outil en cours ;
@@ -783,6 +784,7 @@ Options du daemon :
 - `--iface wt0`, `--port 7878` et `--interval 1s` ;
 - `--web` et `--config` (le fichier `agents.toml` à utiliser pour le web) ;
 - `--deny-ip IP` pour refuser une IP ;
+- `--trust mesh` (ou des IP) pour parler aux agents sans jeton ;
 - `--listen IP:PORT` pour donner une adresse exacte (les adresses génériques
   sont refusées).
 
@@ -798,6 +800,10 @@ clawd-office --256           # force 256 couleurs (truecolor auto si COLORTERM=t
 ```
 
 ## Parler aux Claudes : le jeton
+
+Pour ne jamais avoir à le taper, lance le serveur web avec `--trust mesh`
+(`clawd-office install-agent --web --trust mesh`) : tous tes appareils NetBird
+entrent directement. Le jeton ne sert alors plus qu'entre les machines.
 
 ```sh
 clawd-office talk-token                 # sur le serveur web : crée le jeton (ou l'affiche) dans ~/.config/clawd-office/talk.token
