@@ -8,6 +8,7 @@
 //	GET  /talk/{sid}/conversation       last messages of the transcript
 //	GET  /talk/{sid}/screen             text copy of its tmux pane
 //	POST /talk/{sid}/send               {"text": "..."} or {"key": "Escape"}
+//	GET  /talk/{sid}/term, POST /talk/{sid}/input   live terminal, see term.go
 package talk
 
 import (
@@ -24,6 +25,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/tungsten-w/clawd-office/internal/claudestate"
@@ -102,6 +104,8 @@ type Service struct {
 	Tmux      string           // tmux binary, default "tmux"
 	SocketDir string           // tmux sockets, default /tmp/tmux-<uid>
 	Codex     *codexrpc.Client // app-server of this user, nil: Codex only through tmux
+
+	typed atomic.Int64 // last keystroke (unix ns): live terminals speed up
 }
 
 var (
@@ -123,6 +127,8 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.Handle("GET /talk/{sid}/conversation", s.guard(s.conversation))
 	mux.Handle("GET /talk/{sid}/screen", s.guard(s.screen))
 	mux.Handle("POST /talk/{sid}/send", s.guard(s.send))
+	mux.Handle("GET /talk/{sid}/term", s.guard(s.term))
+	mux.Handle("POST /talk/{sid}/input", s.guard(s.input))
 }
 
 func (s *Service) guard(h http.HandlerFunc) http.Handler {
@@ -292,12 +298,9 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request) {
 		_, err = s.tmux(ctx, socket, "", "send-keys", "-t", pane, req.Key)
 	case strings.TrimSpace(req.Text) != "":
 		// Paste (bracketed, so newlines stay inside the prompt), then Enter.
-		buf := "clawd-office-" + strings.TrimPrefix(pane, "%")
-		if _, err = s.tmux(ctx, socket, cleanText(req.Text), "load-buffer", "-b", buf, "-"); err == nil {
-			if _, err = s.tmux(ctx, socket, "", "paste-buffer", "-p", "-d", "-b", buf, "-t", pane); err == nil {
-				time.Sleep(150 * time.Millisecond)
-				_, err = s.tmux(ctx, socket, "", "send-keys", "-t", pane, "Enter")
-			}
+		if err = s.paste(ctx, socket, pane, req.Text); err == nil {
+			time.Sleep(150 * time.Millisecond)
+			_, err = s.tmux(ctx, socket, "", "send-keys", "-t", pane, "Enter")
 		}
 	default:
 		http.Error(w, "nothing to send", http.StatusBadRequest)

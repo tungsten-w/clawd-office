@@ -150,7 +150,7 @@ function route() {
   const k = decodeURIComponent(location.hash.slice(1));
   if (k === current) return;
   current = /^[^/]+\/[^/]+$/.test(k) ? k : '';
-  conv = null; link = null; serverBox = []; tab = 'conv'; atEnd = true;
+  conv = null; link = null; serverBox = []; atEnd = true;
   document.body.classList.toggle('open', !!current);
   $('empty').hidden = !!current; $('thread').hidden = !current;
   $('body').innerHTML = '<p class="note">Chargement…</p>'; delete $('body').dataset.html;
@@ -159,7 +159,7 @@ function route() {
     $('input').value = drafts[current] || ''; grow();
     if (!coarse) $('input').focus();
   }
-  listen(); markSeen(); renderList(); renderHead(); renderTabs(); renderQuestion();
+  listen(); markSeen(); renderList(); renderTabs();
 }
 function listen() {
   convStream?.close(); convStream = null;
@@ -170,7 +170,7 @@ function listen() {
     if (ev === 'conv') conv = data;
     if (ev === 'link') link = data;
     if (ev === 'outbox') { serverBox = data; const got = new Set(data.map((m) => m.id)); dropLocal((m) => got.has(m.id)); }
-    renderHead(); renderBody(); renderHeld(); renderQuestion();
+    renderHead(); renderBody(); renderHeld(); renderQuestion(); if (ev === 'conv') { syncTerm(); renderScreen(); }
   }, (ok) => { if (!ok && k === current) { convDown = true; renderHead(); } else convDown = false; });
 }
 let convDown = false, atEnd = true, flashTimer = 0;
@@ -305,6 +305,16 @@ function grow() { const t = $('input'); t.style.height = 'auto'; t.style.height 
 $('input').addEventListener('input', () => { grow(); if ($('input').value) drafts[current] = $('input').value; else delete drafts[current]; store.set('dialogue-drafts', drafts); });
 $('input').addEventListener('keydown', (e) => {
   // On the screen tab, an empty box is the terminal's keyboard.
+  const plain = !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey;
+  if (tab === 'screen' && termState === 'starting' && plain) {
+    // Hit while the terminal opens: kept for it, in order.
+    const k = e.key.length === 1 ? e.key : { Enter: '\r', Escape: '\x1b', Backspace: '\x7f', Tab: '\t', ArrowUp: '\x1b[A', ArrowDown: '\x1b[B' }[e.key];
+    if (k) { e.preventDefault(); pendingKeys += k; return; }
+  }
+  // Commands have a menu, drawn by the terminal: continue there.
+  if (e.key === '/' && tab === 'conv' && conv?.input === 'tmux' && !asking() && !$('input').value && plain && !coarse) {
+    e.preventDefault(); tab = 'screen'; renderTabs(); termType('/'); return;
+  }
   if (tab === 'screen' && conv?.input === 'tmux' && !$('input').value && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey) {
     let k = TERM_KEYS[e.key];
     if (e.key === 'Tab' && e.shiftKey) k = 'BTab';
@@ -327,6 +337,8 @@ function submit(key, text) {
   if (key === current) { $('input').value = ''; grow(); atEnd = true; renderBody(); renderHeld(); }
   flush();
   for (const ms of [500, 1000, 1600]) setTimeout(readScreen, ms);
+  // What a command answers is on the screen, not in the conversation.
+  if (key === current && tab === 'conv' && conv?.input === 'tmux' && /^\/[\w:-]+(\s|$)/.test(text)) { tab = 'screen'; renderTabs(); }
 }
 
 // ─── screen, open question, keys ────────────────────────────────────────
@@ -346,7 +358,7 @@ async function pressKey(to, k) {
 }
 const asking = () => { const a = agents.get(current); return !!a && !a.offline && a.state === 'waiting'; };
 async function readScreen() {
-  if (screenBusy || document.hidden || !current || conv?.input !== 'tmux' || !(tab === 'screen' || asking())) return;
+  if (screenBusy || document.hidden || !current || conv?.input !== 'tmux' || !(tab === 'screen' ? termState === 'legacy' : asking())) return;
   screenBusy = true;
   const k = current;
   try {
@@ -358,16 +370,16 @@ async function readScreen() {
 setInterval(() => { if (tab === 'screen' || ++screenTick % 2) readScreen(); }, 750);
 let screenTick = 0;
 function renderScreen() {
-  if (tab !== 'screen') return;
+  if (tab !== 'screen' || (conv?.input === 'tmux' && termState !== 'legacy')) return;
   const el = $('body');
-  const html = conv?.input === 'tmux' ? (screenFor === current ? `<pre class="screen">${esc(screen)}</pre>` : '<p class="note">Chargement…</p>')
+  const html = !conv ? '<p class="note">Chargement…</p>' : conv.input === 'tmux' ? (screenFor === current ? `<p class="old">Vue simplifiée : clawd-office est trop ancien sur ${esc(agents.get(current)?.title || parts(current)[0])}. Mets-le à jour pour avoir le vrai terminal et le menu /.</p><pre class="screen">${esc(screen)}</pre>` : '<p class="note">Chargement…</p>')
     : '<p class="note">Pas d\'écran : cette session ne tourne pas dans tmux.</p>';
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; if (atEnd) el.scrollTop = el.scrollHeight; }
 }
 function renderQuestion() {
   const on = !!current && asking() && tab === 'conv' && !!conv;
   $('question').hidden = !on;
-  $('keys').hidden = !(tab === 'screen' && conv?.input === 'tmux');
+  $('keys').hidden = !(tab === 'screen' && conv?.input === 'tmux') || $('thread').classList.contains('direct');
   if (!on) return;
   if (conv.input !== 'tmux') { $('q-screen').hidden = true; $('q-options').innerHTML = '<span>Réponds dans son terminal : cette demande ne peut pas être traitée d\'ici.</span>'; return; }
   if (screenFor !== current) { $('q-screen').hidden = true; $('q-options').innerHTML = '<span>Lecture de son écran…</span>'; readScreen(); return; }
@@ -385,17 +397,19 @@ function renderQuestion() {
     + (opts.length ? '' : '<button data-key="Up">↑</button><button data-key="Down">↓</button><button data-key="Enter">Entrée</button>') + '<button data-key="Escape">Échap</button>';
   if ($('q-options').dataset.html !== html) { $('q-options').innerHTML = html; $('q-options').dataset.html = html; }
 }
-for (const id of ['keys', 'q-options']) $(id).addEventListener('click', (e) => { const b = e.target.closest('button[data-key]'); if (b) sendKey(b.dataset.key); });
+for (const id of ['keys', 'q-options']) $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.key) sendKey(b.dataset.key); else if (termState === 'live') termType(b.dataset.raw); else { $('input').value += b.dataset.raw; $('input').focus(); } });
 $('stop').addEventListener('click', () => sendKey('Escape'));
 function renderTabs() {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
   atEnd = true; $('down').hidden = true; delete $('body').dataset.html;
+  syncTerm();
   if (tab === 'screen') { renderScreen(); readScreen(); } else { $('body').innerHTML = '<p class="note">Chargement…</p>'; renderBody(); }
   renderHead(); renderHeld(); renderQuestion();
-  if (!coarse && !$('form').hidden) $('input').focus();
+  if (coarse || $('form').hidden) return;
+  if (termState === 'live') term.focus(); else $('input').focus();
 }
 $('body').addEventListener('click', () => { if (tab === 'screen' && !coarse && getSelection().isCollapsed) $('input').focus(); });
-document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b && b.dataset.tab !== tab) { tab = b.dataset.tab; renderTabs(); } });
+document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (!b) return; if (b.dataset.tab !== tab) { tab = b.dataset.tab; renderTabs(); } else if (termState === 'live' && !coarse) term.focus(); });
 
 // ─── token, wake-ups, start ─────────────────────────────────────────────
 function askToken(err) {
@@ -417,9 +431,13 @@ const mesh = new Stream('../mesh/events', (ev, v) => { if (ev === 'mesh') onMesh
 });
 function wake() { mesh.wake(); if (convStream && !convStream.closed) convStream.wake(); else listen(); flush(); readScreen(); }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { convStream?.close(); convStream = null; } else { wake(); markSeen(); renderList(); }
+  if (document.hidden) { convStream?.close(); convStream = null; syncTerm(); } else { syncTerm(); wake(); markSeen(); renderList(); }
 });
 addEventListener('online', wake);
 addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
 setInterval(renderList, 30e3);
-renderList(); route();
+addEventListener('load', () => {
+  route();
+  if (!coarse) setTimeout(() => loadXterm().catch(() => {}), 1500);
+});
+renderList();

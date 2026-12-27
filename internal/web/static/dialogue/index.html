@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#11121b">
 <title>Dialogue · clawd-office</title>
+<link rel="stylesheet" href="xterm/xterm.css">
 <link rel="stylesheet" href="dialogue.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 9' shape-rendering='crispEdges'%3E%3Crect x='2' width='11' height='7' fill='%23d77757'/%3E%3Crect y='3' width='15' height='2' fill='%23d77757'/%3E%3Crect x='5' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='11' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='3' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='5' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='9' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='11' y='7' width='1' height='2' fill='%23d77757'/%3E%3C/svg%3E">
 </head>
@@ -32,6 +33,7 @@
     </header>
     <div id="notice" class="notice" role="status" hidden></div>
     <div id="body" class="talk-body" tabindex="0" aria-label="Conversation"></div>
+    <div id="term" class="term" hidden><div id="term-in"></div></div>
     <button id="down" class="down" hidden>↓ Derniers messages</button>
     <div id="question" class="question" hidden>
       <div class="q-title">Il attend ta réponse</div>
@@ -42,6 +44,7 @@
       <button data-key="Escape">Échap</button><button data-key="Enter">Entrée</button>
       <button data-key="Up" aria-label="Haut">↑</button><button data-key="Down" aria-label="Bas">↓</button>
       <button data-key="Left" aria-label="Gauche">←</button><button data-key="Right" aria-label="Droite">→</button>
+      <button data-raw="/" title="Commandes">/</button><button data-key="BSpace" aria-label="Effacer">⌫</button>
       <button data-key="Space">Espace</button><button data-key="Tab">Tab</button><button data-key="BTab" title="Changer de mode">Maj+Tab</button>
       <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button><button data-key="4">4</button><button data-key="5">5</button>
     </div>
@@ -53,6 +56,7 @@
       <button id="v-cancel" type="button">Annuler</button><button id="v-stop" type="button">Terminer</button>
     </div>
     <form id="form" class="composer">
+      <span class="direct-hint">Clavier et souris reliés à son terminal</span>
       <textarea id="input" rows="1" aria-label="Message"></textarea>
       <button id="mic" type="button" class="mic" hidden aria-pressed="false" aria-label="Parler" title="Parler (clic pour commencer et finir, ou maintenir)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6.5-3.5a6.5 6.5 0 0 1-13 0M12 18v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <button type="submit">Envoyer</button>
@@ -80,6 +84,7 @@
 </div>
 <script src="conversation.js"></script>
 <script src="dialogue.js"></script>
+<script src="terminal.js"></script>
 <script src="voice.js"></script>
 </body>
 </html>

@@ -2,8 +2,10 @@ package web
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/tungsten-w/clawd-office/internal/mesh"
@@ -13,6 +15,28 @@ import (
 var machineRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 var talkClient = &http.Client{Timeout: 8 * time.Second}
+
+// The live terminal lasts as long as it is watched.
+var streamClient = &http.Client{Transport: &http.Transport{
+	DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 15 * time.Second}).DialContext,
+	ResponseHeaderTimeout: 8 * time.Second,
+}}
+
+func relay(w http.ResponseWriter, body io.Reader) {
+	rc, buf := http.NewResponseController(w), make([]byte, 64<<10)
+	for {
+		n, err := body.Read(buf)
+		if n > 0 {
+			if _, werr := w.Write(buf[:n]); werr != nil {
+				return
+			}
+			rc.Flush()
+		}
+		if err != nil {
+			return
+		}
+	}
+}
 
 // talkProxy relays /mesh/talk/{machine}/... to the /talk/... routes of that
 // machine's daemon (this one for the local machine). The token is checked
@@ -48,14 +72,18 @@ func talkProxy(agg *mesh.Aggregator, local http.Handler, gate talk.Gate) http.Ha
 			local.ServeHTTP(w, r2)
 			return
 		}
-		req, err := http.NewRequestWithContext(r.Context(), r.Method, "http://"+addr+path, http.MaxBytesReader(w, r.Body, 64<<10))
+		req, err := http.NewRequestWithContext(r.Context(), r.Method, "http://"+addr+path, http.MaxBytesReader(w, r.Body, 256<<10))
 		if err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
 		req.Header.Set(talk.Header, talk.ReadToken(gate.TokenPath))
 		req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
-		res, err := talkClient.Do(req)
+		client := talkClient
+		if strings.HasSuffix(rest, "/term") {
+			client = streamClient
+		}
+		res, err := client.Do(req)
 		if err != nil {
 			http.Error(w, "daemon "+name+" unreachable", http.StatusBadGateway)
 			return
@@ -65,6 +93,10 @@ func talkProxy(agg *mesh.Aggregator, local http.Handler, gate talk.Gate) http.Ha
 			w.Header().Set("Content-Type", ct)
 		}
 		w.WriteHeader(res.StatusCode)
+		if client == streamClient {
+			relay(w, res.Body)
+			return
+		}
 		io.Copy(w, io.LimitReader(res.Body, 4<<20))
 	}
 }

@@ -72,7 +72,8 @@ function cut(r) {
   r.jobs = r.jobs.then(async () => {
     if (r.cancelled) return;
     const text = await recognise(await toWav(pcm, from));
-    if (text && !r.cancelled) { r.texts++; addText(r.key, text); }
+    if (text && !r.cancelled) { r.texts++;
+      if (termLive(r.key)) { termPaste((r.inTerm ? ' ' : '') + text); r.inTerm = true; } else addText(r.key, text); }
   }).catch((err) => { r.error = err.message; }).finally(() => { r.left--; });
 }
 async function recognise(wav) {
@@ -120,9 +121,10 @@ async function stopVoice() {
   else if (!r.texts) flash('Je n\'ai rien entendu.', 5e3);
   // What was recognised is in the message box; send it as if Enter was hit.
   if (auto && r.texts && !r.error) {
+    if (r.inTerm && termLive(r.key)) { setTimeout(() => { if (termLive(r.key)) termType('\r'); }, 300); return; }
     const text = r.key === current ? $('input').value : drafts[r.key] || '';
     if (text.trim()) submit(r.key, text);
-  } else if (r.key === current && !coarse) $('input').focus();
+  } else if (r.key === current && !coarse) { if (termLive(r.key)) term.focus(); else $('input').focus(); }
 }
 function cancelVoice() { const r = rec; if (!r) return; r.cancelled = true; r.stopped = true; closeMic(r); endVoice(r); }
 

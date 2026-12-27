@@ -547,10 +547,14 @@ non-lus en gras), la conversation à droite, en direct.
 - Brouillons gardés par agent ; onglet **Écran** pour voir et piloter le
   terminal ; **Interrompre** pendant qu'il travaille.
 
-**Écrire depuis l'écran.** Dans l'onglet Écran, on tape directement : Entrée
-envoie le texte au terminal de l'agent et on reste sur l'écran. Quand la zone
-est vide, Entrée, Échap, Tab, Maj+Tab, les flèches et Retour arrière vont à son
-terminal ; `1` à `5`, `y` et `n` aussi quand il pose une question.
+**L'écran est le vrai terminal.** L'onglet Écran copie le panneau tmux de l'agent
+case par case (couleurs, curseur) avec xterm.js, et lui passe chaque touche, la
+souris et les collages : menu `/`, Ctrl+R, Maj+Tab, Ctrl+C… Maj+Entrée va à la
+ligne. Ctrl+C copie s'il y a une sélection (Maj+glisser pour sélectionner).
+Taper `/` dans une zone de message vide de l'onglet Conversation y mène aussi.
+Le panneau garde sa taille, c'est la police qui s'adapte. Le navigateur garde
+pour lui quelques raccourcis (Ctrl+W, Ctrl+T, Ctrl+N). Il faut un clawd-office à
+jour sur la machine de l'agent ; sinon la page montre une vue simplifiée.
 
 **Parler.** Le bouton micro enregistre l'appareil qui affiche la page, quelle
 que soit la machine de l'agent (le `/voice` de Claude Code, lui, écoute le micro
