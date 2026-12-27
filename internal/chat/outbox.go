@@ -42,8 +42,8 @@ type Message struct {
 	SID     string    `json:"sid"`
 	Text    string    `json:"text"`
 	Status  Status    `json:"status"`
-	Why     string    `json:"why,omitempty"` // offline, starting, question, limit; or an error text
-	Force   bool      `json:"force,omitempty"`
+	Why     string    `json:"why,omitempty"`   // offline, starting, question, limit; or an error text
+	Forced  time.Time `json:"forced,omitzero"` // the user wants it out whatever the agent is asking
 	Created time.Time `json:"created"`
 	Sent    time.Time `json:"sent,omitzero"`
 }
@@ -56,6 +56,7 @@ const (
 	keepOther = 7 * 24 * time.Hour
 	expire    = 24 * time.Hour // older queued messages would come as a surprise
 	goneAfter = 20 * time.Second
+	forceFor  = 20 * time.Second
 )
 
 // Directory finds sessions in the mesh (mesh.Aggregator).
@@ -183,7 +184,8 @@ func (s *Service) hold(m *Message, now time.Time) (why string, dead bool) {
 		return "starting", false
 	}
 	delete(s.missing, k)
-	if m.Force {
+	// Later, it would answer some other question.
+	if now.Sub(m.Forced) < forceFor {
 		return "", false
 	}
 	// Text pasted on an open question would answer it: Enter picks the

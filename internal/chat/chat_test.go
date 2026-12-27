@@ -170,6 +170,23 @@ func TestHeldByOpenQuestion(t *testing.T) {
 	e.wait("helium", Sent, "")
 }
 
+// Typed on the screen tab: the user sees the question. But if it cannot
+// leave now, it must not answer a later one.
+func TestForceDoesNotLast(t *testing.T) {
+	e := newEnv(t)
+	e.dir.set(func() { e.dir.agent.State = claudestate.Waiting })
+	if c, _ := e.do("POST", "/chat/helium/"+sid+"/messages", tok, `{"id":"msg-00001","text":"a","force":true}`); c != 202 {
+		t.Fatal(c)
+	}
+	e.wait("helium", Sent, "")
+	e.s.mu.Lock()
+	defer e.s.mu.Unlock()
+	now := time.Now()
+	if why, _ := e.s.hold(&Message{Machine: "helium", SID: sid, Created: now, Forced: now.Add(-forceFor)}, now); why != "question" {
+		t.Error(why)
+	}
+}
+
 func TestHeldByLimit(t *testing.T) {
 	e := newEnv(t)
 	at := time.Now().Add(time.Hour)

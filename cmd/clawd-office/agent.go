@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"flag"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +21,7 @@ import (
 	"github.com/tungsten-w/clawd-office/internal/config"
 	"github.com/tungsten-w/clawd-office/internal/mesh"
 	"github.com/tungsten-w/clawd-office/internal/talk"
+	"github.com/tungsten-w/clawd-office/internal/voice"
 	"github.com/tungsten-w/clawd-office/internal/web"
 )
 
@@ -34,6 +38,8 @@ func runAgent(ctx context.Context, args []string) error {
 	tokenPath := fs.String("talk-token", talk.DefaultTokenPath(), "shared token file that enables reading and typing into sessions from the web office (absent: off)")
 	var deny multiFlag
 	fs.Var(&deny, "deny-ip", "refuse requests from this source IP (repeatable or comma list), e.g. a mesh peer that must not see activity")
+	httpsPort := fs.Int("https-port", 0, "with --web, also serve over https on this port: browsers only open the microphone there (0: off)")
+	voiceDir := fs.String("voice-dir", voice.DefaultDir(), "speech recognition files (see scripts/install-voice.sh)")
 	var trust multiFlag
 	fs.Var(&trust, "trust", "with --web, devices that may talk to the agents without the token: mesh (every NetBird peer but --deny-ip), an IP or a CIDR (repeatable or comma list)")
 	fs.Parse(args)
@@ -84,6 +90,20 @@ func runAgent(ctx context.Context, args []string) error {
 		box.Register(mux)
 		go agg.Run(ctx)
 		go box.Run(ctx)
+		vs := &voice.Service{Dir: *voiceDir, Gate: gate, HTTPSPort: *httpsPort}
+		vs.Register(mux)
+		if *httpsPort != 0 {
+			cert, err := voice.Certificate(filepath.Dir(*tokenPath), net.ParseIP(ip), host)
+			if err != nil {
+				return fmt.Errorf("https: %w", err)
+			}
+			go func() {
+				// Without it the rest still works: no reason to stop.
+				if err := agentd.ServeTLS(ctx, net.JoinHostPort(ip, strconv.Itoa(*httpsPort)), agentd.Deny(mux, denyIPs...), &tls.Config{Certificates: []tls.Certificate{cert}}); err != nil {
+					log.Printf("https off: %v", err)
+				}
+			}()
+		}
 		mode = fmt.Sprintf(", web office on /, %d trusted network(s)", len(gate.Trusted))
 	}
 	srv.Refresh() // serve a real snapshot from the first request

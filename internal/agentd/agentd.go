@@ -8,6 +8,7 @@ package agentd
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -275,11 +276,17 @@ func InterfaceNet(name string) (*net.IPNet, error) {
 
 // Serve runs the HTTP server on addr until ctx is done.
 func Serve(ctx context.Context, addr string, h http.Handler) error {
+	return ServeTLS(ctx, addr, h, nil)
+}
+
+// ServeTLS is Serve over https when conf is not nil.
+func ServeTLS(ctx context.Context, addr string, h http.Handler, conf *tls.Config) error {
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
 		MaxHeaderBytes:    16 << 10,
+		TLSConfig:         conf,
 	}
 	go func() {
 		<-ctx.Done()
@@ -287,7 +294,12 @@ func Serve(ctx context.Context, addr string, h http.Handler) error {
 		defer cancel()
 		srv.Shutdown(sctx)
 	}()
-	err := srv.ListenAndServe()
+	var err error
+	if conf != nil {
+		err = srv.ListenAndServeTLS("", "")
+	} else {
+		err = srv.ListenAndServe()
+	}
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}

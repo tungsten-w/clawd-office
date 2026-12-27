@@ -170,10 +170,10 @@ function listen() {
     if (ev === 'conv') conv = data;
     if (ev === 'link') link = data;
     if (ev === 'outbox') { serverBox = data; const got = new Set(data.map((m) => m.id)); dropLocal((m) => got.has(m.id)); }
-    renderHead(); renderBody(); renderQuestion();
+    renderHead(); renderBody(); renderHeld(); renderQuestion();
   }, (ok) => { if (!ok && k === current) { convDown = true; renderHead(); } else convDown = false; });
 }
-let convDown = false, atEnd = true;
+let convDown = false, atEnd = true, flashTimer = 0;
 
 function renderHead() {
   if (!current) return;
@@ -189,12 +189,12 @@ function renderHead() {
   else if (a?.offline) n = `${a.title} ne répond pas. Tes messages partiront à son retour.`;
   else if (link && !link.ok) n = link.why === 'offline' ? `${a ? a.title : machine} ne répond pas, nouvel essai en cours…` : link.why;
   else if (a?.limited) n = `Limite d'usage atteinte${a.limit_resets ? `, retour à ${hhmm(a.limit_resets)}` : ''}.`;
-  $('notice').textContent = n; $('notice').hidden = !n;
+  if (!flashTimer) { $('notice').textContent = n; $('notice').hidden = !n; }
   // Unknown yet (null) or offline: writing is allowed, the outbox keeps it.
   const ro = (meshReady && !a) || (conv && input === '' && !a?.offline);
   $('form').hidden = !!ro;
   $('readonly').hidden = !(ro && a);
-  $('input').placeholder = a ? `Écrire à ${nameOf(a)}` : 'Message';
+  $('input').placeholder = !a ? 'Message' : tab === 'screen' && input === 'tmux' && !coarse ? 'Tape ici : Entrée envoie. Vide, les touches vont à son terminal' : `Écrire à ${nameOf(a)}`;
   if (ro && a) {
     const sid = a.session_id;
     const html = a.provider === 'codex'
@@ -253,10 +253,10 @@ $('body').addEventListener('scroll', () => {
   if (atEnd) $('down').hidden = true;
 }, { passive: true });
 $('down').addEventListener('click', () => { $('body').scrollTop = $('body').scrollHeight; });
-$('body').addEventListener('click', async (e) => {
+for (const el of ['body', 'held']) $(el).addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const { act, id } = b.dataset;
-  if (localBox.some((m) => m.id === id)) { dropLocal((m) => m.id === id); renderBody(); renderList(); return; }
+  if (localBox.some((m) => m.id === id)) { dropLocal((m) => m.id === id); renderBody(); renderHeld(); renderList(); return; }
   b.disabled = true;
   try {
     const r = await api(`../chat/${path(current)}/messages/${id}`, act === 'drop' ? 'DELETE' : 'POST', act === 'drop' ? undefined : { force: act === 'force' });
@@ -264,8 +264,15 @@ $('body').addEventListener('click', async (e) => {
   } catch (_) { flash('Le serveur ne répond pas, réessaie.'); }
   b.disabled = false;
 });
-let flashTimer = 0;
-function flash(msg) { $('notice').textContent = msg; $('notice').hidden = false; clearTimeout(flashTimer); flashTimer = setTimeout(renderHead, 4e3); }
+function flash(msg, ms = 4e3) { $('notice').textContent = msg; $('notice').hidden = false; clearTimeout(flashTimer); flashTimer = setTimeout(() => { flashTimer = 0; renderHead(); }, ms); }
+
+// On the screen tab, only the messages that have not left are shown.
+function renderHeld() {
+  const wait = !current || tab !== 'screen' ? [] : [...serverBox.filter((m) => m.status !== 'sent' && (m.status !== 'queued' || m.why)), ...localBox.filter((m) => m.key === current && (m.error || Date.now() - Date.parse(m.created) > 2e3)).map((m) => ({ ...m, local: true }))];
+  const html = wait.map(outHtml).join('');
+  $('held').hidden = !html;
+  if ($('held').dataset.html !== html) { $('held').innerHTML = html; $('held').dataset.html = html; }
+}
 
 // ─── sending ────────────────────────────────────────────────────────────
 // randomUUID needs https; getRandomValues does not.
@@ -280,7 +287,7 @@ async function flush() {
     for (const m of [...localBox]) {
       if (m.error || down.has(m.key) || !localBox.some((x) => x.id === m.id)) continue;
       let r;
-      try { r = await api(`../chat/${path(m.key)}/messages`, 'POST', { id: m.id, text: m.text }); } catch (_) { break; }
+      try { r = await api(`../chat/${path(m.key)}/messages`, 'POST', { id: m.id, text: m.text, force: !!m.force && Date.now() - Date.parse(m.created) < 15e3 }); } catch (_) { break; }
       if (r.ok) {
         // Shown as queued until the stream says more.
         if (m.key === current && !serverBox.some((x) => x.id === m.id)) serverBox = [...serverBox, { ...m, status: 'queued', why: '' }];
@@ -290,35 +297,52 @@ async function flush() {
       else { const why = (await r.text()).trim(); localBox = localBox.map((x) => x.id === m.id ? { ...x, error: why } : x); store.set('dialogue-unsent', localBox); }
     }
   } finally { flushing = false; }
-  renderBody(); renderList();
+  renderBody(); renderHeld(); renderList();
 }
 setInterval(() => { if (localBox.some((m) => !m.error)) flush(); }, 5e3);
 
 function grow() { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, innerHeight * 0.4) + 'px'; }
 $('input').addEventListener('input', () => { grow(); if ($('input').value) drafts[current] = $('input').value; else delete drafts[current]; store.set('dialogue-drafts', drafts); });
 $('input').addEventListener('keydown', (e) => {
+  // On the screen tab, an empty box is the terminal's keyboard.
+  if (tab === 'screen' && conv?.input === 'tmux' && !$('input').value && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    let k = TERM_KEYS[e.key];
+    if (e.key === 'Tab' && e.shiftKey) k = 'BTab';
+    if (!k && asking() && /^[1-5yn]$/.test(e.key)) k = e.key;
+    if (k) { e.preventDefault(); sendKey(k); return; }
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !coarse) { e.preventDefault(); $('form').requestSubmit(); }
 });
 $('form').addEventListener('submit', (e) => {
   e.preventDefault();
-  const text = $('input').value; if (!text.trim() || !current) return;
-  localBox = [...localBox, { id: newId(), key: current, text, created: new Date().toISOString() }];
-  store.set('dialogue-unsent', localBox);
-  $('input').value = ''; delete drafts[current]; store.set('dialogue-drafts', drafts); grow();
-  if (tab !== 'conv') { tab = 'conv'; renderTabs(); }
-  atEnd = true; renderBody(); flush(); $('input').focus();
+  if ($('input').value.trim() && current) submit(current, $('input').value);
+  if (!coarse) $('input').focus();
 });
+function submit(key, text) {
+  // On the screen tab an open question is in plain sight: the text answers it.
+  const force = key === current && tab === 'screen' && asking();
+  localBox = [...localBox, { id: newId(), key, text, force, created: new Date().toISOString() }];
+  store.set('dialogue-unsent', localBox);
+  delete drafts[key]; store.set('dialogue-drafts', drafts);
+  if (key === current) { $('input').value = ''; grow(); atEnd = true; renderBody(); renderHeld(); }
+  flush();
+  for (const ms of [500, 1000, 1600]) setTimeout(readScreen, ms);
+}
 
 // ─── screen, open question, keys ────────────────────────────────────────
 // Keys act on what is on screen now, so they are never queued.
+const TERM_KEYS = { Enter: 'Enter', Escape: 'Escape', Tab: 'Tab', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Backspace: 'BSpace' };
 let screen = '', screenFor = '', screenBusy = false;
-async function sendKey(k) {
-  const to = current;
+// One at a time: keys must arrive in the order they were hit.
+let keyLine = Promise.resolve(), keyTimer = 0;
+function sendKey(k) { const to = current; keyLine = keyLine.then(() => pressKey(to, k)); return keyLine; }
+async function pressKey(to, k) {
+  if (to !== current) return; // meant for the agent that was on screen
   try {
     const r = await api(`../mesh/talk/${path(to)}/send`, 'POST', { key: k });
     if (!r.ok) flash((await r.text()).trim());
   } catch (_) { flash('Touche non envoyée : le serveur ne répond pas.'); }
-  setTimeout(readScreen, 350);
+  clearTimeout(keyTimer); keyTimer = setTimeout(readScreen, 150);
 }
 const asking = () => { const a = agents.get(current); return !!a && !a.offline && a.state === 'waiting'; };
 async function readScreen() {
@@ -331,7 +355,8 @@ async function readScreen() {
   } catch (_) { /* the notice already tells the link is down */ } finally { screenBusy = false; }
   renderScreen(); renderQuestion();
 }
-setInterval(readScreen, 1500);
+setInterval(() => { if (tab === 'screen' || ++screenTick % 2) readScreen(); }, 750);
+let screenTick = 0;
 function renderScreen() {
   if (tab !== 'screen') return;
   const el = $('body');
@@ -366,8 +391,10 @@ function renderTabs() {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
   atEnd = true; $('down').hidden = true; delete $('body').dataset.html;
   if (tab === 'screen') { renderScreen(); readScreen(); } else { $('body').innerHTML = '<p class="note">Chargement…</p>'; renderBody(); }
-  renderQuestion();
+  renderHead(); renderHeld(); renderQuestion();
+  if (!coarse && !$('form').hidden) $('input').focus();
 }
+$('body').addEventListener('click', () => { if (tab === 'screen' && !coarse && getSelection().isCollapsed) $('input').focus(); });
 document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b && b.dataset.tab !== tab) { tab = b.dataset.tab; renderTabs(); } });
 
 // ─── token, wake-ups, start ─────────────────────────────────────────────

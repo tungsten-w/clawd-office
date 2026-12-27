@@ -30,6 +30,8 @@ func TestRoutes(t *testing.T) {
 		{"/dialogue/", "text/html", "dialogue.js"},
 		{"/dialogue", "text/html", "dialogue.js"}, // redirected
 		{"/dialogue/dialogue.js", "javascript", "class Stream"},
+		{"/dialogue/voice.js", "javascript", "startVoice"},
+		{"/dialogue/recorder.js", "javascript", "registerProcessor"},
 		{"/dialogue/conversation.js", "javascript", "function renderConversation"},
 		{"/dialogue/dialogue.css", "text/css", ".talk-body"},
 		{"/mesh", "application/json", `"machines"`},

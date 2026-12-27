@@ -45,8 +45,16 @@
       <button data-key="Space">Espace</button><button data-key="Tab">Tab</button><button data-key="BTab" title="Changer de mode">Maj+Tab</button>
       <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button><button data-key="4">4</button><button data-key="5">5</button>
     </div>
+    <div id="held" class="held" hidden></div>
+    <div id="voice" class="voice" hidden>
+      <div class="v-meter"><i id="v-level"></i></div>
+      <span id="v-msg" role="status"></span>
+      <label><input type="checkbox" id="v-auto"> Envoyer dès que j'ai fini</label>
+      <button id="v-cancel" type="button">Annuler</button><button id="v-stop" type="button">Terminer</button>
+    </div>
     <form id="form" class="composer">
       <textarea id="input" rows="1" aria-label="Message"></textarea>
+      <button id="mic" type="button" class="mic" hidden aria-pressed="false" aria-label="Parler" title="Parler (clic pour commencer et finir, ou maintenir)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6.5-3.5a6.5 6.5 0 0 1-13 0M12 18v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <button type="submit">Envoyer</button>
     </form>
     <div id="readonly" class="readonly" hidden></div>
@@ -62,7 +70,16 @@
     <button type="submit">Ouvrir</button>
   </div>
 </form>
+<div id="https" class="auth" role="dialog" aria-labelledby="https-t" hidden>
+  <div>
+    <h2 id="https-t">Activer le micro</h2>
+    <p>Les navigateurs n'ouvrent le micro que sur une page sécurisée. La même page existe en https. La première fois, le navigateur dira que la connexion n'est pas privée, car le certificat vient de ton propre serveur : choisis « Avancé », puis « Continuer ».</p>
+    <a id="https-go" class="go">Ouvrir la page sécurisée</a>
+    <button id="https-no" type="button" class="plain">Plus tard</button>
+  </div>
+</div>
 <script src="conversation.js"></script>
 <script src="dialogue.js"></script>
+<script src="voice.js"></script>
 </body>
 </html>

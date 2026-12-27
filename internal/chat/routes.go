@@ -27,7 +27,7 @@ var (
 // talk token or a trusted device.
 //
 //	GET    /chat/{machine}/{sid}/events         SSE: "conv", "outbox", "link"
-//	POST   /chat/{machine}/{sid}/messages       {"id","text"}: queue a message
+//	POST   /chat/{machine}/{sid}/messages       {"id","text","force"}: queue a message
 //	POST   /chat/{machine}/{sid}/messages/{id}  {"force"}: send it (again) now
 //	DELETE /chat/{machine}/{sid}/messages/{id}  forget it
 func (s *Service) Register(mux *http.ServeMux) {
@@ -51,7 +51,10 @@ func (s *Service) Register(mux *http.ServeMux) {
 }
 
 func (s *Service) post(w http.ResponseWriter, r *http.Request, machine, sid string) {
-	var req struct{ ID, Text string }
+	var req struct {
+		ID, Text string
+		Force    bool
+	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&req) != nil || !idRe.MatchString(req.ID) || strings.TrimSpace(req.Text) == "" {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
@@ -80,7 +83,11 @@ func (s *Service) post(w http.ResponseWriter, r *http.Request, machine, sid stri
 		http.Error(w, "machine inconnue", http.StatusNotFound)
 		return
 	}
-	s.msgs = append(s.msgs, &Message{ID: req.ID, Machine: machine, SID: sid, Text: req.Text, Status: Queued, Created: s.now()})
+	m := &Message{ID: req.ID, Machine: machine, SID: sid, Text: req.Text, Status: Queued, Created: s.now()}
+	if req.Force {
+		m.Forced = m.Created
+	}
+	s.msgs = append(s.msgs, m)
 	if err := s.changed(); err != nil {
 		// Do not promise what a restart would lose. The delivery loop needs
 		// s.mu, so the message has not left.
@@ -110,7 +117,10 @@ func (s *Service) retry(w http.ResponseWriter, r *http.Request, machine, sid str
 		if m.Status != Queued {
 			m.Created = s.now()
 		}
-		m.Status, m.Why, m.Force = Queued, "", req.Force
+		m.Status, m.Why, m.Forced = Queued, "", time.Time{}
+		if req.Force {
+			m.Forced = s.now()
+		}
 		s.changed()
 		w.WriteHeader(http.StatusNoContent)
 		return

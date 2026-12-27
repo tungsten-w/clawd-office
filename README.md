@@ -547,6 +547,30 @@ non-lus en gras), la conversation à droite, en direct.
 - Brouillons gardés par agent ; onglet **Écran** pour voir et piloter le
   terminal ; **Interrompre** pendant qu'il travaille.
 
+**Écrire depuis l'écran.** Dans l'onglet Écran, on tape directement : Entrée
+envoie le texte au terminal de l'agent et on reste sur l'écran. Quand la zone
+est vide, Entrée, Échap, Tab, Maj+Tab, les flèches et Retour arrière vont à son
+terminal ; `1` à `5`, `y` et `n` aussi quand il pose une question.
+
+**Parler.** Le bouton micro enregistre l'appareil qui affiche la page, quelle
+que soit la machine de l'agent (le `/voice` de Claude Code, lui, écoute le micro
+de la machine où il tourne). Clic pour commencer et finir, ou maintenir. Le
+texte va à l'agent ouvert au début de l'enregistrement, même si tu en ouvres un
+autre ensuite ; il s'affiche pour relecture, ou part tout seul si « Envoyer dès
+que j'ai fini » est coché. À installer une fois sur le serveur web (x86-64,
+670 Mo) :
+
+```sh
+sh scripts/install-voice.sh
+clawd-office install-agent --web --https-port 7879   # plus tes options habituelles
+```
+
+Les navigateurs n'ouvrent le micro qu'en https : la page est donc aussi servie
+sur `--https-port`, avec un certificat fabriqué sur place
+(`~/.config/clawd-office/https.pem`) que le navigateur demande d'accepter une
+fois. La reconnaissance (sherpa-onnx, modèle Parakeet v3, 25 langues) tourne sur
+le serveur, sans service extérieur ; le son n'est jamais écrit sur le disque.
+
 Avec `--trust mesh`, tes appareils NetBird entrent sans jeton (voir « Parler aux Claudes »). Les demandes de permission d'un Codex hors
 tmux se règlent dans son terminal. Les idées de file d'attente, d'identifiant
 par message et de reconnexion viennent de
