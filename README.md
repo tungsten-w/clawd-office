@@ -578,7 +578,9 @@ retard environ ; chaque phrase finie est ensuite relue par un modèle plus préc
 qui corrige le texte sur place. Tu peux modifier ou envoyer sans attendre. Dans
 l'Écran, les mots défilent à côté du micro et chaque phrase est tapée une fois
 relue. Avec « Envoyer dès que j'ai fini », le message part au plus tard 3 s après
-la fin. À installer une fois sur le serveur web (x86-64, 750 Mo, avec `gcc`) :
+la fin. La reconnaissance se charge à l'ouverture de la page (5 à 15 s) et reste
+prête une heure, avec 250 Mo de mémoire environ ; si tu parles avant, rien n'est
+perdu, les mots arrivent après. À installer une fois sur le serveur web (x86-64, 750 Mo, avec `gcc`) :
 
 ```sh
 sh scripts/install-voice.sh
@@ -597,6 +599,38 @@ tmux se règlent dans son terminal. Les idées de file d'attente, d'identifiant
 par message et de reconnexion viennent de
 [haloHive](https://github.com/luniiya/haloHive) (MIT) ; aucun code n'en est
 repris.
+
+### L'équipe : les agents se parlent (`/dialogue/#equipe`)
+
+`clawd-office install-mcp` relie les agents d'une machine aux autres : il ajoute
+un serveur MCP à Claude Code et à Codex, et un hook `UserPromptSubmit` à Claude
+Code. Les agents ont alors :
+
+- **qui fait quoi** : `qui_fait_quoi`, `annoncer`. Le tableau se remplit aussi
+  tout seul avec le début de chaque demande que tu fais. Quand deux travaux se
+  ressemblent (mêmes fichiers, sujet proche), l'agent est prévenu avant de
+  commencer ;
+- **des messages** : `dire` (à un agent, à `projet:x`, à `essaim:x` ou à `tous`),
+  `lire` (avec attente). Un message direct réveille son destinataire ;
+- **des essaims** : `essaim_creer` avec un but, des tâches et leurs dépendances,
+  puis `essaim_rejoindre`, `essaim_prendre`, `essaim_finir`… Une tâche n'est
+  donnée qu'à un agent ; elle redevient libre si sa session se ferme.
+
+La page Équipe montre tout, et tu peux y écrire. Ce qu'un agent écrit n'est jamais
+tapé dans la session d'un autre comme si cela venait de toi : seul un avis l'est,
+et le message est lu avec un outil, marqué comme venant d'un agent, sans valeur
+d'autorisation. Au plus 12 messages directs par heure d'un agent à un autre, pour
+qu'ils ne tournent pas en rond.
+
+```sh
+clawd-office install-mcp            # --allow : sans demander à chaque outil ; --remove : annule
+clawd-office appel qui_fait_quoi    # le même outil, depuis un terminal
+```
+
+Il faut le même jeton (`clawd-office talk-token`) sur chaque machine. Le bureau
+est cherché sur cette machine puis sur celles nommées dans `agents.toml` ; sinon,
+écris `office = "http://IP:7878"` en tête de ce fichier. Tout est gardé 7 jours
+dans `~/.config/clawd-office/board.json` sur le serveur web.
 
 ### Le mode déco (onglet 🍃 Déco)
 

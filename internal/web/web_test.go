@@ -35,6 +35,7 @@ func TestRoutes(t *testing.T) {
 		{"/dialogue/terminal.js", "javascript", "termType"},
 		{"/dialogue/xterm/xterm.mjs", "javascript", "Terminal"},
 		{"/dialogue/voice.js", "javascript", "startVoice"},
+		{"/dialogue/team.js", "javascript", "showTeam"},
 		{"/dialogue/recorder.js", "javascript", "registerProcessor"},
 		{"/dialogue/conversation.js", "javascript", "function renderConversation"},
 		{"/dialogue/dialogue.css", "text/css", ".talk-body"},

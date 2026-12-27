@@ -32,7 +32,7 @@ const (
 )
 
 // How long a process waits for a recording after the last sign of a page.
-var standby = 10 * time.Minute
+var standby = time.Hour
 
 // Service serves /voice.
 type Service struct {

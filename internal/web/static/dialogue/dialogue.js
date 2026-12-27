@@ -169,12 +169,13 @@ function api(url, method, body) {
 }
 function route() {
   const k = decodeURIComponent(location.hash.slice(1));
-  if (k === current) return;
+  if (k === current && $('team').hidden) return;
   current = /^[^/]+\/[^/]+$/.test(k) ? k : '';
   closeMenu(); backWhenDone = null; renderFiles();
   conv = null; link = null; serverBox = []; atEnd = true;
-  document.body.classList.toggle('open', !!current);
-  $('empty').hidden = !!current; $('thread').hidden = !current;
+  const team = k === 'equipe'; showTeam(team);
+  document.body.classList.toggle('open', !!current || team);
+  $('empty').hidden = !!current || team; $('thread').hidden = !current;
   $('body').innerHTML = '<p class="note">Chargement…</p>'; delete $('body').dataset.html;
   if (current) {
     store.set('dialogue-last', current);

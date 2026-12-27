@@ -1,0 +1,384 @@
+// Package office is where the agents of the mesh meet: a board of who does
+// what, messages between agents, and swarms, groups that share a goal and a
+// list of tasks. It runs on the web server; the agents reach it through the
+// MCP server of "clawd-office mcp" (see cmd/clawd-office/mcp.go), whatever machine
+// they run on.
+//
+// What an agent writes never reaches another one as if the user had typed
+// it: only a notice is typed in the session, and the content is read with a
+// tool, marked as coming from an agent.
+package office
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/tungsten-w/clawd-office/internal/claudestate"
+	"github.com/tungsten-w/clawd-office/internal/mesh"
+)
+
+const (
+	maxText   = 4000 // bytes of a message
+	maxLine   = 300  // of a task or an announce
+	maxMsgs   = 500
+	maxTasks  = 100 // in a swarm
+	maxSwarms = 50
+	keep      = 7 * 24 * time.Hour
+	// Two agents answering each other would never stop.
+	perPair   = 12 // direct messages an hour from one agent to another
+	perSender = 40 // messages an hour
+	goneAfter = 2 * time.Minute
+)
+
+// Work is what one agent is doing.
+type Work struct {
+	Text  string    `json:"text"`            // said by the agent
+	Asked string    `json:"asked,omitempty"` // or the beginning of the last request of the user
+	Files []string  `json:"files,omitempty"`
+	Since time.Time `json:"since"`
+	Shown string    `json:"shown,omitempty"` // what this agent was last told about the others
+}
+
+// Message goes from an agent (or the user, From "") to an agent, a swarm, a
+// project or everybody.
+type Message struct {
+	ID       string    `json:"id"`
+	From     string    `json:"from,omitempty"` // machine/session
+	FromName string    `json:"from_name"`
+	To       string    `json:"to"` // machine/session, "essaim:x", "projet:x" or "tous"
+	ToName   string    `json:"to_name"`
+	Text     string    `json:"text"`
+	Created  time.Time `json:"created"`
+	For      []string  `json:"for"` // who gets it, fixed when it is sent
+	Read     []string  `json:"read,omitempty"`
+}
+
+// Task of a swarm. It is free, taken by one agent, or done.
+type Task struct {
+	ID     int       `json:"id"`
+	Text   string    `json:"text"`
+	After  []int     `json:"after,omitempty"` // tasks to finish first
+	By     string    `json:"by,omitempty"`
+	ByName string    `json:"by_name,omitempty"`
+	Taken  time.Time `json:"taken,omitzero"`
+	Done   time.Time `json:"done,omitzero"`
+	Result string    `json:"result,omitempty"`
+}
+
+// Swarm is a group of agents with a goal.
+type Swarm struct {
+	Name     string            `json:"name"`
+	Goal     string            `json:"goal"`
+	Lead     string            `json:"lead"`
+	LeadName string            `json:"lead_name"`
+	Members  map[string]string `json:"members"` // key -> name
+	Tasks    []*Task           `json:"tasks"`
+	Created  time.Time         `json:"created"`
+	Closed   time.Time         `json:"closed,omitzero"`
+}
+
+type state struct {
+	Works    map[string]*Work `json:"works"`
+	Messages []*Message       `json:"messages"`
+	Swarms   []*Swarm         `json:"swarms"`
+}
+
+// Service is the meeting place.
+type Service struct {
+	View   func() mesh.View
+	Notify func(id, machine, sid, text string) // types a notice in a session
+	Path   string                              // board.json, "" keeps it in memory
+
+	now     func() time.Time
+	mu      sync.Mutex
+	st      state
+	missing map[string]time.Time
+	waiting map[string]int  // asking right now: needs no notice
+	noticed map[string]bool // told about messages it has not read yet
+	changed chan struct{}   // closed at each change
+}
+
+// New loads the board.
+func New(view func() mesh.View, notify func(id, machine, sid, text string), path string) *Service {
+	s := &Service{View: view, Notify: notify, Path: path, now: time.Now, missing: map[string]time.Time{}, noticed: map[string]bool{}, waiting: map[string]int{}, changed: make(chan struct{})}
+	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &s.st) != nil {
+		s.st = state{}
+		os.Rename(path, path+".bad")
+	}
+	if s.st.Works == nil {
+		s.st.Works = map[string]*Work{}
+	}
+	return s
+}
+
+// save writes the board and wakes whoever waits. s.mu is held.
+func (s *Service) save() error {
+	now := s.now()
+	for len(s.st.Messages) > maxMsgs || len(s.st.Messages) > 0 && now.Sub(s.st.Messages[0].Created) > keep {
+		s.st.Messages = s.st.Messages[1:]
+	}
+	for k, w := range s.st.Works {
+		if now.Sub(w.Since) > keep {
+			delete(s.st.Works, k)
+		}
+	}
+	s.st.Swarms = slices.DeleteFunc(s.st.Swarms, func(w *Swarm) bool { return !w.Closed.IsZero() && now.Sub(w.Closed) > keep })
+	close(s.changed)
+	s.changed = make(chan struct{})
+	if s.Path == "" {
+		return nil
+	}
+	b, err := json.Marshal(s.st)
+	if err != nil {
+		return err
+	}
+	tmp := s.Path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.Path)
+}
+
+// Agent is a live session as the others see it.
+type Agent struct {
+	Key     string            `json:"key"`
+	Name    string            `json:"name"`
+	Machine string            `json:"machine"`
+	Project string            `json:"project"`
+	State   claudestate.State `json:"state"`
+	pid     int
+	sid     string
+}
+
+// agents lists the live sessions with names that are all different.
+func (s *Service) agents() []Agent {
+	var out []Agent
+	seen := map[string]int{}
+	for _, m := range s.View().Machines {
+		if !m.Online {
+			continue
+		}
+		for _, a := range m.Agents {
+			n := a.Label.Name
+			if n == "" {
+				n = a.Name
+			}
+			if n == "" {
+				n = a.Project
+			}
+			out = append(out, Agent{Key: m.Name + "/" + a.SessionID, Name: n, Machine: m.Name, Project: a.Project, State: a.State, pid: a.PID, sid: a.SessionID})
+			seen[strings.ToLower(n)]++
+		}
+	}
+	for i, a := range out {
+		if seen[strings.ToLower(a.Name)] > 1 {
+			out[i].Name = a.Name + "-" + a.sid[:min(4, len(a.sid))]
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+func short(t string, n int) string {
+	t = strings.Join(strings.Fields(t), " ")
+	if r := []rune(t); len(r) > n {
+		return strings.TrimSpace(string(r[:n-1])) + "…"
+	}
+	return t
+}
+
+func newID() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// words that carry the subject of a line.
+func words(t string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(t), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if r := []rune(w); len(r) >= 4 && !common[w] {
+			out[string(r[:min(len(r), 6)])] = true // teste, tester, testes: the same
+		}
+	}
+	return out
+}
+
+var common = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(`dans avec pour mais plus moins tout tous toute toutes cette sont être etre avoir fait faire fais faut veux peux comme quand alors aussi bien encore même meme juste sans sous leur leurs nous vous elle elles donc puis parce chose truc maintenant super this that with from have make should would please then when what
+		nouveau nouvelle projet fichier fichiers code ajoute ajouter corrige corriger regarde regarder modifie modifier page mettre mets`) {
+		m[w] = true
+	}
+	return m
+}()
+
+func (w *Work) line() string {
+	if w == nil {
+		return ""
+	}
+	if w.Text != "" {
+		return w.Text
+	}
+	return w.Asked
+}
+
+// clash says why two works may be the same, "" if they look apart.
+func clash(a, b *Work, sameProject bool) string {
+	if a == nil || b == nil {
+		return ""
+	}
+	if sameProject {
+		for _, f := range a.Files {
+			for _, g := range b.Files {
+				if f == g || strings.HasPrefix(f, strings.TrimSuffix(g, "/")+"/") || strings.HasPrefix(g, strings.TrimSuffix(f, "/")+"/") {
+					return "mêmes fichiers : " + f
+				}
+			}
+		}
+	}
+	x, y, n := words(a.line()), words(b.line()), 0
+	for w := range x {
+		if y[w] {
+			n++
+		}
+	}
+	if least := min(len(x), len(y)); n >= 2 && n*2 >= least || sameProject && n >= 1 && n == least {
+		return "sujet proche"
+	}
+	return ""
+}
+
+func active(a Agent) bool {
+	return a.State != claudestate.Idle && a.State != claudestate.Sleeping
+}
+
+// whoLines describes the agents for an agent; me is marked.
+func (s *Service) whoLines(me string, list []Agent) string {
+	var b strings.Builder
+	for _, a := range list {
+		st := "disponible"
+		if active(a) {
+			st = "au travail"
+			if a.State == claudestate.Waiting {
+				st = "attend l'utilisateur"
+			}
+		}
+		fmt.Fprintf(&b, "- %s (%s, projet %s) : %s", a.Name, a.Machine, a.Project, st)
+		if a.Key == me {
+			b.WriteString(", c'est toi")
+		}
+		if w := s.st.Works[a.Key]; w.line() != "" {
+			fmt.Fprintf(&b, " — %s", w.line())
+			if len(w.Files) > 0 {
+				fmt.Fprintf(&b, " [%s]", strings.Join(w.Files, ", "))
+			}
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func (s *Service) swarm(name string) *Swarm {
+	for _, w := range s.st.Swarms {
+		if strings.EqualFold(w.Name, name) && w.Closed.IsZero() {
+			return w
+		}
+	}
+	return nil
+}
+
+// tend frees the tasks of the agents that left. s.mu is held.
+func (s *Service) tend(list []Agent) (dirty bool) {
+	now, live := s.now(), map[string]bool{}
+	for _, a := range list {
+		live[a.Key] = true
+		delete(s.missing, a.Key)
+	}
+	for _, w := range s.st.Swarms {
+		if !w.Closed.IsZero() {
+			continue
+		}
+		for _, t := range w.Tasks {
+			if t.By == "" || !t.Done.IsZero() || live[t.By] {
+				continue
+			}
+			if s.missing[t.By].IsZero() {
+				s.missing[t.By] = now
+			}
+			if now.Sub(s.missing[t.By]) > goneAfter {
+				t.By, t.ByName, t.Taken, dirty = "", "", time.Time{}, true
+			}
+		}
+	}
+	return dirty
+}
+
+func (w *Swarm) task(id int) *Task {
+	for _, t := range w.Tasks {
+		if t.ID == id {
+			return t
+		}
+	}
+	return nil
+}
+
+func (w *Swarm) ready(t *Task) bool {
+	for _, id := range t.After {
+		if d := w.task(id); d != nil && d.Done.IsZero() {
+			return false
+		}
+	}
+	return true
+}
+
+func (w *Swarm) describe() string {
+	var b strings.Builder
+	done := 0
+	for _, t := range w.Tasks {
+		if !t.Done.IsZero() {
+			done++
+		}
+	}
+	names := []string{}
+	for _, n := range w.Members {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	fmt.Fprintf(&b, "Essaim « %s » : %s\nMené par %s ; membres : %s ; %d/%d tâches finies.\n", w.Name, w.Goal, w.LeadName, strings.Join(names, ", "), done, len(w.Tasks))
+	for _, t := range w.Tasks {
+		st := "libre"
+		switch {
+		case !t.Done.IsZero():
+			st = "finie par " + t.ByName
+		case t.By != "":
+			st = "prise par " + t.ByName
+		case !w.ready(t):
+			st = fmt.Sprint("attend les tâches ", strings.Trim(fmt.Sprint(t.After), "[]"))
+		}
+		fmt.Fprintf(&b, "%d. [%s] %s", t.ID, st, t.Text)
+		if t.Result != "" {
+			fmt.Fprintf(&b, "\n   Résultat : %s", t.Result)
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// DefaultPath is board.json next to the talk token.
+func DefaultPath(tokenPath string) string {
+	if tokenPath == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(tokenPath), "board.json")
+}

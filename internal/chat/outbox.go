@@ -268,6 +268,14 @@ func (s *Service) send(ctx context.Context, m *Message, machine, sid, text strin
 	s.changed()
 }
 
+// Notice queues a line of clawd-office itself for a session.
+func (s *Service) Notice(id, machine, sid, text string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.msgs = append(s.msgs, &Message{ID: id, Machine: machine, SID: sid, Text: text, Status: Queued, Created: s.now()})
+	s.changed()
+}
+
 func explain(code int, body string) string {
 	body = strings.TrimSpace(body)
 	switch {

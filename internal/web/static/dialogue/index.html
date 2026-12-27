@@ -17,10 +17,20 @@
   </header>
   <input id="search" type="search" placeholder="Chercher un agent" aria-label="Chercher un agent" autocomplete="off">
   <button id="new" class="new" type="button">＋ Nouvelle session</button>
+  <a id="team-link" class="new team-link" href="#equipe">📋 Équipe <small>qui fait quoi</small></a>
   <nav id="agents"></nav>
 </aside>
 <main class="chat">
   <div id="empty" class="empty"><p>Choisis un agent pour lire sa conversation et lui écrire.</p></div>
+  <section id="team" class="team" aria-label="Équipe" hidden>
+    <header class="head"><button id="team-back" class="back" aria-label="Retour à la liste">‹</button><div class="who"><b>Équipe</b><span>Ce que les agents se disent, et qui fait quoi</span></div></header>
+    <div id="team-body" class="team-body" tabindex="0"></div>
+    <form id="team-form" class="composer">
+      <select id="team-to" aria-label="Destinataire"></select>
+      <textarea id="team-text" rows="1" aria-label="Message à l'équipe" placeholder="Écrire à l'équipe"></textarea>
+      <button type="submit">Envoyer</button>
+    </form>
+  </section>
   <section id="thread" hidden>
     <header class="head">
       <button id="back" class="back" aria-label="Retour à la liste">‹</button>
@@ -107,6 +117,7 @@
 <script src="dialogue.js"></script>
 <script src="terminal.js"></script>
 <script src="compose.js"></script>
+<script src="team.js"></script>
 <script src="voice.js"></script>
 </body>
 </html>

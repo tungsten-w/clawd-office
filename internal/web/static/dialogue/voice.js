@@ -54,6 +54,7 @@ function tick(r) {
   const s = Math.floor((Date.now() - r.t0) / 1e3), t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   // A dead input gives exact or near silence, not background noise.
   if (s >= 4 && r.peak < 0.002) voiceSay(`${t} · Aucun son reçu : vérifie le micro choisi dans le navigateur`, true);
+  else if (!r.ready && s >= 1) voiceSay(`${t} · Parle, je t'enregistre : les mots s'afficheront dès que la reconnaissance est chargée…`);
   else voiceSay(`${t} · Je t'écoute, pour ${r.name}${termLive(r.key) && heardText(r, r.pasted) ? ' : ' + heardText(r, r.pasted).slice(-160) : ''}`);
 }
 function onSound(r, x) {
@@ -99,6 +100,7 @@ async function openLive(r) {
   r.finish();
 }
 function heardLine(r, l) {
+  if (l === 'r') { r.ready = true; tick(r); return; }
   if (l.startsWith('s ')) { r.id = l.slice(2); sendSound(r); return; }
   const m = /^([pc]) (\d+) ?(.*)$/.exec(l); if (!m || r.cancelled || r.closed) return;
   const g = r.seg[m[2]] ||= { text: '', skip: 0 };

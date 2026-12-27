@@ -25,6 +25,8 @@ ExecStart=%s
 # NetBird may come up after us: retry until wt0 has an address.
 Restart=always
 RestartSec=10
+# Speech is written while it is spoken, even next to a video encoder.
+CPUWeight=1000
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only

@@ -41,6 +41,7 @@ type Project struct {
 type Config struct {
 	Fallback map[string]string `toml:"netbird_fallback"`
 	Port     int               `toml:"port"`
+	Office   string            `toml:"office"`   // web server where the agents meet, "http://ip:port"; found alone if empty
 	Peers    []string          `toml:"peers"`    // extra ip:port targets outside NetBird discovery
 	Machines map[string]Label  `toml:"machines"` // keyed by NetBird short name
 	Projects []Project         `toml:"projects"`

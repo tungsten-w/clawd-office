@@ -3,13 +3,16 @@
 // streaming one writes the words as they come, and each finished sentence is
 // read again by a larger one, which corrects it.
 //
+//   r              ready: words can follow
 //   p <n> <text>   sentence n so far
 //   c <n> <text>   sentence n, corrected (no text: nothing better)
 //
-// Started ahead of time, it holds only the small model until sound comes.
+// Started ahead of time, it loads both models and waits for sound. The large
+// weights are mapped, not copied: what waits is about 250 MB.
 // It exits when stdin ends and every sentence is corrected. Built by
 // scripts/install-voice.sh against the C library of sherpa-onnx.
 #define _GNU_SOURCE
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -39,6 +42,17 @@ static char *file(const char *model, const char *name) {
   char *p;
   if (asprintf(&p, "%s/%s/%s", dir, model, name) < 0) exit(1);
   return p;
+}
+
+// Has the system read a model from the disk, if it is no longer in memory.
+static void fetch(const char *model, const char *name) {
+  char *p = file(model, name);
+  int fd = open(p, O_RDONLY | O_CLOEXEC);
+  if (fd >= 0) {
+    posix_fadvise(fd, 0, 0, POSIX_FADV_WILLNEED);
+    close(fd);
+  }
+  free(p);
 }
 
 static void say(char kind, int n, const char *text) {
@@ -115,7 +129,11 @@ int main(int argc, char **argv) {
   const SherpaOnnxOnlineRecognizer *rec = SherpaOnnxCreateOnlineRecognizer(&c);
   if (!rec) return 1;
   const SherpaOnnxOnlineStream *st = SherpaOnnxCreateOnlineStream(rec);
+  puts("r");
+  fflush(stdout);
   pthread_t th;
+  fetch("model", "encoder.int8.weights");
+  if (pthread_create(&th, NULL, corrector, NULL)) return 1;
   int started = 0;
 
   static int16_t in[RATE / 10];
@@ -126,13 +144,13 @@ int main(int argc, char **argv) {
   while (more) {
     size_t got = fread(in, 2, RATE / 10, stdin);
     if (got) {
-      if (!started && pthread_create(&th, NULL, corrector, NULL)) return 1;
+      if (!started) fetch("model", "encoder.int8.weights"); // maybe dropped while waiting
       started = 1;
       if (len + (int)got > cap && !(seg = realloc(seg, (cap = cap * 2 + RATE * 4) * sizeof *seg))) return 1;
       for (size_t i = 0; i < got; i++) seg[len++] = pcm[i] = in[i] / 32768.f;
       SherpaOnnxOnlineStreamAcceptWaveform(st, RATE, pcm, got);
     } else {
-      if (!started) return 0;
+      if (!started) _exit(0);
       more = 0;
       memset(pcm, 0, sizeof pcm); // lets the last word out
       for (int i = 0; i < 8; i++) SherpaOnnxOnlineStreamAcceptWaveform(st, RATE, pcm, RATE / 10);

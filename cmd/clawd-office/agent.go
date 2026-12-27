@@ -20,6 +20,7 @@ import (
 	"github.com/tungsten-w/clawd-office/internal/codexrpc"
 	"github.com/tungsten-w/clawd-office/internal/config"
 	"github.com/tungsten-w/clawd-office/internal/mesh"
+	"github.com/tungsten-w/clawd-office/internal/office"
 	"github.com/tungsten-w/clawd-office/internal/talk"
 	"github.com/tungsten-w/clawd-office/internal/voice"
 	"github.com/tungsten-w/clawd-office/internal/web"
@@ -90,6 +91,7 @@ func runAgent(ctx context.Context, args []string) error {
 		box.Register(mux)
 		go agg.Run(ctx)
 		go box.Run(ctx)
+		office.New(func() mesh.View { return agg.Build(time.Now()) }, box.Notice, office.DefaultPath(*tokenPath)).Register(mux, gate)
 		vs := &voice.Service{Dir: *voiceDir, Gate: gate, HTTPSPort: *httpsPort}
 		vs.Register(mux)
 		if *httpsPort != 0 {

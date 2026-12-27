@@ -5,6 +5,9 @@
 //	clawd-office           the TUI
 //	clawd-office --plain   one text line per agent
 //	clawd-office install-agent [--web]   install the daemon as a systemd user unit
+//	clawd-office install-mcp             connect the agents of this machine to each other
+//	clawd-office mcp                     the MCP server they use (stdio)
+//	clawd-office appel TOOL ['{...}']    one of its tools, from a shell
 //	clawd-office talk-token [--set T]    shared token that enables talking to sessions from the web
 package main
 
@@ -37,6 +40,14 @@ func main() {
 		err = runInstall(ctx, os.Args[2:])
 	case len(os.Args) > 1 && os.Args[1] == "talk-token":
 		err = runToken(os.Args[2:])
+	case len(os.Args) > 1 && os.Args[1] == "mcp":
+		err = runMCP(ctx, os.Stdin, os.Stdout)
+	case len(os.Args) > 1 && os.Args[1] == "appel":
+		err = runCall(ctx, os.Args[2:])
+	case len(os.Args) > 1 && os.Args[1] == "hook":
+		runHook(ctx, os.Stdin, os.Stdout) // never in the way of a session
+	case len(os.Args) > 1 && os.Args[1] == "install-mcp":
+		err = runInstallMCP(ctx, os.Args[2:])
 	case len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "--version"):
 		fmt.Println("clawd-office", version)
 	default:
