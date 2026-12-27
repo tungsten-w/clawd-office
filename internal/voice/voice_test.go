@@ -1,7 +1,7 @@
 package voice
 
 import (
-	"encoding/binary"
+	"bufio"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -9,71 +9,103 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tungsten-w/clawd-office/internal/talk"
 )
 
-func wav(n int) []byte {
-	b := make([]byte, 44+n)
-	copy(b, "RIFF")
-	copy(b[8:], "WAVEfmt ")
-	copy(b[36:], "data")
-	le := binary.LittleEndian
-	le.PutUint32(b[4:], uint32(36+n))
-	le.PutUint32(b[16:], 16)
-	le.PutUint16(b[20:], 1)
-	le.PutUint16(b[22:], 1)
-	le.PutUint32(b[24:], rate)
-	le.PutUint32(b[28:], rate*2)
-	le.PutUint16(b[32:], 2)
-	le.PutUint16(b[34:], 16)
-	le.PutUint32(b[40:], uint32(n))
-	return b
-}
-
-func TestTranscribe(t *testing.T) {
+func TestLive(t *testing.T) {
 	d := t.TempDir()
-	for _, p := range []string{"bin", "lib", "model"} {
+	for _, p := range []string{"bin", "lib", "live"} {
 		os.MkdirAll(filepath.Join(d, p), 0o755)
 	}
+	const T = "0123456789abcdef0123"
 	tok := filepath.Join(d, "talk.token")
-	os.WriteFile(tok, []byte("0123456789abcdef0123"), 0o600)
+	os.WriteFile(tok, []byte(T), 0o600)
 	s := &Service{Dir: d, Gate: talk.Gate{TokenPath: tok}, HTTPSPort: 7879}
 	mux := http.NewServeMux()
 	s.Register(mux)
-	do := func(m, p, token string, body []byte) (int, string) {
-		r := httptest.NewRequest(m, p, strings.NewReader(string(body)))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	do := func(m, p, token, body string) *http.Response {
+		r, _ := http.NewRequest(m, srv.URL+p, strings.NewReader(body))
 		r.Header.Set(talk.Header, token)
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r)
-		return w.Code, w.Body.String()
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { res.Body.Close() })
+		return res
 	}
-	const T = "0123456789abcdef0123"
-	if c, _ := do("POST", "/voice", T, wav(100)); c != 404 {
+	if c := do("POST", "/voice/live", T, "").StatusCode; c != 404 {
 		t.Error("not installed:", c)
 	}
-	for _, f := range []string{"tokens.txt", "encoder.int8.onnx"} {
-		os.WriteFile(filepath.Join(d, "model", f), nil, 0o644)
-	}
-	// Answers with the size of the file it is given: the sound went through.
-	os.WriteFile(s.bin(), []byte("#!/bin/sh\nfor f; do :; done\necho loading\nn=$(/usr/bin/wc -c < $f)\necho \"{\\\"text\\\": \\\" reçu $n\\\", \\\"tokens\\\":[]}\"\n"), 0o755)
-	if _, b := do("GET", "/voice", "", nil); !strings.Contains(b, `"ready":true`) || !strings.Contains(b, "7879") {
-		t.Error(b)
-	}
-	if c, b := do("POST", "/voice", T, wav(3200)); c != 200 || b != `{"text":"reçu 3244"}`+"\n" {
-		t.Error(c, b)
-	}
-	if c, _ := do("POST", "/voice", "wrong", wav(100)); c != 401 {
+	os.WriteFile(filepath.Join(d, "live", "encoder.onnx"), nil, 0o644)
+	// Says each line it hears at once, then how it ended.
+	os.WriteFile(s.bin(), []byte("#!/bin/sh\nwhile read l; do echo \"p 0 $l\"; done\necho 'c 0 fin'\n"), 0o755)
+	if c := do("POST", "/voice/live", "wrong", "").StatusCode; c != 401 {
 		t.Error("no token:", c)
 	}
-	for _, bad := range [][]byte{nil, []byte("RIFF"), []byte(strings.Repeat("x", 500)), wav(maxWav), wav(100)[:80]} {
-		if c, _ := do("POST", "/voice", T, bad); c != 400 {
-			t.Error("bad sound:", c, len(bad))
+	do("POST", "/voice/warm", T, "")
+	do("POST", "/voice/warm", T, "")
+	s.mu.Lock()
+	ready := s.spare
+	s.mu.Unlock()
+	if ready == nil {
+		t.Fatal("nothing ready")
+	}
+
+	res := do("POST", "/voice/live", T, "")
+	out := bufio.NewReader(res.Body)
+	line := func() string { l, _ := out.ReadString('\n'); return strings.TrimSpace(l) }
+	id := strings.TrimPrefix(line(), "s ")
+	s.mu.Lock()
+	if s.live[id] != ready || s.spare != nil {
+		t.Error("the process that was ready is not used")
+	}
+	s.mu.Unlock()
+	send := func(q, body string, want int) {
+		t.Helper()
+		if c := do("POST", "/voice/live/"+id+"?"+q, T, body).StatusCode; c != want {
+			t.Error(q, c)
 		}
 	}
-	os.WriteFile(s.bin(), []byte("#!/bin/sh\nexit 1\n"), 0o755)
-	if c, _ := do("POST", "/voice", T, wav(100)); c != 502 {
-		t.Error("engine failure:", c)
+	send("n=0", "abc\n", 204)
+	if l := line(); l != "p 0 abc" { // before the recording ends
+		t.Error(l)
+	}
+	send("n=0", "abc\n", 204) // asked twice, heard once
+	send("n=2", "xyz\n", 409)
+	send("n=1", "odd", 400)
+	send("n=1&end=1", "def\n", 204)
+	if a, b, c := line(), line(), line(); a != "p 0 def" || b != "c 0 fin" || c != "" {
+		t.Error(a, b, c)
+	}
+
+	// Two at once, not three; leaving frees the place.
+	a, b := do("POST", "/voice/live", T, ""), do("POST", "/voice/live", T, "")
+	if c := do("POST", "/voice/live", T, "").StatusCode; c != 429 {
+		t.Error("third:", c)
+	}
+	a.Body.Close()
+	b.Body.Close()
+	free := func() bool { s.mu.Lock(); defer s.mu.Unlock(); return len(s.live) == 0 && s.spare == nil }
+	for i := 0; i < 100 && !free(); i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !free() {
+		t.Error("the page left, the process stays")
+	}
+	send("n=0", "ab", 410)
+
+	defer func(d time.Duration) { standby = d }(standby)
+	standby = 30 * time.Millisecond
+	do("POST", "/voice/warm", T, "")
+	for i := 0; i < 100 && !free(); i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !free() {
+		t.Error("still ready long after")
 	}
 }
 

@@ -1,44 +1,60 @@
-// Package voice turns speech recorded by the dialogue page into text. The
-// microphone is the one of the device showing the page, whatever machine
-// the agent runs on; recognition runs here, offline, and the sound stays in
+// Package voice turns speech into text while it is spoken. The microphone is
+// the one of the device showing the dialogue page, whatever machine the
+// agent runs on; recognition runs here, offline, and the sound stays in
 // memory (never written to disk, never sent to another service).
 //
-// It needs sherpa-onnx and a transducer model in Dir, which
-// scripts/install-voice.sh downloads. Without them the feature is off.
+// The work is done by scripts/voice-live.c, one process per recording, which
+// scripts/install-voice.sh builds in Dir with its models. Without it the
+// feature is off.
 package voice
 
 import (
-	"bytes"
-	"context"
-	"encoding/binary"
+	"bufio"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
+	"sync"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/tungsten-w/clawd-office/internal/talk"
 )
 
 const (
-	rate   = 16000
-	maxWav = 44 + 40*rate*2 // the page cuts long before 40 s
+	maxChunk = 1 << 20          // 30 s of sound in one request
+	maxLen   = 15 * time.Minute // of one recording
+	maxLive  = 2                // recordings at once: each takes a core or two
 )
+
+// How long a process waits for a recording after the last sign of a page.
+var standby = 10 * time.Minute
 
 // Service serves /voice.
 type Service struct {
-	Dir       string // bin/, lib/, model/
+	Dir       string // bin/, lib/, live/ (streaming model), model/ (corrector)
 	Gate      talk.Gate
 	HTTPSPort int // where the page can use the microphone, 0: nowhere
 
-	one chan struct{} // recognition takes all cores: one at a time
+	mu    sync.Mutex
+	spare *engine // loaded, waiting for a recording
+	idle  *time.Timer
+	live  map[string]*engine
+}
+
+// engine is one voice-live process.
+type engine struct {
+	cmd *exec.Cmd
+	in  io.WriteCloser
+	out io.ReadCloser
+
+	mu   sync.Mutex // orders the sound
+	next int        // number of the chunk expected
+	done bool       // no more sound
 }
 
 // DefaultDir is ~/.local/share/clawd-office/voice.
@@ -52,29 +68,31 @@ func DefaultDir() string {
 
 // Register adds the routes.
 //
-//	GET  /voice       {"ready","https"}
-//	POST /voice/warm  recording starts: get the model off the disk
-//	POST /voice       a WAV (16 kHz, mono, 16 bits) -> {"text"}
+//	GET  /voice                     {"ready","https"}
+//	POST /voice/warm                someone may speak soon: get ready
+//	POST /voice/live                starts a recording; the answer lasts as
+//	                                long as it does: "s <id>", then the lines
+//	                                of voice-live
+//	POST /voice/live/{id}?n=&end=1  the next sound (16 kHz, mono, 16 bits)
 func (s *Service) Register(mux *http.ServeMux) {
-	s.one = make(chan struct{}, 1)
+	s.live = map[string]*engine{}
 	mux.HandleFunc("GET /voice", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, map[string]any{"ready": s.ready(), "https": s.HTTPSPort})
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"ready": s.ready(), "https": s.HTTPSPort})
 	})
 	mux.HandleFunc("POST /voice/warm", s.guard(func(w http.ResponseWriter, r *http.Request) {
-		if f, err := os.Open(s.model("encoder.int8.weights")); err == nil {
-			io.Copy(io.Discard, f)
-			f.Close()
-		}
+		s.prepare()
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	mux.HandleFunc("POST /voice", s.guard(s.transcribe))
+	mux.HandleFunc("POST /voice/live", s.guard(s.listen))
+	mux.HandleFunc("POST /voice/live/{id}", s.guard(s.sound))
 }
 
-func (s *Service) model(name string) string { return filepath.Join(s.Dir, "model", name) }
-func (s *Service) bin() string              { return filepath.Join(s.Dir, "bin", "sherpa-onnx-offline") }
+func (s *Service) bin() string { return filepath.Join(s.Dir, "bin", "voice-live") }
 
 func (s *Service) ready() bool {
-	for _, p := range []string{s.bin(), s.model("tokens.txt"), s.model("encoder.int8.onnx")} {
+	for _, p := range []string{s.bin(), filepath.Join(s.Dir, "live", "encoder.onnx")} {
 		if _, err := os.Stat(p); err != nil {
 			return false
 		}
@@ -96,76 +114,151 @@ func (s *Service) guard(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (s *Service) transcribe(w http.ResponseWriter, r *http.Request) {
-	wav, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWav))
-	if err != nil || !goodWav(wav) {
+func (s *Service) start() (*engine, error) {
+	e := &engine{cmd: exec.Command(s.bin(), s.Dir)}
+	e.cmd.Env = []string{"LD_LIBRARY_PATH=" + filepath.Join(s.Dir, "lib")}
+	var err error
+	if e.in, err = e.cmd.StdinPipe(); err != nil {
+		return nil, err
+	}
+	if e.out, err = e.cmd.StdoutPipe(); err != nil {
+		return nil, err
+	}
+	return e, e.cmd.Start()
+}
+
+func (e *engine) kill() {
+	e.cmd.Process.Kill()
+	e.cmd.Wait()
+}
+
+// prepare keeps one process ready for a while: loading takes seconds.
+func (s *Service) prepare() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.spare == nil {
+		e, err := s.start()
+		if err != nil {
+			return
+		}
+		s.spare = e
+	}
+	if s.idle != nil {
+		s.idle.Stop()
+	}
+	e := s.spare
+	s.idle = time.AfterFunc(standby, func() {
+		s.mu.Lock()
+		mine := s.spare == e
+		if mine {
+			s.spare = nil
+		}
+		s.mu.Unlock()
+		if mine {
+			e.kill()
+		}
+	})
+}
+
+// take gives the process that is ready, or a new one.
+func (s *Service) take() (id string, e *engine, full bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.live) >= maxLive {
+		return "", nil, true, nil
+	}
+	if e, s.spare = s.spare, nil; e == nil {
+		if e, err = s.start(); err != nil {
+			return "", nil, false, err
+		}
+	}
+	b := make([]byte, 16)
+	rand.Read(b)
+	id = hex.EncodeToString(b)
+	s.live[id] = e
+	return id, e, false, nil
+}
+
+func (s *Service) listen(w http.ResponseWriter, r *http.Request) {
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "no streaming", http.StatusInternalServerError)
+		return
+	}
+	id, e, full, err := s.take()
+	if full {
+		http.Error(w, "deux enregistrements sont déjà en cours", http.StatusTooManyRequests)
+		return
+	}
+	if err != nil {
+		http.Error(w, "la reconnaissance vocale ne démarre pas : "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	over := make(chan struct{})
+	go func() { // the page left, or forgot us
+		t := time.NewTimer(maxLen)
+		defer t.Stop()
+		select {
+		case <-r.Context().Done():
+		case <-t.C:
+		case <-over:
+			return
+		}
+		e.cmd.Process.Kill()
+	}()
+	defer func() {
+		close(over)
+		s.mu.Lock()
+		delete(s.live, id)
+		s.mu.Unlock()
+		e.kill()
+	}()
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	io.WriteString(w, "s "+id+"\n")
+	fl.Flush()
+	for in := bufio.NewReader(e.out); ; {
+		l, err := in.ReadString('\n')
+		if err != nil {
+			return
+		}
+		if _, err := io.WriteString(w, l); err != nil {
+			return
+		}
+		fl.Flush()
+	}
+}
+
+func (s *Service) sound(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	e := s.live[r.PathValue("id")]
+	s.mu.Unlock()
+	if e == nil {
+		http.Error(w, "cet enregistrement est terminé", http.StatusGone)
+		return
+	}
+	pcm, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxChunk))
+	n, nerr := strconv.Atoi(r.URL.Query().Get("n"))
+	if err != nil || nerr != nil || len(pcm)%2 != 0 {
 		http.Error(w, "son illisible", http.StatusBadRequest)
 		return
 	}
-	select {
-	case s.one <- struct{}{}:
-		defer func() { <-s.one }()
-	case <-r.Context().Done():
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	switch {
+	case n > e.next || e.done && n == e.next:
+		http.Error(w, "il manque du son", http.StatusConflict)
 		return
-	}
-	text, err := s.run(r.Context(), wav)
-	if err != nil {
-		http.Error(w, "la transcription a échoué : "+err.Error(), http.StatusBadGateway)
-		return
-	}
-	reply(w, map[string]string{"text": text})
-}
-
-// goodWav checks the one format the page sends.
-func goodWav(b []byte) bool {
-	return len(b) > 44 && string(b[:4]) == "RIFF" && string(b[8:16]) == "WAVEfmt " &&
-		binary.LittleEndian.Uint16(b[20:]) == 1 && binary.LittleEndian.Uint16(b[22:]) == 1 &&
-		binary.LittleEndian.Uint32(b[24:]) == rate && binary.LittleEndian.Uint16(b[34:]) == 16 &&
-		string(b[36:40]) == "data" && int(binary.LittleEndian.Uint32(b[40:])) == len(b)-44
-}
-
-func (s *Service) run(ctx context.Context, wav []byte) (string, error) {
-	fd, err := unix.MemfdCreate("voice", unix.MFD_CLOEXEC)
-	if err != nil {
-		return "", err
-	}
-	f := os.NewFile(uintptr(fd), "voice")
-	defer f.Close()
-	if _, err := f.Write(wav); err != nil {
-		return "", err
-	}
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, s.bin(), "--num-threads=2", "--model-type=nemo_transducer",
-		"--tokens="+s.model("tokens.txt"), "--encoder="+s.model("encoder.int8.onnx"),
-		"--decoder="+s.model("decoder.int8.onnx"), "--joiner="+s.model("joiner.int8.onnx"),
-		"/proc/self/fd/"+strconv.Itoa(3))
-	cmd.ExtraFiles = []*os.File{f}
-	cmd.Env = []string{"LD_LIBRARY_PATH=" + filepath.Join(s.Dir, "lib")}
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return "", errors.New("trop long")
+	case n == e.next: // otherwise sent again after a lost answer
+		if _, err := e.in.Write(pcm); err != nil {
+			http.Error(w, "la reconnaissance vocale s'est arrêtée", http.StatusGone)
+			return
 		}
-		return "", err
-	}
-	return parse(out.String())
-}
-
-// parse finds the result among the log lines.
-func parse(out string) (string, error) {
-	for _, l := range strings.Split(out, "\n") {
-		var res struct{ Text *string }
-		if strings.HasPrefix(l, "{") && json.Unmarshal([]byte(l), &res) == nil && res.Text != nil {
-			return strings.TrimSpace(*res.Text), nil
+		e.next++
+		if r.URL.Query().Get("end") != "" {
+			e.done = true
+			e.in.Close()
 		}
 	}
-	return "", errors.New("pas de résultat")
-}
-
-func reply(w http.ResponseWriter, v any) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(v)
+	w.WriteHeader(http.StatusNoContent)
 }

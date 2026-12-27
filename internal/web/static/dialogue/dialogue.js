@@ -441,7 +441,7 @@ function askToken(err) {
 $('auth').addEventListener('submit', async (e) => {
   e.preventDefault();
   const v = $('token').value.trim(); if (!v) return;
-  setToken(v); $('token').value = ''; $('auth').hidden = true;
+  setToken(v); $('token').value = ''; $('auth').hidden = true; warmVoice();
   listen(); flush();
 });
 $('back').addEventListener('click', () => { location.hash = ''; });

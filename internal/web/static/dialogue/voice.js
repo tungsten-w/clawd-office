@@ -1,11 +1,17 @@
 'use strict';
 // Speaking to an agent. The microphone is the one of the device showing this
 // page; the text goes to the agent that was open when recording started,
-// wherever it runs. Speech is cut at silences and recognised while you talk.
+// wherever it runs. The words appear while you talk; each finished sentence is
+// read again by the server, which may correct it.
 const RATE = 16000;
 let rec = null; // the recording in progress, or being finished
 let voiceInfo = null;
-fetch('../voice', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => { voiceInfo = v; $('mic').hidden = !v; }).catch(() => {});
+fetch('../voice', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => { voiceInfo = v; $('mic').hidden = !v; warmVoice(); }).catch(() => {});
+
+// The server keeps the recogniser loaded while a page that can listen is in use.
+function warmVoice() { if (voiceInfo?.ready && window.isSecureContext && !document.hidden && !rec) fetch('../voice/warm', { method: 'POST', headers: { 'X-Clawd-Token': token() } }).catch(() => {}); }
+setInterval(warmVoice, 5 * 60e3);
+document.addEventListener('visibilitychange', warmVoice);
 
 function voiceSay(msg, bad) { $('v-msg').textContent = msg; $('v-msg').classList.toggle('bad', !!bad); }
 function voiceBar(on) { $('voice').hidden = !on; }
@@ -13,26 +19,28 @@ $('v-auto').checked = store.get('dialogue-voice-auto', false);
 $('v-auto').addEventListener('change', () => store.set('dialogue-voice-auto', $('v-auto').checked));
 
 async function startVoice() {
+  if (rec?.stopped) { rec.finish(); await rec?.over; } // enough corrections
   if (rec || !current) return;
   if (!voiceInfo?.ready) { flash('La reconnaissance vocale n\'est pas installée sur le serveur.'); return; }
   if (!window.isSecureContext || !navigator.mediaDevices) { offerHttps(); return; }
   const a = agents.get(current);
-  const r = rec = { key: current, name: a ? nameOf(a) : 'cet agent', pcm: [], n: 0, loud: 0, quiet: 0, peak: 0, t0: Date.now(), jobs: Promise.resolve(), left: 0, texts: 0, stopped: false };
+  const r = rec = { key: current, name: a ? nameOf(a) : 'cet agent', peak: 0, t0: Date.now(), out: [], sent: 0, seg: [], start: null, shown: '', from: 0, pasted: 0, stopped: false, abort: new AbortController() };
+  r.finished = new Promise((ok) => { r.finish = ok; });
   voiceBar(true); $('mic').classList.add('on'); $('mic').setAttribute('aria-pressed', 'true');
   $('v-stop').hidden = false; voiceSay('Ouverture du micro…');
   try {
     r.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     if (rec !== r) { r.stream.getTracks().forEach((t) => t.stop()); return; }
-    r.ctx = new AudioContext();
+    openLive(r);
+    r.ctx = new AudioContext(); r.to16k = resampler(r.ctx.sampleRate);
     await r.ctx.audioWorklet.addModule('recorder.js');
     if (r.ctx.state === 'suspended') await r.ctx.resume();
     if (rec !== r) { closeMic(r); return; }
     r.node = new AudioWorkletNode(r.ctx, 'recorder', { numberOfOutputs: 0 });
-    r.node.port.onmessage = (e) => hear(r, e.data);
+    r.node.port.onmessage = (e) => onSound(r, e.data);
     r.src = r.ctx.createMediaStreamSource(r.stream); r.src.connect(r.node); // kept: some browsers collect it otherwise
     r.stream.getAudioTracks()[0].onended = () => { if (rec === r && !r.stopped) stopVoice(); }; // unplugged
     r.t0 = Date.now(); r.timer = setInterval(() => tick(r), 250); tick(r);
-    fetch('../voice/warm', { method: 'POST', headers: { 'X-Clawd-Token': token() } }).catch(() => {});
     if (r.stopAsked) stopVoice();
   } catch (err) {
     if (rec !== r) return;
@@ -46,95 +54,151 @@ function tick(r) {
   const s = Math.floor((Date.now() - r.t0) / 1e3), t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   // A dead input gives exact or near silence, not background noise.
   if (s >= 4 && r.peak < 0.002) voiceSay(`${t} · Aucun son reçu : vérifie le micro choisi dans le navigateur`, true);
-  else voiceSay(`${t} · Je t'écoute, pour ${r.name}`);
+  else voiceSay(`${t} · Je t'écoute, pour ${r.name}${termLive(r.key) && heardText(r, r.pasted) ? ' : ' + heardText(r, r.pasted).slice(-160) : ''}`);
 }
-// A segment ends at a pause once it is long enough, or at 20 s anyway.
-function hear(r, x) {
+function onSound(r, x) {
   if (r.stopped) return;
   let e = 0; for (const v of x) e += v * v;
-  const level = Math.sqrt(e / x.length), sec = x.length / r.ctx.sampleRate;
+  const level = Math.sqrt(e / x.length);
   r.peak = Math.max(r.peak, level);
-  // Speech stands out from the room: threshold just above the recent floor.
-  r.floor = r.floor === undefined ? Math.min(level, 0.01) : level < r.floor ? level : r.floor + (level - r.floor) * 0.01;
-  const speech = level > Math.max(0.006, r.floor * 2.5);
-  r.pcm.push(x); r.n += sec;
-  if (speech) { r.loud += sec; r.quiet = 0; } else r.quiet += sec;
   $('v-level').style.transform = `scaleX(${Math.min(1, level * 9)})`;
-  if (!r.loud && r.n > 1) { const d = r.pcm.shift(); r.n -= d.length / r.ctx.sampleRate; } // keep a short lead-in
-  if (r.loud && ((r.n > 4 && r.quiet > 0.6) || r.n > 20)) cut(r);
+  r.out.push(r.to16k(x)); sendSound(r);
 }
-function cut(r) {
-  const pcm = r.pcm, spoken = r.loud > 0.15;
-  r.pcm = []; r.n = 0; r.loud = 0; r.quiet = 0;
-  if (!spoken) return;
-  r.left++;
-  const from = r.ctx.sampleRate;
-  r.jobs = r.jobs.then(async () => {
-    if (r.cancelled) return;
-    const text = await recognise(await toWav(pcm, from));
-    if (text && !r.cancelled) { r.texts++;
-      if (termLive(r.key)) { termPaste((r.inTerm ? ' ' : '') + text); r.inTerm = true; } else addText(r.key, text); }
-  }).catch((err) => { r.error = err.message; }).finally(() => { r.left--; });
+// To 16 kHz, 16 bits, chunk after chunk: a windowed sinc, which also removes
+// what the lower rate cannot carry.
+function resampler(from) {
+  const step = from / RATE, cut = Math.min(1, 1 / step) * 0.92, half = Math.ceil(12 / cut), FINE = 128;
+  const table = new Float32Array((half + 1) * FINE + 1);
+  for (let i = 0; i < half * FINE; i++) { const d = i / FINE, y = Math.PI * d * cut; table[i] = cut * (i ? Math.sin(y) / y : 1) * (0.5 + 0.5 * Math.cos(Math.PI * d / half)); }
+  let tail = new Float32Array(half), at = half; // position of the next output in tail + chunk
+  return (x) => {
+    const b = new Float32Array(tail.length + x.length); b.set(tail); b.set(x, tail.length);
+    const out = [];
+    for (; at + half < b.length; at += step) {
+      let v = 0; const i0 = Math.ceil(at - half), i1 = Math.floor(at + half);
+      for (let i = Math.max(0, i0); i <= i1; i++) v += b[i] * table[Math.round(Math.abs(i - at) * FINE)];
+      out.push(Math.max(-1, Math.min(1, v)) * 32767);
+    }
+    const keep = Math.max(0, Math.floor(at) - half); tail = b.slice(keep); at -= keep;
+    return Int16Array.from(out);
+  };
 }
-async function recognise(wav) {
-  let res;
-  for (let i = 0; ; i++) { // asking twice is harmless
-    try { res = await fetch('../voice', { method: 'POST', headers: { 'X-Clawd-Token': token(), 'Content-Type': 'audio/wav' }, body: wav, signal: AbortSignal.timeout(90e3) }); break; } catch (err) {
-      if (i === 2) throw new Error('le serveur ne répond pas');
-      await new Promise((ok) => setTimeout(ok, 1000 * (i + 1)));
+// The answer to this request carries the text for as long as the recording lasts.
+async function openLive(r) {
+  try {
+    const res = await fetch('../voice/live', { method: 'POST', headers: { 'X-Clawd-Token': token() }, signal: r.abort.signal });
+    if (!res.ok) throw new Error((await res.text()).trim());
+    const rd = res.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
+    for (;;) {
+      const { value, done } = await rd.read(); if (done) break;
+      const l = (buf + value).split('\n'); buf = l.pop();
+      for (const x of l) heardLine(r, x);
+    }
+    if (!r.ending) throw new Error('la reconnaissance s\'est arrêtée');
+  } catch (err) { if (!r.cancelled && !r.closed) { r.error = err.name === 'TypeError' ? 'le serveur ne répond pas' : err.message; if (!r.stopped) { r.finish(); stopVoice(); } } }
+  r.finish();
+}
+function heardLine(r, l) {
+  if (l.startsWith('s ')) { r.id = l.slice(2); sendSound(r); return; }
+  const m = /^([pc]) (\d+) ?(.*)$/.exec(l); if (!m || r.cancelled || r.closed) return;
+  const g = r.seg[m[2]] ||= { text: '', skip: 0 };
+  if (m[1] === 'c') g.fixed = true;
+  if (m[3] && !(g.fixed && g.skip)) g.text = m[3];
+  writeHeard(r);
+}
+// One request at a time, in order, with what was heard meanwhile.
+async function sendSound(r) {
+  if (r.sending || !r.id || r.ended || r.cancelled || r.closed) return;
+  const n = r.out.reduce((k, c) => k + c.length, 0);
+  if (n < RATE / 8 && !r.stopped) return;
+  r.sending = true; r.ending = r.stopped;
+  const last = r.stopped, pcm = new Int16Array(n); let o = 0;
+  for (const c of r.out) { pcm.set(c, o); o += c.length; }
+  r.out = [];
+  try {
+    for (let i = 0; ; i++) { // asking twice is harmless: the number tells
+      let res;
+      try { res = await fetch(`../voice/live/${r.id}?n=${r.sent}${last ? '&end=1' : ''}`, { method: 'POST', headers: { 'X-Clawd-Token': token(), 'Content-Type': 'application/octet-stream' }, body: pcm, signal: AbortSignal.any([r.abort.signal, AbortSignal.timeout(30e3)]) }); } catch (err) {
+        if (i === 3 || r.abort.signal.aborted) throw new Error('le serveur ne répond pas');
+        await new Promise((ok) => setTimeout(ok, 500 * (i + 1))); continue;
+      }
+      if (!res.ok && !(last && i && res.status === 410)) throw new Error((await res.text()).trim());
+      break;
+    }
+    r.sent++; r.ended = last;
+  } catch (err) { if (!r.cancelled && !r.closed) { r.error ||= err.message; r.finish(); stopVoice(); } return; } finally { r.sending = false; }
+  sendSound(r);
+}
+// The rest of a word cut by sending is dropped.
+const heardText = (r, from) => r.seg.slice(from).map((g) => (g.skip && /\S/.test(g.text[g.skip - 1] || ' ') ? g.text.slice(g.skip).replace(/^\S+/, '') : g.text.slice(g.skip)).trim()).filter(Boolean).join(' ');
+// Puts the text where it belongs, in place of its previous version.
+function writeHeard(r) {
+  if (termLive(r.key) && !r.shown) { // a terminal takes no corrections: whole sentences
+    while (r.seg[r.pasted]?.fixed) pasteNext(r);
+    tick(r); return;
+  }
+  const el = r.key === current ? $('input') : null, s = el ? el.value : drafts[r.key] || '';
+  if (r.shown && s.slice(r.start, r.start + r.shown.length) !== r.shown) {
+    const i = s.indexOf(r.shown);
+    if (i >= 0) r.start = i;
+    else { // edited or sent meanwhile: that part is no longer ours
+      r.from = r.seg.length - 1;
+      for (const g of r.seg.slice(0, -1)) g.skip = Infinity;
+      const g = r.seg[r.from]; g.skip = g.fixed ? Infinity : g.was || 0; r.shown = '';
     }
   }
-  if (!res.ok) throw new Error((await res.text()).trim());
-  return (await res.json()).text;
+  if (!r.shown) r.start = s.length;
+  let text = heardText(r, Math.max(r.from, r.pasted));
+  for (const g of r.seg) g.was = g.text.length;
+  if (text && r.start && !/\s/.test(s[r.start - 1])) text = ' ' + text;
+  if (text === r.shown) return;
+  const end = r.start + r.shown.length;
+  if (el) {
+    const a = el.selectionStart, b = el.selectionEnd, move = (p) => (p >= end ? p + text.length - r.shown.length : Math.min(p, r.start + text.length));
+    el.setRangeText(text, r.start, end, 'preserve'); el.setSelectionRange(move(a), move(b));
+    r.shown = text; el.dispatchEvent(new Event('input')); el.scrollTop = el.scrollHeight;
+  } else { r.shown = text; drafts[r.key] = s.slice(0, r.start) + text + s.slice(end); store.set('dialogue-drafts', drafts); }
 }
-async function toWav(chunks, from) {
-  const len = chunks.reduce((n, c) => n + c.length, 0);
-  const off = new OfflineAudioContext(1, Math.ceil(len * RATE / from), RATE), buf = off.createBuffer(1, len, from);
-  let o = 0; for (const c of chunks) { buf.copyToChannel(c, 0, o); o += c.length; }
-  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
-  const x = (await off.startRendering()).getChannelData(0), v = new DataView(new ArrayBuffer(44 + x.length * 2));
-  const str = (p, s) => [...s].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
-  str(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, x.length * 2, true);
-  for (let i = 0; i < x.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 32767, true);
-  return new Blob([v], { type: 'audio/wav' });
-}
-// The text joins what is already written for that agent, open or not.
-function addText(key, text) {
-  const join = (s) => (s && !/\s$/.test(s) ? s + ' ' : s) + text;
-  if (key === current) { $('input').value = join($('input').value); $('input').dispatchEvent(new Event('input')); } else { drafts[key] = join(drafts[key] || ''); store.set('dialogue-drafts', drafts); }
+function pasteNext(r) {
+  const t = r.seg[r.pasted++].text.trim();
+  if (t) { termPaste((r.inTerm ? ' ' : '') + t); r.inTerm = true; }
 }
 function closeMic(r) { clearInterval(r.timer); r.stream?.getTracks().forEach((t) => t.stop()); if (r.ctx && r.ctx.state !== 'closed') r.ctx.close().catch(() => {}); }
 function endVoice(r) { if (rec === r) { rec = null; voiceBar(false); } $('mic').classList.remove('on'); $('mic').setAttribute('aria-pressed', 'false'); $('v-level').style.transform = 'scaleX(0)'; }
-async function stopVoice() {
+function stopVoice() {
   const r = rec; if (!r || r.stopped) return;
   if (!r.node) { r.stopAsked = true; return; } // still opening
   r.stopped = true; $('v-stop').hidden = true; $('v-level').style.transform = 'scaleX(0)';
   const auto = $('v-auto').checked;
-  cut(r); closeMic(r);
+  closeMic(r); sendSound(r);
   $('mic').classList.remove('on'); $('mic').setAttribute('aria-pressed', 'false');
-  voiceSay('Transcription…');
-  await r.jobs;
-  if (rec !== r) return; // cancelled meanwhile
-  endVoice(r);
+  voiceSay('Relecture…');
+  // The words are there already: corrections get a moment, not more.
+  const late = setTimeout(r.finish, auto ? 3e3 : termLive(r.key) ? 8e3 : 20e3);
+  r.over = r.finished.then(() => { clearTimeout(late); if (rec === r) settle(r, auto); });
+}
+function settle(r, auto) {
+  if (termLive(r.key) && !r.shown) while (r.pasted < r.seg.length) pasteNext(r);
+  r.closed = true; r.abort.abort(); endVoice(r); warmVoice();
+  const texts = r.seg.some((g) => g.text);
   if (r.error) flash('Une partie n\'a pas été transcrite : ' + r.error, 9e3);
-  else if (!r.texts) flash('Je n\'ai rien entendu.', 5e3);
+  else if (!texts) flash('Je n\'ai rien entendu.', 5e3);
   // What was recognised is in the message box; send it as if Enter was hit.
-  if (auto && r.texts && !r.error) {
+  if (auto && texts && !r.error) {
     if (r.inTerm && termLive(r.key)) { setTimeout(() => { if (termLive(r.key)) termType('\r'); }, 300); return; }
     const text = r.key === current ? $('input').value : drafts[r.key] || '';
     if (text.trim()) submit(r.key, text);
   } else if (r.key === current && !coarse) { if (termLive(r.key)) term.focus(); else $('input').focus(); }
 }
-function cancelVoice() { const r = rec; if (!r) return; r.cancelled = true; r.stopped = true; closeMic(r); endVoice(r); }
+function cancelVoice() { const r = rec; if (!r) return; r.cancelled = true; r.stopped = true; r.abort.abort(); closeMic(r); endVoice(r); r.finish(); warmVoice(); }
 
 // Click to start and again to finish, or hold while speaking.
 let downAt = 0, startedNow = false;
-$('mic').addEventListener('pointerdown', (e) => { if (e.button) return; downAt = Date.now(); startedNow = !rec; if (startedNow) { $('mic').setPointerCapture?.(e.pointerId); startVoice(); } });
+$('mic').addEventListener('pointerdown', (e) => { if (e.button) return; downAt = Date.now(); startedNow = !rec || rec.stopped; if (startedNow) { $('mic').setPointerCapture?.(e.pointerId); startVoice(); } });
 $('mic').addEventListener('pointerup', () => { if (!downAt) return; if (!startedNow || Date.now() - downAt > 600) stopVoice(); downAt = 0; });
 $('mic').addEventListener('pointercancel', () => { downAt = 0; });
 $('mic').addEventListener('contextmenu', (e) => e.preventDefault());
-$('mic').addEventListener('click', (e) => { if (e.detail === 0) { if (rec) stopVoice(); else startVoice(); } }); // keyboard
+$('mic').addEventListener('click', (e) => { if (e.detail === 0) { if (rec && !rec.stopped) stopVoice(); else startVoice(); } }); // keyboard
 $('v-stop').addEventListener('click', stopVoice);
 $('v-cancel').addEventListener('click', cancelVoice);
 addEventListener('pagehide', cancelVoice);
