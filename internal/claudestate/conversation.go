@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -83,7 +84,7 @@ func ParentPID(opts Options, pid int) int {
 
 // Message is one line of the conversation feed.
 type Message struct {
-	Role string `json:"role"` // user, assistant, tool, result, shell (a "!" command typed by the user), compact
+	Role string `json:"role"` // user, assistant, tool, result, shell (a "!" command typed by the user), output (of a "/" command), compact
 	Text string `json:"text,omitempty"`
 	Tool string `json:"tool,omitempty"`
 	// ID (tool) and Ref (result) pair a tool call with its result.
@@ -93,12 +94,14 @@ type Message struct {
 	// count), so the page can say in words what the tool does.
 	Input map[string]any `json:"input,omitempty"`
 	Error bool           `json:"error,omitempty"`
+	Model string         `json:"model,omitempty"` // assistant
 	Time  time.Time      `json:"time"`
 }
 
 const (
 	maxText   = 6000
-	maxResult = 600
+	maxResult = 2000
+	maxDiff   = 1500
 )
 
 // Conversation returns the last max messages of a transcript (reading its
@@ -140,7 +143,10 @@ type convRecord struct {
 	IsSidechain bool      `json:"isSidechain"`
 	IsMeta      bool      `json:"isMeta"`
 	IsCompact   bool      `json:"isCompactSummary"`
+	Subtype     string    `json:"subtype"`
+	Content     string    `json:"content"` // of a system record
 	Message     *struct {
+		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 	// A prompt typed while Claude was working is not a "user" record.
@@ -171,6 +177,11 @@ func parseMessages(line []byte) []Message {
 			return m
 		}
 	}
+	if bytes.Contains(line, []byte(`"local_command"`)) {
+		if m := localCommand(line); m != nil {
+			return m
+		}
+	}
 	if !bytes.Contains(line, []byte(`"type":"assistant"`)) && !bytes.Contains(line, []byte(`"type":"user"`)) {
 		return nil
 	}
@@ -198,7 +209,7 @@ func parseMessages(line []byte) []Message {
 		case "text":
 			if rec.Type == "assistant" {
 				if t := strings.TrimSpace(b.Text); t != "" {
-					out = append(out, Message{Role: "assistant", Text: clip(t, maxText), Time: rec.Timestamp})
+					out = append(out, Message{Role: "assistant", Text: clip(t, maxText), Model: rec.Message.Model, Time: rec.Timestamp})
 				}
 			} else {
 				out = append(out, userMessages(b.Text, rec.IsCompact, rec.Timestamp)...)
@@ -210,6 +221,28 @@ func parseMessages(line []byte) []Message {
 		}
 	}
 	return out
+}
+
+var ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
+
+// localCommand reads a "/" command that Claude Code handled itself, and
+// what it answered.
+func localCommand(line []byte) []Message {
+	var rec convRecord
+	if json.Unmarshal(line, &rec) != nil || rec.Type != "system" || rec.Subtype != "local_command" || rec.IsSidechain {
+		return nil
+	}
+	s := strings.TrimSpace(rec.Content)
+	for _, tag := range []string{"local-command-stdout", "local-command-stderr"} {
+		if strings.HasPrefix(s, "<"+tag+">") {
+			txt := strings.Trim(ansiRe.ReplaceAllString(between(s, "<"+tag+">", "</"+tag+">"), ""), "\n ")
+			if txt == "" {
+				return nil
+			}
+			return []Message{{Role: "output", Text: clip(txt, maxText), Error: strings.HasSuffix(tag, "err"), Time: rec.Timestamp}}
+		}
+	}
+	return userMessages(s, false, rec.Timestamp)
 }
 
 // queuedPrompt reads a prompt the user sent while Claude was busy. Only
@@ -262,6 +295,9 @@ func toolInput(raw json.RawMessage) map[string]any {
 		case "content", "old_string", "new_string", "new_source", "plan":
 			if str, ok := v.(string); ok {
 				out[k+"_lines"] = strings.Count(str, "\n") + 1
+				if k != "plan" {
+					out[k] = clip(str, maxDiff)
+				}
 				if k == "plan" {
 					out[k] = clip(str, 1500)
 				}

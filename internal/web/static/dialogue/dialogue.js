@@ -69,8 +69,10 @@ let current = '', conv = null, link = null, serverBox = [], tab = 'conv', convSt
 const drafts = store.get('dialogue-drafts', {});
 let localBox = store.get('dialogue-unsent', []); // not accepted by the server yet
 
+let lastMesh = null;
 function onMesh(view) {
-  meshReady = true;
+  meshReady = true; lastMesh = view;
+  assignMachineColors(view.machines.map((m) => m.name));
   const next = new Map();
   for (const m of view.machines) {
     if (m.online) remembered[m.name] = m.agents.map((a) => ({ session_id: a.session_id, provider: a.provider, cwd: a.cwd, since: a.since, label: a.label, name: a.name }));
@@ -80,7 +82,13 @@ function onMesh(view) {
       if (seen[k] === undefined) seen[k] = Date.parse(a.since) || Date.now();
     }
   }
+  // /clear and /resume give the same terminal another session: follow it.
+  const was = agents.get(current);
   agents = next;
+  if (was?.pid && !next.has(current)) {
+    const now = [...next.values()].find((a) => !a.offline && a.machine === was.machine && a.pid === was.pid);
+    if (now) { const t = tab; location.replace('#' + now.key); route(); tab = t; renderTabs(); }
+  }
   for (const k of Object.keys(seen)) if (!next.has(k) && Date.now() - seen[k] > 30 * 864e5) delete seen[k];
   store.set('dialogue-agents', remembered);
   if (!current && !location.hash && !matchMedia('(max-width: 760px)').matches) {
@@ -90,6 +98,8 @@ function onMesh(view) {
   markSeen(); renderList(); renderHead(); renderQuestion();
   if (current && conv) renderBody();
 }
+const badge = (machine) => `<span class="sym" style="--c:${colorOf(machine)}" title="${esc(machine)}">${esc(element(machine).symbol)}</span>`;
+const origin = (machine, title) => `${badge(machine)} <span class="mname" style="--c:${colorOf(machine)}">${esc(title || machine)}</span>`;
 const nameOf = (a) => a.label?.name || a.name;
 function unread(a) { return !a.offline && a.key !== current && !BUSY.has(a.state) && Date.parse(a.since) > (seen[a.key] || 0); }
 function markSeen() {
@@ -126,7 +136,7 @@ function renderList() {
       const role = a.label?.role && a.label.role !== nameOf(a) ? ' · ' + esc(a.label.role) : '';
       html += `<a href="#${esc(a.key)}" class="agent${a.key === current ? ' on' : ''}${unread(a) ? ' unread' : ''}"${a.key === current ? ' aria-current="page"' : ''}>${clawd(a)}
         <span class="l1"><b>${esc(nameOf(a))}</b><time>${ago(a.since)}</time></span>
-        <span class="l2"><i style="background:var(${color})"></i>${label} · ${esc(a.title)}${role}${wait ? ` · ${wait} à envoyer` : ''}</span></a>`;
+        <span class="l2">${origin(a.machine, a.title)} · <i style="background:var(${color})"></i>${label}${role}${wait ? ` · ${wait} à envoyer` : ''}</span></a>`;
     }
   }
   if (!html) html = `<p class="none">${!meshReady ? 'Chargement…' : q ? 'Aucun agent ne correspond.' : 'Aucune session Claude Code ou Codex ouverte.'}</p>`;
@@ -150,6 +160,7 @@ function route() {
   const k = decodeURIComponent(location.hash.slice(1));
   if (k === current) return;
   current = /^[^/]+\/[^/]+$/.test(k) ? k : '';
+  closeMenu(); backWhenDone = null; renderFiles();
   conv = null; link = null; serverBox = []; atEnd = true;
   document.body.classList.toggle('open', !!current);
   $('empty').hidden = !!current; $('thread').hidden = !current;
@@ -167,7 +178,7 @@ function listen() {
   const k = current;
   convStream = new Stream(`../chat/${path(k)}/events`, (ev, data) => {
     if (k !== current) return;
-    if (ev === 'conv') conv = data;
+    if (ev === 'conv') { conv = data; commandDone(); }
     if (ev === 'link') link = data;
     if (ev === 'outbox') { serverBox = data; const got = new Set(data.map((m) => m.id)); dropLocal((m) => got.has(m.id)); }
     renderHead(); renderBody(); renderHeld(); renderQuestion(); if (ev === 'conv') { syncTerm(); renderScreen(); }
@@ -181,7 +192,8 @@ function renderHead() {
   $('name').textContent = a ? nameOf(a) : 'Session terminée';
   const st = !a ? '' : a.offline ? 'hors ligne' : (STATE[a.state] || STATE.idle)[0];
   const tool = a && !a.offline && a.tool ? ` (${a.tool}${a.file ? ' ' + baseName(a.file) : ''})` : '';
-  $('meta').textContent = a ? `${a.provider === 'codex' ? 'Codex' : 'Claude'} · ${a.title} · ${st}${tool}` : machine;
+  $('origin').innerHTML = origin(machine, a?.title);
+  $('meta').textContent = a ? ` · ${a.provider === 'codex' ? 'Codex' : 'Claude'} · ${st}${tool}` : '';
   const input = conv?.input;
   $('stop').hidden = !(a && !a.offline && BUSY.has(a.state) && input);
   let n = '';
@@ -193,6 +205,7 @@ function renderHead() {
   // Unknown yet (null) or offline: writing is allowed, the outbox keeps it.
   const ro = (meshReady && !a) || (conv && input === '' && !a?.offline);
   $('form').hidden = !!ro;
+  renderTools(!!ro);
   $('readonly').hidden = !(ro && a);
   $('input').placeholder = !a ? 'Message' : tab === 'screen' && input === 'tmux' && !coarse ? 'Tape ici : Entrée envoie. Vide, les touches vont à son terminal' : `Écrire à ${nameOf(a)}`;
   if (ro && a) {
@@ -304,16 +317,13 @@ setInterval(() => { if (localBox.some((m) => !m.error)) flush(); }, 5e3);
 function grow() { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, innerHeight * 0.4) + 'px'; }
 $('input').addEventListener('input', () => { grow(); if ($('input').value) drafts[current] = $('input').value; else delete drafts[current]; store.set('dialogue-drafts', drafts); });
 $('input').addEventListener('keydown', (e) => {
+  if (menuKey(e)) return;
   // On the screen tab, an empty box is the terminal's keyboard.
   const plain = !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey;
   if (tab === 'screen' && termState === 'starting' && plain) {
     // Hit while the terminal opens: kept for it, in order.
     const k = e.key.length === 1 ? e.key : { Enter: '\r', Escape: '\x1b', Backspace: '\x7f', Tab: '\t', ArrowUp: '\x1b[A', ArrowDown: '\x1b[B' }[e.key];
     if (k) { e.preventDefault(); pendingKeys += k; return; }
-  }
-  // Commands have a menu, drawn by the terminal: continue there.
-  if (e.key === '/' && tab === 'conv' && conv?.input === 'tmux' && !asking() && !$('input').value && plain && !coarse) {
-    e.preventDefault(); tab = 'screen'; renderTabs(); termType('/'); return;
   }
   if (tab === 'screen' && conv?.input === 'tmux' && !$('input').value && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey) {
     let k = TERM_KEYS[e.key];
@@ -325,7 +335,9 @@ $('input').addEventListener('keydown', (e) => {
 });
 $('form').addEventListener('submit', (e) => {
   e.preventDefault();
-  if ($('input').value.trim() && current) submit(current, $('input').value);
+  if (uploading) { flash('Envoi du fichier en cours, un instant…'); return; }
+  const text = withFiles(current, $('input').value);
+  if (text.trim() && current) submit(current, text);
   if (!coarse) $('input').focus();
 });
 function submit(key, text) {
@@ -334,11 +346,10 @@ function submit(key, text) {
   localBox = [...localBox, { id: newId(), key, text, force, created: new Date().toISOString() }];
   store.set('dialogue-unsent', localBox);
   delete drafts[key]; store.set('dialogue-drafts', drafts);
-  if (key === current) { $('input').value = ''; grow(); atEnd = true; renderBody(); renderHeld(); }
+  if (key === current) { $('input').value = ''; closeMenu(); grow(); atEnd = true; renderBody(); renderHeld(); }
   flush();
   for (const ms of [500, 1000, 1600]) setTimeout(readScreen, ms);
-  // What a command answers is on the screen, not in the conversation.
-  if (key === current && tab === 'conv' && conv?.input === 'tmux' && /^\/[\w:-]+(\s|$)/.test(text)) { tab = 'screen'; renderTabs(); }
+  if (key === current) followCommand(text);
 }
 
 // ─── screen, open question, keys ────────────────────────────────────────
@@ -409,7 +420,7 @@ function renderTabs() {
   if (termState === 'live') term.focus(); else $('input').focus();
 }
 $('body').addEventListener('click', () => { if (tab === 'screen' && !coarse && getSelection().isCollapsed) $('input').focus(); });
-document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (!b) return; if (b.dataset.tab !== tab) { tab = b.dataset.tab; renderTabs(); } else if (termState === 'live' && !coarse) term.focus(); });
+document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (!b) return; backWhenDone = null; if (b.dataset.tab !== tab) { tab = b.dataset.tab; renderTabs(); } else if (termState === 'live' && !coarse) term.focus(); });
 
 // ─── token, wake-ups, start ─────────────────────────────────────────────
 function askToken(err) {

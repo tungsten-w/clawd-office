@@ -186,6 +186,7 @@ func (s *Service) events(w http.ResponseWriter, r *http.Request, machine, sid st
 			Messages []claudestate.Message `json:"messages"`
 			Tmux     bool                  `json:"tmux"`
 			Input    *string               `json:"input"`
+			Mode     string                `json:"mode"`
 		}
 		if json.Unmarshal(body, &conv) != nil {
 			return push("link", link{Why: "réponse illisible"})
@@ -201,7 +202,7 @@ func (s *Service) events(w http.ResponseWriter, r *http.Request, machine, sid st
 		if err := push("link", link{OK: true}); err != nil {
 			return err
 		}
-		return push("conv", map[string]any{"messages": conv.Messages, "input": *conv.Input})
+		return push("conv", map[string]any{"messages": conv.Messages, "input": *conv.Input, "mode": conv.Mode})
 	}
 
 	if push("outbox", s.list(machine, sid)) != nil || poll() != nil {

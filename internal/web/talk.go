@@ -16,6 +16,8 @@ var machineRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 var talkClient = &http.Client{Timeout: 8 * time.Second}
 
+var uploadClient = &http.Client{Timeout: 2 * time.Minute}
+
 // The live terminal lasts as long as it is watched.
 var streamClient = &http.Client{Transport: &http.Transport{
 	DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 15 * time.Second}).DialContext,
@@ -72,17 +74,21 @@ func talkProxy(agg *mesh.Aggregator, local http.Handler, gate talk.Gate) http.Ha
 			local.ServeHTTP(w, r2)
 			return
 		}
-		req, err := http.NewRequestWithContext(r.Context(), r.Method, "http://"+addr+path, http.MaxBytesReader(w, r.Body, 256<<10))
+		client, limit := talkClient, int64(256<<10)
+		switch {
+		case strings.HasSuffix(rest, "/term"):
+			client = streamClient
+		case strings.HasSuffix(rest, "/upload"):
+			client, limit = uploadClient, 21<<20
+		}
+		req, err := http.NewRequestWithContext(r.Context(), r.Method, "http://"+addr+path, http.MaxBytesReader(w, r.Body, limit))
 		if err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
+		req.URL.RawQuery = r.URL.RawQuery
 		req.Header.Set(talk.Header, talk.ReadToken(gate.TokenPath))
 		req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
-		client := talkClient
-		if strings.HasSuffix(rest, "/term") {
-			client = streamClient
-		}
 		res, err := client.Do(req)
 		if err != nil {
 			http.Error(w, "daemon "+name+" unreachable", http.StatusBadGateway)

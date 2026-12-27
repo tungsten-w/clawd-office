@@ -18,6 +18,24 @@ function inDuration(s) {
   if (s < 5400) return `${Math.round(s / 60)} min`;
   return `${Math.round(s / 360) / 10} h`;
 }
+// Works on escaped text.
+function table(src) {
+  const rows = src.trim().split('\n').map((l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()));
+  if (rows.length < 2 || !rows[1].every((c) => /^:?-+:?$/.test(c))) return src;
+  const tr = (r, t) => `<tr>${r.map((c) => `<${t}>${c}</${t}>`).join('')}</tr>`;
+  return `<table>${tr(rows[0], 'th')}${rows.slice(2).map((r) => tr(r, 'td')).join('')}</table>`;
+}
+// What an edit replaces. Long ones arrive cut (…).
+function diffHtml(i) {
+  const was = i.old_string, now = i.new_string ?? i.content ?? i.new_source;
+  if (was == null && now == null) return '';
+  const a = was ? was.split('\n') : [], b = now ? now.split('\n') : [];
+  let h = 0, t = 0;
+  while (h < a.length && h < b.length && a[h] === b[h]) h++;
+  while (t < a.length - h && t < b.length - h && a[a.length - 1 - t] === b[b.length - 1 - t]) t++;
+  const row = (c, m) => (l) => `<div class="${c}">${m} ${esc(l)}</div>`;
+  return `<pre class="diff">${[...a.slice(0, h).map(row('', ' ')), ...a.slice(h, a.length - t).map(row('del', '-')), ...b.slice(h, b.length - t).map(row('add', '+')), ...a.slice(a.length - t).map(row('', ' '))].join('')}</pre>`;
+}
 // Tiny, safe markdown: code blocks, `code`, **bold**, headings, bullets.
 function miniMd(src) {
   return String(src || '').split(/```[^\n]*\n?/).map((part, i) => {
@@ -27,7 +45,12 @@ function miniMd(src) {
       .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
       .replace(/^#{1,6} +(.+)$/gm, '<b class="h">$1</b>')
       .replace(/^(\s*)[-*] +/gm, '$1• ')
-      .replace(/https?:\/\/(?:(?!&(?:quot|#39|gt|lt);)[^\s<])+/g, (u) => { const end = (u.match(/[.,;:!?)]+$/) || [''])[0], url = end ? u.slice(0, -end.length) : u; return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${end}`; })
+      .replace(/^(?:-{3,}|\*{3,})$/gm, '<hr>')
+      .replace(/(^|[\s(])\*([^*\s][^*\n]*)\*(?=[\s).,;:!?]|$)/gm, '$1<i>$2</i>')
+      .replace(/((?:^\|.*\|[ \t]*(?:\n|$)){2,})/gm, table)
+      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)<]+)\)|https?:\/\/(?:(?!&(?:quot|#39|gt|lt);)[^\s<])+/g, (u, label, to) => {
+        if (to) return `<a href="${to}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+        const end = (u.match(/[.,;:!?)]+$/) || [''])[0], url = end ? u.slice(0, -end.length) : u; return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${end}`; })
       .replace(/^\n+|\n+$/g, '');
   }).join('');
 }
@@ -162,7 +185,7 @@ function renderStep(s, live) {
     : live ? '<span class="st run" title="en cours">⏳</span>' : '<span class="st" title="pas de résultat">·</span>';
   const errLine = r && r.error ? `<div class="step-err">${esc(firstLine(r.text, 160))}</div>` : '';
   const todos = d.todos && d.todos.length ? `<ul class="todos">${d.todos.map((x) => `<li class="${esc(x.status)}">${x.status === 'completed' ? '☑' : x.status === 'in_progress' ? '▶' : '☐'} ${esc(x.content)}</li>`).join('')}</ul>` : '';
-  const more = [d.detail ? `<pre class="cmd">${esc(d.detail)}</pre>` : '', r && r.text ? `<pre class="out${r.error ? ' bad' : ''}">${esc(r.text)}</pre>` : ''].join('');
+  const more = [s.diff || '', d.detail ? `<pre class="cmd">${esc(d.detail)}</pre>` : '', r && r.text ? `<pre class="out${r.error ? ' bad' : ''}">${esc(r.text)}</pre>` : ''].join('');
   const head = `${status}<span class="ic">${d.icon}</span><span class="tt">${esc(d.title)}${d.bg ? ' <i>(en fond)</i>' : ''}${d.where ? ` <span class="where">${esc(d.where)}</span>` : ''}</span>`;
   const body = errLine + todos;
   // The error line and the to-do list stay visible; command and output fold.
@@ -189,7 +212,7 @@ function renderConversation(msgs, live, who) {
     if (t && lastT && t - lastT > 15 * 60e3) { flush(false); out.push(`<div class="sep"><span>${hhmm(m.time)}</span></div>`); }
     if (t) lastT = t;
     if (m.role === 'tool') {
-      (group ||= []).push({ id: m.id || 'i' + idx, d: describeTool(m), res: m.id ? results.get(m.id) : (msgs[idx + 1]?.role === 'result' ? msgs[idx + 1] : null) });
+      (group ||= []).push({ id: m.id || 'i' + idx, d: describeTool(m), diff: diffHtml(m.input || {}), res: m.id ? results.get(m.id) : (msgs[idx + 1]?.role === 'result' ? msgs[idx + 1] : null) });
       return;
     }
     if (m.role === 'result') {
@@ -199,6 +222,7 @@ function renderConversation(msgs, live, who) {
     flush(false);
     if (shellCmd) { out.push(renderStep(shellCmd, false)); shellCmd = null; }
     if (m.role === 'shell') { shellCmd = { id: 'sh' + idx, d: { icon: '💲', title: 'Tu as tapé dans son terminal : ' + firstLine(m.text, 90), detail: m.text, kind: 'cmd' } }; return; }
+    if (m.role === 'output') { out.push(`<pre class="output${m.error ? ' bad' : ''}">${esc(m.text)}</pre>`); return; }
     if (m.role === 'compact') { out.push(`<details class="compact"><summary>🗜️ Conversation résumée pour libérer de la mémoire</summary><div class="md">${miniMd(m.text)}</div></details>`); return; }
     if (m.role === 'out') { out.push(m.html); return; }
     if (m.role === 'user') {

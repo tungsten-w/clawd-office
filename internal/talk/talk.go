@@ -9,6 +9,7 @@
 //	GET  /talk/{sid}/screen             text copy of its tmux pane
 //	POST /talk/{sid}/send               {"text": "..."} or {"key": "Escape"}
 //	GET  /talk/{sid}/term, POST /talk/{sid}/input   live terminal, see term.go
+//	commands, files, upload, new                      see compose.go
 package talk
 
 import (
@@ -127,6 +128,11 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.Handle("GET /talk/{sid}/conversation", s.guard(s.conversation))
 	mux.Handle("GET /talk/{sid}/screen", s.guard(s.screen))
 	mux.Handle("POST /talk/{sid}/send", s.guard(s.send))
+	mux.Handle("GET /talk/{sid}/commands", s.guard(s.commands))
+	mux.Handle("GET /talk/{sid}/files", s.guard(s.files))
+	mux.Handle("POST /talk/{sid}/upload", s.guard(s.upload))
+	mux.Handle("GET /talk/new", s.guard(s.newDirs))
+	mux.Handle("POST /talk/new", s.guard(s.newSession))
 	mux.Handle("GET /talk/{sid}/term", s.guard(s.term))
 	mux.Handle("POST /talk/{sid}/input", s.guard(s.input))
 }
@@ -161,6 +167,13 @@ func (s *Service) session(w http.ResponseWriter, r *http.Request) (claudestate.S
 	return sess, true
 }
 
+func (s *Service) socketDir() string {
+	if s.SocketDir != "" {
+		return s.SocketDir
+	}
+	return filepath.Join(os.TempDir(), "tmux-"+strconv.Itoa(os.Getuid()))
+}
+
 // pane finds the tmux pane the session runs in: the pane whose shell is
 // the Claude process or one of its ancestors, on any tmux server of this
 // user. (The process environment is not read: it may hold secrets, and the
@@ -169,10 +182,7 @@ func (s *Service) pane(ctx context.Context, sess claudestate.Session) (socket, p
 	if sess.NoTerminal {
 		return "", "", false
 	}
-	dir := s.SocketDir
-	if dir == "" {
-		dir = filepath.Join(os.TempDir(), "tmux-"+strconv.Itoa(os.Getuid()))
-	}
+	dir := s.socketDir()
 	socks, _ := os.ReadDir(dir)
 	owner := map[int][2]string{} // pane pid -> socket, pane id
 	for _, e := range socks {
@@ -223,6 +233,7 @@ type convReply struct {
 	// Input is how the session can be written to: "tmux" (text and keys),
 	// "codex" (text and Escape, through the Codex app-server) or "".
 	Input string `json:"input"`
+	Mode  string `json:"mode,omitempty"` // permission mode, Claude in tmux only
 }
 
 func (s *Service) conversation(w http.ResponseWriter, r *http.Request) {
@@ -236,9 +247,12 @@ func (s *Service) conversation(w http.ResponseWriter, r *http.Request) {
 			rep.Messages = ms
 		}
 	}
-	_, _, rep.Tmux = s.pane(r.Context(), sess)
-	if rep.Tmux {
+	socket, pane, inTmux := s.pane(r.Context(), sess)
+	if rep.Tmux = inTmux; inTmux {
 		rep.Input = "tmux"
+		if !strings.HasPrefix(sess.SessionID, "codex-") {
+			rep.Mode, _ = s.mode(r.Context(), socket, pane)
+		}
 	} else if id := s.codexThread(sess); id != "" && s.Codex.Loaded(r.Context(), id) {
 		rep.Input = "codex"
 	}
@@ -266,6 +280,7 @@ func (s *Service) screen(w http.ResponseWriter, r *http.Request) {
 type sendReq struct {
 	Text string `json:"text"`
 	Key  string `json:"key"`
+	Mode string `json:"mode"`
 }
 
 func (s *Service) send(w http.ResponseWriter, r *http.Request) {
@@ -296,6 +311,11 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, err = s.tmux(ctx, socket, "", "send-keys", "-t", pane, req.Key)
+	case req.Mode != "":
+		if err = s.setMode(ctx, socket, pane, req.Mode); errors.Is(err, errNoMode) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
 	case strings.TrimSpace(req.Text) != "":
 		// Paste (bracketed, so newlines stay inside the prompt), then Enter.
 		if err = s.paste(ctx, socket, pane, req.Text); err == nil {

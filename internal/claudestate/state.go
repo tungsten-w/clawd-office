@@ -96,6 +96,12 @@ func (o *Options) defaults() {
 	}
 }
 
+// ClaudeHome is the Claude Code directory in use.
+func (o Options) ClaudeHome() string {
+	o.defaults()
+	return o.ClaudeDir
+}
+
 // CodexHome is the Codex directory in use, "" when Codex is disabled.
 func (o Options) CodexHome() string {
 	o.defaults()

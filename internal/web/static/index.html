@@ -13,6 +13,7 @@
   <nav class="modes" role="tablist" aria-label="Mode">
     <button id="mode-live" role="tab" aria-selected="true" class="on" title="Le bureau en direct">🏢 Bureau</button>
     <button id="mode-deco" role="tab" aria-selected="false" title="Déplacer, ranger et ajouter des meubles (touche D)">🍃 Déco</button>
+    <a id="mode-dialogue" href="dialogue/" title="Parler aux agents">💬 Dialogue</a>
   </nav>
   <div id="stats" class="stats"></div>
   <div class="right">
@@ -48,6 +49,7 @@
   <div class="talk-head">
     <div class="talk-who"><b id="talk-name"></b> <span id="talk-meta"></span></div>
     <div class="talk-tabs"><button data-tab="conv" class="on">Conversation</button><button data-tab="screen">Écran</button></div>
+    <a id="talk-full" class="talk-full" title="Ouvrir cette conversation dans la page Dialogue">Ouvrir en grand</a>
     <button id="talk-close" class="talk-x" title="Fermer (Échap ou clic à côté)" aria-label="Fermer">×</button>
   </div>
   <div id="talk-body" class="talk-body"></div>
@@ -73,6 +75,7 @@
   </div>
 </div>
 <button id="fs-exit" class="fs-exit" title="Quitter le plein écran (Échap)">×</button>
+<script src="machines.js"></script>
 <script src="app.js"></script>
 <script src="objects.js"></script>
 <script src="deco.js"></script>

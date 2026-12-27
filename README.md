@@ -547,11 +547,24 @@ non-lus en gras), la conversation à droite, en direct.
 - Brouillons gardés par agent ; onglet **Écran** pour voir et piloter le
   terminal ; **Interrompre** pendant qu'il travaille.
 
+**Comme dans Claude Code.** Dans la zone de message, `/` ouvre le menu des
+commandes et des savoir-faire de cette session (les siens, ceux du projet, ceux
+des extensions) et `@` propose les fichiers du projet. Les réponses des commandes
+(`/context`, `/usage`…) s'affichent dans la conversation ; celles qui ouvrent une
+fenêtre (`/model`, `/resume`…) passent sur l'Écran, et la page revient une fois
+la réponse donnée. Sous la zone : joindre un fichier (ou le coller, ou le
+déposer ; 20 Mo au plus), le mode de permission et le modèle. Les fichiers joints
+sont gardés 7 jours sur la machine de l'agent, dans
+`~/.config/clawd-office/uploads`. Les modifications de code se déplient en diff.
+« Nouvelle session » lance Claude Code dans tmux, dans le dossier et sur la
+machine choisis. La pastille de chaque agent a la couleur et le symbole de sa
+machine, comme au bureau. Tout cela demande un clawd-office à jour sur la machine
+de l'agent.
+
 **L'écran est le vrai terminal.** L'onglet Écran copie le panneau tmux de l'agent
 case par case (couleurs, curseur) avec xterm.js, et lui passe chaque touche, la
 souris et les collages : menu `/`, Ctrl+R, Maj+Tab, Ctrl+C… Maj+Entrée va à la
 ligne. Ctrl+C copie s'il y a une sélection (Maj+glisser pour sélectionner).
-Taper `/` dans une zone de message vide de l'onglet Conversation y mène aussi.
 Le panneau garde sa taille, c'est la police qui s'adapte. Le navigateur garde
 pour lui quelques raccourcis (Ctrl+W, Ctrl+T, Ctrl+N). Il faut un clawd-office à
 jour sur la machine de l'agent ; sinon la page montre une vue simplifiée.
