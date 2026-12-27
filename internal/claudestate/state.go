@@ -32,6 +32,7 @@ const (
 
 // Agent is the public, privacy-filtered view of one Claude Code session.
 type Agent struct {
+	Provider   string    `json:"provider,omitempty"`
 	SessionID  string    `json:"session_id"`
 	Name       string    `json:"name"`
 	Cwd        string    `json:"cwd"`
@@ -56,10 +57,12 @@ type Snapshot struct {
 	Host   string    `json:"host"`
 	Time   time.Time `json:"time"`
 	Agents []Agent   `json:"agents"`
+	CPU    *int      `json:"cpu,omitempty"` // host CPU use in %, steps of 5
 }
 
 // Options tunes Scan. Zero values pick sensible defaults.
 type Options struct {
+	CodexDir   string        // default $CODEX_HOME or ~/.codex, "-" disables
 	ClaudeDir  string        // default ~/.claude
 	ProcDir    string        // default /proc
 	SleepAfter time.Duration // idle longer than this => sleeping (default 15m)
@@ -68,6 +71,13 @@ type Options struct {
 }
 
 func (o *Options) defaults() {
+	if o.CodexDir == "" && o.ClaudeDir == "" {
+		o.CodexDir = os.Getenv("CODEX_HOME")
+		if o.CodexDir == "" {
+			home, _ := os.UserHomeDir()
+			o.CodexDir = filepath.Join(home, ".codex")
+		}
+	}
 	if o.ClaudeDir == "" {
 		home, _ := os.UserHomeDir()
 		o.ClaudeDir = filepath.Join(home, ".claude")
@@ -84,6 +94,15 @@ func (o *Options) defaults() {
 	if o.TailBytes == 0 {
 		o.TailBytes = 512 << 10
 	}
+}
+
+// CodexHome is the Codex directory in use, "" when Codex is disabled.
+func (o Options) CodexHome() string {
+	o.defaults()
+	if o.CodexDir == "-" {
+		return ""
+	}
+	return o.CodexDir
 }
 
 // sessionFile mirrors the fields we use from ~/.claude/sessions/<pid>.json.
@@ -128,13 +147,10 @@ func safeName(sf sessionFile) string {
 func Scan(opts Options, now time.Time) (Snapshot, error) {
 	opts.defaults()
 	host, _ := os.Hostname()
-	snap := Snapshot{Host: host, Time: now.UTC(), Agents: []Agent{}}
+	snap := Snapshot{Host: host, Time: now.UTC(), Agents: []Agent{}, CPU: cpu.usage(opts.ProcDir)}
 
 	entries, err := os.ReadDir(filepath.Join(opts.ClaudeDir, "sessions"))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return snap, nil
-		}
+	if err != nil && !os.IsNotExist(err) {
 		return snap, err
 	}
 	for _, e := range entries {
@@ -154,6 +170,9 @@ func Scan(opts Options, now time.Time) (Snapshot, error) {
 			continue // stale file left behind by a session that exited
 		}
 		snap.Agents = append(snap.Agents, buildAgent(opts, sf, now))
+	}
+	for _, sess := range codexSessions(opts, now) {
+		snap.Agents = append(snap.Agents, codexAgent(opts, sess, now))
 	}
 	sort.Slice(snap.Agents, func(i, j int) bool {
 		a, b := snap.Agents[i], snap.Agents[j]

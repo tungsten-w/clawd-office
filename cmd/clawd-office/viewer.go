@@ -66,7 +66,7 @@ func runViewer(ctx context.Context, args []string) error {
 		p = agentd.DefaultPort
 	}
 
-	targets, warn := resolveTargets(ctx, *local, *noNetbird, append(cfg.Peers, peers...), p)
+	targets, warn := resolveTargets(ctx, *local, *noNetbird, append(cfg.Peers, peers...), p, cfg.Fallback)
 	if warn != "" {
 		fmt.Fprintln(os.Stderr, "clawd-office:", warn)
 	}
@@ -86,7 +86,7 @@ func truecolorTerm() bool {
 	return ct == "truecolor" || ct == "24bit"
 }
 
-func resolveTargets(ctx context.Context, local, noNetbird bool, extra []string, port int) ([]target, string) {
+func resolveTargets(ctx context.Context, local, noNetbird bool, extra []string, port int, fallback map[string]string) ([]target, string) {
 	host, _ := os.Hostname()
 	host, _, _ = strings.Cut(host, ".")
 	if local {
@@ -96,7 +96,8 @@ func resolveTargets(ctx context.Context, local, noNetbird bool, extra []string, 
 	warn := ""
 	if !noNetbird {
 		ms, err := discovery.Netbird(ctx)
-		if err != nil {
+		ms = discovery.WithFallback(ms, fallback)
+		if err != nil && len(ms) == 0 {
 			warn = "NetBird discovery failed (" + err.Error() + "), showing this machine only"
 		}
 		for _, m := range ms {

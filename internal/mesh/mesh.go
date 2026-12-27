@@ -37,6 +37,7 @@ type Machine struct {
 	Online  bool    `json:"online"`
 	Seen    bool    `json:"seen"`
 	Error   string  `json:"error,omitempty"`
+	CPU     *int    `json:"cpu,omitempty"` // host CPU use in %, when the daemon sends it
 	Agents  []Agent `json:"agents"`
 }
 
@@ -57,7 +58,8 @@ type peer struct {
 
 // Aggregator follows every peer daemon and the local snapshot.
 type Aggregator struct {
-	Hub *sse.Hub
+	Hub     *sse.Hub
+	Journal *Journal // optional: records what changes from one view to the next
 
 	port       int
 	cfgPath    string
@@ -146,12 +148,14 @@ func (a *Aggregator) reloadConfig() {
 }
 
 func (a *Aggregator) rediscover(ctx context.Context) {
-	ms, err := a.discover(ctx)
-	if err != nil {
-		return
-	}
+	ms, _ := a.discover(ctx)
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if len(ms) == 0 && len(a.peers) > 0 {
+		// A redacted or unavailable status must not evict known peers.
+		return
+	}
+	ms = discovery.WithFallback(ms, a.cfg.Fallback)
 	seen := map[string]bool{}
 	for _, m := range ms {
 		if m.Self || m.IP == a.selfIP {
@@ -215,6 +219,7 @@ func (a *Aggregator) machine(name, ip string, self, online, seen bool, errS stri
 	if !online {
 		return m
 	}
+	m.CPU = s.CPU
 	for _, ag := range s.Agents {
 		m.Agents = append(m.Agents, Agent{Agent: ag, Label: a.cfg.AgentTyped(name, ag.Cwd, ag.Name, ag.Project, ag.AgentType)})
 	}
@@ -223,6 +228,9 @@ func (a *Aggregator) machine(name, ip string, self, online, seen bool, errS stri
 
 func (a *Aggregator) publish() {
 	v := a.Build(time.Now())
+	if a.Journal != nil {
+		a.Journal.Observe(v)
+	}
 	key, _ := json.Marshal(v.Machines)
 	a.mu.Lock()
 	same := bytes.Equal(key, a.lastKey)
@@ -249,4 +257,22 @@ func (a *Aggregator) Locate(name string) (addr string, self, ok bool) {
 		}
 	}
 	return "", false, false
+}
+
+// Find returns the labelled view of one session. known is false for a
+// machine that is not in the mesh; online tells whether its daemon answers;
+// found whether that session is alive on it.
+func (a *Aggregator) Find(machine, sid string) (ag Agent, known, online, found bool) {
+	for _, m := range a.Build(time.Now()).Machines {
+		if m.Name != machine {
+			continue
+		}
+		for _, x := range m.Agents {
+			if x.SessionID == sid {
+				return x, true, m.Online, true
+			}
+		}
+		return Agent{}, true, m.Online, false
+	}
+	return Agent{}, false, false, false
 }

@@ -1,15 +1,15 @@
 # clawd-office
 
-> **Le bureau en pixel art où vivent tes agents Claude Code.**
+> **Le bureau en pixel art où vivent tes agents Claude Code et Codex.**
 > Chaque session Claude Code de chacune de tes machines devient un petit
 > Clawd orange qui travaille, réfléchit, boit des cafés, joue au ping-pong,
 > papote avec ses collègues… et court partout en hurlant « AAAH » quand il
 > tombe à court de tokens.
 
-clawd-office montre **qui fait quoi** parmi tous les agents Claude Code de ton
+clawd-office montre **qui fait quoi** parmi tous les agents Claude Code et Codex de ton
 réseau (mesh NetBird). Au lieu d'une liste de processus, tu ouvres une page web
 et tu regardes un open space vivant, vu de face, en pixel art dessiné à la main :
-un Clawd par session, assis à son bureau quand il bosse, debout avec un « ? »
+un personnage par session, assis à son bureau quand il bosse, debout avec un « ? »
 quand il attend ta réponse, affalé sur le canapé quand il ne fait rien depuis
 longtemps. Tu cliques sur l'un d'eux, la caméra zoome sur lui, il te fait un
 petit saut avec un cœur, et tu peux lire sa conversation ou lui écrire
@@ -20,11 +20,66 @@ C'est un vrai outil de supervision… déguisé en Tamagotchi de bureau.
 Il existe en deux versions :
 
 - **Web** (`http://<ip-netbird-du-serveur-web>:7878/`) : un seul grand bureau où
-  travaillent ensemble tous les Claudes de toutes les machines.
+  travaillent ensemble les agents de toutes les machines.
 - **Terminal** (`clawd-office`) : la même chose en version TUI, une ligne de
-  Clawds animés par machine, et `--plain` pour les scripts.
+  personnages animés par machine, et `--plain` pour les scripts.
+
+## Codex au bureau
+
+![Clawd et Codex sur la grille du bureau](docs/codex.png)
+
+Lance `go run ./cmd/clawd-office demo` et ouvre [la démo locale](http://127.0.0.1:17897/?demo).
+La simulation utilise huit personnages fictifs et ne consulte ni les sessions locales
+ni NetBird. Clique sur un chibi pour zoomer, appuie sur **B** pour réunir tout le monde
+aux bureaux et ajoute `&limit` à l’adresse pour déclencher la panique.
+
+![Zoom sur Codex dans la démo](docs/codex-office.png)
+
+Sous Linux, le daemon et le terminal local repèrent les fichiers
+`sessions/**/rollout-*.jsonl` ouverts par les processus `codex` via `/proc/<pid>/fd`.
+Si systemd interdit la lecture de ces liens, le daemon vérifie dans `/proc/locks`
+les verrous actifs de `thread-writer-locks` et les associe aux journaux par UUID.
+Les fils internes de vérification et les sous-agents ne prennent pas de bureau.
+Le serveur partagé Codex peut conserver des journaux ouverts après le départ
+de leur utilisateur. Pour `codex-tui` sur serveur partagé, le bureau rapproche
+l’heure de création ou de reprise du fil (nom du fichier dans `shell_snapshots`)
+du démarrage d’un processus Codex avec terminal, dans une fenêtre d’une minute.
+Il vérifie le PID et son heure de démarrage comme pour Claude. À la fermeture
+du terminal, le personnage dit au revoir puis quitte le bureau. L’association
+peut manquer si plusieurs clients démarrent simultanément ou si la sélection
+du fil prend plus d’une minute. Elle ne sert jamais à autoriser la saisie.
+Pour les sources `vscode` et `appServer`, le bureau masque aussi les fils
+après 30 minutes sans écriture et les réaffiche dès qu’ils reprennent.
+Ce seuil peut aussi masquer une session ouverte mais silencieuse. Les sessions
+CLI directes peuvent dormir au bureau tant que leur journal reste ouvert.
+Les états, outils, fichiers et limites dépendent des événements consignés par Codex.
+Le champ `provider` vaut `codex` et les règles `agent = "codex"` dans `agents.toml`
+permettent de personnaliser le nom, la cravate ou le rôle.
+
+Le répertoire par défaut est `$CODEX_HOME` ou `~/.codex`. Pour le daemon,
+`--codex-dir CHEMIN` le remplace et `--codex-dir -` désactive cette détection.
+Si tu donnes un `--claude-dir` personnalisé, indique aussi `--codex-dir` pour activer Codex.
+Avec le jeton de conversation, la lecture est disponible pour chaque session.
+L’écran et la saisie exigent une session CLI identifiée dans tmux avec un seul
+journal ouvert pour ce processus.
 
 ---
+
+## Si les serveurs disparaissent après un redémarrage
+
+NetBird peut masquer les détails du réseau au compte qui exécute le service.
+Si la commande `netbird status --json` ne donne aucune machine, le bureau web
+et le terminal utilisent les adresses de secours de `agents.toml`. Par exemple :
+
+```toml
+[netbird_fallback]
+helium = "100.64.0.2"
+neon = "100.64.0.3"
+```
+
+Utilise les noms et adresses NetBird vérifiés de tes propres serveurs distants.
+La découverte normale a priorité. Une réponse vide après connexion conserve les
+serveurs déjà connus. Redémarre le service après avoir changé la liste de secours.
 
 ## En 30 secondes : les scènes à ne pas rater
 
@@ -210,7 +265,7 @@ résolution, rendu en 2× pour les petits détails, sans aucune image externe.
   seule quand quelqu'un passe.
 - **Le poste de montage vidéo (studio)** : écran d'aperçu, timeline ultrawide
   qui défile pendant le travail, enceintes, bande LED RGB, PC tour à ventilos
-  RGB, chaise gaming, caméra sur trépied (REC allumé quand le Claude vidéo
+  RGB, deux chaises gaming (deux Claudes peuvent y travailler côte à côte), caméra sur trépied (REC allumé quand le Claude vidéo
   travaille) et lumière annulaire, sur un tapis « STUDIO ».
 - **L'open space** : guirlande lumineuse, néon CLAWD, aquarium avec ses
   poissons, portemanteau, lampadaire, grande plante, tapis sous les bureaux,
@@ -464,6 +519,40 @@ Un récapitulatif, pour ne rien rater :
   « s'endort sur le canapé », « a atteint sa limite d'usage », « peut de
   nouveau travailler », « quitte le bureau ».
 
+### La page Dialogue (`/dialogue`)
+
+Une vraie messagerie avec tous les agents du mesh, sur ordinateur comme sur
+téléphone : la liste à gauche (ceux qui attendent ta réponse en premier, les
+non-lus en gras), la conversation à droite, en direct.
+
+- **Écrire à n'importe quel agent** : Claude Code dans tmux, sur n'importe
+  quelle machine, et Codex dans tmux ou ouvert par son app-server local
+  (le message vise la conversation par son identifiant ; son modèle, son bac à
+  sable et ses autorisations ne changent pas). Une session Claude hors tmux est
+  en lecture seule, et la page donne la commande pour la reprendre dans tmux.
+- **Rien ne se perd** : le message est gardé dans le navigateur tant que le
+  serveur ne l'a pas, puis dans la file du serveur (`outbox.json`) tant que
+  l'agent ne peut pas le prendre. Machine éteinte, serveur redémarré,
+  téléphone sans réseau : il part tout seul au retour, dans l'ordre. Au bout de
+  24 h d'attente il est abandonné, et la page le dit.
+- **Rien ne part deux fois** : chaque message a un identifiant. Si la réponse
+  d'une machine se perd en route, il est marqué « peut-être reçu » et c'est toi
+  qui décides de le renvoyer.
+- **Une question ouverte bloque l'envoi** : coller du texte sur une demande de
+  permission y répondrait (Entrée choisit souvent « Oui »). Le message attend,
+  et la page montre la question avec ses choix en boutons. Même chose pendant
+  une limite d'usage, jusqu'à la remise à zéro. « Envoyer quand même » passe
+  outre.
+- **Reconnexion automatique**, tout de suite au retour du réseau ou de l'onglet.
+- Brouillons gardés par agent ; onglet **Écran** pour voir et piloter le
+  terminal ; **Interrompre** pendant qu'il travaille.
+
+Même jeton que le panneau du bureau. Les demandes de permission d'un Codex hors
+tmux se règlent dans son terminal. Les idées de file d'attente, d'identifiant
+par message et de reconnexion viennent de
+[haloHive](https://github.com/luniiya/haloHive) (MIT) ; aucun code n'en est
+repris.
+
 ### Le mode déco (onglet 🍃 Déco)
 
 En haut, à côté du logo, deux onglets : **🏢 Bureau** (le bureau en direct)
@@ -554,8 +643,8 @@ navigateur. Les objets sont décrits en quelques lignes chacun dans
 
 - **Un seul binaire Go** sans dépendance C, qui tourne sur PC, VPS et
   Raspberry Pi.
-- Un **daemon** par machine lit l'état des sessions Claude Code dans
-  `~/.claude` (en lecture seule) et le diffuse sur le réseau NetBird.
+- Un **daemon** par machine lit l'état des sessions Claude Code et Codex dans
+  `~/.claude` et `~/.codex` (en lecture seule) et le diffuse sur le réseau NetBird.
 - La machine qui sert la page agrège tout le mesh et pousse les changements
   au navigateur en direct (Server-Sent Events).
 - La page n'a **aucune dépendance externe** : pas de framework, pas d'image,
@@ -604,13 +693,16 @@ Un seul binaire statique (Go, Bubble Tea et Lip Gloss) :
   - Il expose `GET /state` (JSON) et `GET /events` (SSE, un événement `snapshot` à chaque changement).
 - **`clawd-office`** est le TUI.
   - Il découvre les machines du mesh avec `netbird status --json` et se connecte au daemon de chacune.
-  - Pour la machine locale, il passe par son propre daemon. Si celui-ci ne tourne pas, il lit `~/.claude` directement.
+  - Pour la machine locale, il passe par son propre daemon. Si celui-ci ne tourne pas, il lit les sessions locales directement.
 - **`clawd-office agent --web`** fait la même chose que le daemon et sert en
   plus le bureau web sur **le même port**.
   - `/mesh` et `/mesh/events` agrègent tous les daemons du mesh, découverts
     via `netbird status --json` toutes les minutes, avec les noms
     d'`agents.toml`.
   - La page passe en polling sur `/mesh` si le SSE est coupé par un proxy.
+  - `/dialogue` est la messagerie, `/chat/…` ses routes : une file d'envoi et le
+    flux d'une conversation. Elles passent par les routes `/talk/…` existantes, donc
+    marchent aussi avec des daemons plus anciens.
 - **`clawd-office install-agent [--web]`** installe le binaire dans
   `~/.local/bin` et l'unité systemd utilisateur, puis l'active. `--deny-ip IP`
   y ajoute une IP à refuser.
@@ -618,8 +710,9 @@ Un seul binaire statique (Go, Bubble Tea et Lip Gloss) :
 
 ## Sécurité et confidentialité
 
-- **Lecture seule par défaut.** Sans jeton `talk.token`, le daemon ouvre des fichiers de `~/.claude` en lecture et rien d'autre. Il n'écrit rien et n'exécute rien. Les fichiers `*.key` du dossier `sessions/` ne sont jamais ouverts. L'unité systemd le confirme : `ProtectHome=read-only` et `ProtectSystem=strict`.
-- **Parler aux Claudes (opt-in, protégé par jeton).** Si `~/.config/clawd-office/talk.token` existe, les routes `/talk/…` du daemon (et `/mesh/talk/…` sur le serveur web, qui relaie vers la bonne machine) donnent **le texte des conversations**, l'écran tmux, et permettent **d'écrire dans la session** (`tmux paste-buffer` + Entrée, ou une touche de la liste blanche ; pas de Ctrl-C). Chaque requête doit porter le jeton (en-tête `X-Clawd-Token`), vérifié par le serveur web *et* par le daemon qui répond ; sans fichier jeton ces routes répondent 404. Le jeton est relu à chaque requête : le supprimer coupe tout de suite. Les pensées (`thinking`), les sous-agents et les rappels système ne sont pas renvoyés ; l'environnement des processus n'est jamais lu (le pane tmux est retrouvé par la chaîne des processus parents). Le daemon lance alors `tmux` ; l'unité n'a plus `PrivateTmp` pour atteindre les sockets `/tmp/tmux-UID/`. Le jeton circule en clair en HTTP, mais uniquement dans le tunnel WireGuard de NetBird ; dans le navigateur, il est gardé dans le `localStorage` de la page.
+- **Lecture seule par défaut.** Sans jeton `talk.token`, le daemon lit les métadonnées et les journaux de Claude Code et Codex sans modifier les sessions. Les fichiers `*.key` du dossier `sessions/` ne sont jamais ouverts. L'unité systemd le confirme : `ProtectHome=read-only` et `ProtectSystem=strict`.
+- **Parler aux agents (opt-in, protégé par jeton).** Si `~/.config/clawd-office/talk.token` existe, les routes `/talk/…` du daemon (et `/mesh/talk/…` sur le serveur web, qui relaie vers la bonne machine) donnent **le texte des conversations**, l'écran tmux, et permettent **d'écrire dans la session** (`tmux paste-buffer` + Entrée, ou une touche de la liste blanche ; pas de Ctrl-C). Chaque requête doit porter le jeton (en-tête `X-Clawd-Token`), vérifié par le serveur web *et* par le daemon qui répond ; sans fichier jeton ces routes répondent 404. Le jeton est relu à chaque requête : le supprimer coupe tout de suite. Les pensées (`thinking`), les sous-agents et les rappels système ne sont pas renvoyés ; l'environnement des processus n'est jamais lu (le pane tmux est retrouvé par la chaîne des processus parents). Le daemon lance alors `tmux` ; l'unité n'a plus `PrivateTmp` pour atteindre les sockets `/tmp/tmux-UID/`. Le jeton circule en clair en HTTP, mais uniquement dans le tunnel WireGuard de NetBird ; dans le navigateur, il est gardé dans le `localStorage` de la page.
+- **La file d'envoi.** Les messages écrits depuis `/dialogue` sont gardés sur le serveur web dans `~/.config/clawd-office/outbox.json` (droits `0600`) : 24 h une fois envoyés, 7 jours s'ils ont échoué. Toutes les routes `/chat/…` demandent le jeton. Pour Codex, le daemon parle au socket de l'app-server (`~/.codex/app-server-control/`), que seul ton utilisateur peut ouvrir, et n'écrit que dans une conversation déjà ouverte.
 - **Ce qui sort sur le réseau (sans jeton) :**
   - le nom de session, le dossier de travail et l'état ;
   - le nom de l'outil en cours ;

@@ -26,6 +26,11 @@ func TestRoutes(t *testing.T) {
 		{"/deco.js", "javascript", "window.Deco"},
 		{"/objects.js", "javascript", "DECO_OBJECTS"},
 		{"/sprites/working.json", "application/json", `"frames"`},
+		{"/dialogue/", "text/html", "dialogue.js"},
+		{"/dialogue", "text/html", "dialogue.js"}, // redirected
+		{"/dialogue/dialogue.js", "javascript", "class Stream"},
+		{"/dialogue/conversation.js", "javascript", "function renderConversation"},
+		{"/dialogue/dialogue.css", "text/css", ".talk-body"},
 		{"/mesh", "application/json", `"machines"`},
 	}
 	for _, c := range cases {

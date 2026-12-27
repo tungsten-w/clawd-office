@@ -1,0 +1,398 @@
+'use strict';
+// The dialogue page: every agent of the mesh on the left, one conversation
+// on the right. Two live streams (mesh state, open conversation) reconnect on
+// their own; a message is kept in this browser until the server has it, then
+// in the server's outbox until its agent can take it.
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode */ } },
+};
+const TOKEN_KEY = 'clawd-talk-token'; // shared with the office page, stored raw
+let memToken = '';
+const token = () => { try { return memToken || localStorage.getItem(TOKEN_KEY) || ''; } catch (_) { return memToken; } };
+function setToken(v) { memToken = v; try { localStorage.setItem(TOKEN_KEY, v); } catch (_) { /* kept for this page */ } }
+
+const STATE = {
+  waiting: ['attend ta réponse', '--waiting'], working: ['travaille', '--working'], thinking: ['réfléchit', '--thinking'],
+  delegating: ['délègue', '--delegating'], error: ['erreur', '--error'], idle: ['disponible', '--idle'], sleeping: ['inactif', '--sleeping'],
+};
+const BUSY = new Set(['working', 'thinking', 'delegating']);
+const coarse = matchMedia('(pointer: coarse)').matches;
+
+// ─── live stream over fetch (EventSource cannot carry the token) ────────
+class Stream {
+  constructor(url, on, onStatus) { Object.assign(this, { url, on, onStatus, fails: 0, last: 0, closed: false }); this.run(); }
+  async run() {
+    while (!this.closed) {
+      this.ctl = new AbortController();
+      this.last = Date.now();
+      // Both servers write at least every 15 s: silence means a dead link.
+      const dog = setInterval(() => { if (Date.now() - this.last > 35e3) this.ctl.abort(); }, 5e3);
+      try {
+        const res = await fetch(this.url, { headers: { 'X-Clawd-Token': token() }, cache: 'no-store', signal: this.ctl.signal });
+        if (res.status === 401) { this.close(); askToken(token() ? 'Jeton refusé.' : ''); return; }
+        if (!res.ok) throw new Error((await res.text()).trim());
+        const rd = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buf = '';
+        for (;;) {
+          const { value, done } = await rd.read();
+          if (done) break;
+          this.last = Date.now(); buf += value;
+          let i;
+          while ((i = buf.indexOf('\n\n')) >= 0) {
+            const ev = buf.slice(0, i); buf = buf.slice(i + 2);
+            const name = /^event: (.*)$/m.exec(ev), data = /^data: (.*)$/m.exec(ev);
+            if (!data || this.closed) continue;
+            if (this.fails >= 0) { this.fails = 0; this.onStatus(true); }
+            this.on(name ? name[1] : 'message', JSON.parse(data[1]));
+          }
+        }
+      } catch (err) { this.err = err; } finally { clearInterval(dog); }
+      if (this.closed) return;
+      this.onStatus(false);
+      // One fast retry, then 1 s, 2 s, 4 s… up to 15 s, spread by ±20 %.
+      const base = this.fails++ === 0 ? 250 : Math.min(15e3, 1e3 * 2 ** (this.fails - 2));
+      await new Promise((ok) => { this.skip = ok; setTimeout(ok, base * (0.8 + Math.random() * 0.4)); });
+    }
+  }
+  // The network or the page is back: do not wait for the timer.
+  wake() { if (Date.now() - this.last > 20e3) this.ctl?.abort(); this.fails = 0; this.skip?.(); }
+  close() { this.closed = true; this.ctl?.abort(); this.skip?.(); }
+}
+
+// ─── agents ─────────────────────────────────────────────────────────────
+let agents = new Map(); // "machine/sid" -> agent
+let remembered = store.get('dialogue-agents', {}); // machine -> agents last seen, for when it is offline
+const seen = store.get('dialogue-seen', {});
+let current = '', conv = null, link = null, serverBox = [], tab = 'conv', convStream = null, meshReady = false;
+const drafts = store.get('dialogue-drafts', {});
+let localBox = store.get('dialogue-unsent', []); // not accepted by the server yet
+
+function onMesh(view) {
+  meshReady = true;
+  const next = new Map();
+  for (const m of view.machines) {
+    if (m.online) remembered[m.name] = m.agents.map((a) => ({ session_id: a.session_id, provider: a.provider, cwd: a.cwd, since: a.since, label: a.label, name: a.name }));
+    for (const a of m.online ? m.agents : remembered[m.name] || []) {
+      const k = m.name + '/' + a.session_id;
+      next.set(k, { ...a, key: k, machine: m.name, title: m.title || m.name, offline: !m.online });
+      if (seen[k] === undefined) seen[k] = Date.parse(a.since) || Date.now();
+    }
+  }
+  agents = next;
+  for (const k of Object.keys(seen)) if (!next.has(k) && Date.now() - seen[k] > 30 * 864e5) delete seen[k];
+  store.set('dialogue-agents', remembered);
+  if (!current && !location.hash && !matchMedia('(max-width: 760px)').matches) {
+    const last = store.get('dialogue-last', '');
+    if (agents.has(last)) { history.replaceState(null, '', '#' + last); route(); }
+  }
+  markSeen(); renderList(); renderHead(); renderQuestion();
+  if (current && conv) renderBody();
+}
+const nameOf = (a) => a.label?.name || a.name;
+function unread(a) { return !a.offline && a.key !== current && !BUSY.has(a.state) && Date.parse(a.since) > (seen[a.key] || 0); }
+function markSeen() {
+  const a = agents.get(current);
+  if (a && !document.hidden) seen[current] = Math.max(Date.now(), Date.parse(a.since) || 0);
+  store.set('dialogue-seen', seen);
+}
+function ago(t) {
+  const s = Math.max(0, (Date.now() - Date.parse(t)) / 1e3);
+  return !(s >= 0) ? '' : s < 60 ? 'maintenant' : s < 3600 ? `${Math.floor(s / 60)} min` : s < 172800 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 86400)} j`;
+}
+function clawd(a) {
+  const c = a.provider === 'codex' ? '#7f9cf5' : '#d77757';
+  return `<svg class="clawd" viewBox="0 0 15 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="${c}" d="M2 0h11v3h2v2h-2v2h-1v2h-1V7h-1v2H9V7H6v2H5V7H4v2H3V7H2V5H0V3h2z"/><path fill="#1a1a1a" d="M5 1h1v2H5zM9 1h1v2H9z"/></svg>`;
+}
+const GROUPS = [
+  ['Attend ta réponse', (a) => !a.offline && a.state === 'waiting'],
+  ['Au travail', (a) => !a.offline && BUSY.has(a.state)],
+  ['Disponibles', (a) => !a.offline],
+  ['Machine hors ligne', () => true],
+];
+function renderList() {
+  const q = $('search').value.trim().toLowerCase();
+  const all = [...agents.values()].sort((x, y) => nameOf(x).localeCompare(nameOf(y), 'fr') || x.key.localeCompare(y.key));
+  const left = new Set(all.filter((a) => !q || [nameOf(a), a.machine, a.title, a.label?.role, a.cwd].join(' ').toLowerCase().includes(q)));
+  let html = '';
+  for (const [title, test] of GROUPS) {
+    const g = [...left].filter(test); if (!g.length) continue;
+    html += `<h2>${title}</h2>`;
+    for (const a of g) {
+      left.delete(a);
+      const [label, color] = a.offline ? ['hors ligne', '--sleeping'] : STATE[a.state] || STATE.idle;
+      const wait = localBox.filter((m) => m.key === a.key).length;
+      const role = a.label?.role && a.label.role !== nameOf(a) ? ' · ' + esc(a.label.role) : '';
+      html += `<a href="#${esc(a.key)}" class="agent${a.key === current ? ' on' : ''}${unread(a) ? ' unread' : ''}"${a.key === current ? ' aria-current="page"' : ''}>${clawd(a)}
+        <span class="l1"><b>${esc(nameOf(a))}</b><time>${ago(a.since)}</time></span>
+        <span class="l2"><i style="background:var(${color})"></i>${label} · ${esc(a.title)}${role}${wait ? ` · ${wait} à envoyer` : ''}</span></a>`;
+    }
+  }
+  if (!html) html = `<p class="none">${!meshReady ? 'Chargement…' : q ? 'Aucun agent ne correspond.' : 'Aucune session Claude Code ou Codex ouverte.'}</p>`;
+  if ($('agents').dataset.html !== html) {
+    const f = document.activeElement?.closest?.('.agent')?.getAttribute('href');
+    $('agents').innerHTML = html; $('agents').dataset.html = html;
+    if (f) [...document.querySelectorAll('.agent')].find((x) => x.getAttribute('href') === f)?.focus();
+  }
+  const n = all.filter(unread).length;
+  document.title = (n ? `(${n}) ` : '') + (current && agents.get(current) ? nameOf(agents.get(current)) + ' · ' : '') + 'Dialogue';
+}
+
+// ─── one conversation ───────────────────────────────────────────────────
+const parts = (k) => { const i = k.indexOf('/'); return [k.slice(0, i), k.slice(i + 1)]; };
+const path = (k) => parts(k).map(encodeURIComponent).join('/');
+function api(url, method, body) {
+  return fetch(url, { method, headers: { 'X-Clawd-Token': token(), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(12e3) })
+    .then((r) => { if (r.status === 401) askToken('Jeton refusé.'); return r; });
+}
+function route() {
+  const k = decodeURIComponent(location.hash.slice(1));
+  if (k === current) return;
+  current = /^[^/]+\/[^/]+$/.test(k) ? k : '';
+  conv = null; link = null; serverBox = []; tab = 'conv'; atEnd = true;
+  document.body.classList.toggle('open', !!current);
+  $('empty').hidden = !!current; $('thread').hidden = !current;
+  $('body').innerHTML = '<p class="note">Chargement…</p>'; delete $('body').dataset.html;
+  if (current) {
+    store.set('dialogue-last', current);
+    $('input').value = drafts[current] || ''; grow();
+    if (!coarse) $('input').focus();
+  }
+  listen(); markSeen(); renderList(); renderHead(); renderTabs(); renderQuestion();
+}
+function listen() {
+  convStream?.close(); convStream = null;
+  if (!current || document.hidden || !token()) { if (current && !token()) askToken(''); return; }
+  const k = current;
+  convStream = new Stream(`../chat/${path(k)}/events`, (ev, data) => {
+    if (k !== current) return;
+    if (ev === 'conv') conv = data;
+    if (ev === 'link') link = data;
+    if (ev === 'outbox') { serverBox = data; const got = new Set(data.map((m) => m.id)); dropLocal((m) => got.has(m.id)); }
+    renderHead(); renderBody(); renderQuestion();
+  }, (ok) => { if (!ok && k === current) { convDown = true; renderHead(); } else convDown = false; });
+}
+let convDown = false, atEnd = true;
+
+function renderHead() {
+  if (!current) return;
+  const a = agents.get(current), [machine] = parts(current);
+  $('name').textContent = a ? nameOf(a) : 'Session terminée';
+  const st = !a ? '' : a.offline ? 'hors ligne' : (STATE[a.state] || STATE.idle)[0];
+  const tool = a && !a.offline && a.tool ? ` (${a.tool}${a.file ? ' ' + baseName(a.file) : ''})` : '';
+  $('meta').textContent = a ? `${a.provider === 'codex' ? 'Codex' : 'Claude'} · ${a.title} · ${st}${tool}` : machine;
+  const input = conv?.input;
+  $('stop').hidden = !(a && !a.offline && BUSY.has(a.state) && input);
+  let n = '';
+  if (meshReady && !a) n = 'Cette session est terminée. Tu peux relire la conversation ouverte, mais plus lui écrire.';
+  else if (a?.offline) n = `${a.title} ne répond pas. Tes messages partiront à son retour.`;
+  else if (link && !link.ok) n = link.why === 'offline' ? `${a ? a.title : machine} ne répond pas, nouvel essai en cours…` : link.why;
+  else if (a?.limited) n = `Limite d'usage atteinte${a.limit_resets ? `, retour à ${hhmm(a.limit_resets)}` : ''}.`;
+  $('notice').textContent = n; $('notice').hidden = !n;
+  // Unknown yet (null) or offline: writing is allowed, the outbox keeps it.
+  const ro = (meshReady && !a) || (conv && input === '' && !a?.offline);
+  $('form').hidden = !!ro;
+  $('readonly').hidden = !(ro && a);
+  $('input').placeholder = a ? `Écrire à ${nameOf(a)}` : 'Message';
+  if (ro && a) {
+    const sid = a.session_id;
+    const html = a.provider === 'codex'
+      ? '<p>Lecture seule : ce Codex n\'est relié ni à tmux ni à l\'app-server. Ouvre-le dans tmux pour pouvoir lui écrire d\'ici.</p>'
+      : `<p>Lecture seule : cette session ne tourne pas dans tmux. Quitte-la sur ${esc(a.title)}, puis reprends-la ainsi :</p><code>cd ${esc(a.cwd)} && tmux new -s ${esc(a.session_id.slice(0, 8))} claude --resume ${esc(sid)}</code>`;
+    if ($('readonly').dataset.html !== html) { $('readonly').innerHTML = html; $('readonly').dataset.html = html; }
+  }
+}
+
+const sameText = (a, b) => { const n = (s) => [...String(s || '').split(/\s+/).filter(Boolean).join(' ')].slice(0, 200).join(''); return n(a) === n(b); };
+const WHY = { offline: 'Machine hors ligne, partira à son retour', starting: 'En attente de la session', question: 'Il a une question ouverte : réponds-y d\'abord', limit: 'Limite d\'usage atteinte, partira à la remise à zéro' };
+function outHtml(m) {
+  const st = m.local ? (m.error ? 'refusé' : 'à envoyer') : { queued: 'en attente', sending: 'envoi…', sent: 'envoyé', failed: 'non envoyé', unsure: 'peut-être reçu' }[m.status];
+  const bad = m.error || m.status === 'failed' || m.status === 'unsure';
+  const why = m.local ? (m.error || 'Gardé dans ce navigateur, envoi dès que le serveur répond')
+    : m.status === 'unsure' ? 'La réponse de la machine s\'est perdue. Regarde son écran avant de renvoyer.' : m.status === 'queued' || m.status === 'failed' ? WHY[m.why] || m.why || '' : '';
+  const b = (act, label) => `<button data-act="${act}" data-id="${esc(m.id)}">${label}</button>`;
+  const acts = m.local ? (m.error ? b('drop', 'Retirer') : '') : m.status === 'queued' ? (['question', 'limit'].includes(m.why) ? b('force', 'Envoyer quand même') : '') + b('drop', 'Annuler')
+    : m.status === 'failed' || m.status === 'unsure' ? b('retry', 'Renvoyer') + b('drop', 'Retirer') : '';
+  return `<div class="msg user out${bad ? ' failed' : ''}${m.status === 'sent' ? '' : ' pending'}"><div class="who">Toi · ${hhmm(m.created)} · ${st}</div><div class="md">${miniMd(m.text)}</div>${why ? `<div class="why">${esc(why)}</div>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
+}
+function renderBody() {
+  if (tab !== 'conv' || !current) return;
+  const a = agents.get(current), msgs = conv?.messages || [];
+  const box = [...serverBox, ...localBox.filter((m) => m.key === current && !serverBox.some((s) => s.id === m.id)).map((m) => ({ ...m, local: true }))];
+  // A sent message is shown by the transcript once it is there.
+  const used = new Set(), rest = [];
+  for (const m of box) {
+    const i = m.status === 'sent' ? msgs.findIndex((t, j) => !used.has(j) && t.role === 'user' && Date.parse(t.time) > Date.parse(m.created) - 30e3 && sameText(t.text, m.text)) : -1;
+    if (i >= 0) used.add(i); else rest.push(m);
+  }
+  const all = msgs.slice();
+  for (const m of rest) {
+    const item = { role: 'out', time: m.sent || m.created, html: outHtml(m) };
+    let i = all.length;
+    if (m.status === 'sent') while (i > 0 && Date.parse(all[i - 1].time) > Date.parse(item.time)) i--;
+    all.splice(i, 0, item);
+  }
+  if (!conv && !rest.length) return;
+  const live = !!a && BUSY.has(a.state);
+  let html = all.length ? renderConversation(all, live, a?.provider === 'codex' ? 'Codex' : 'Claude') : '<p class="note">Pas encore de messages.</p>';
+  if (live) html += `<p class="live">${esc((STATE[a.state] || STATE.idle)[0])}…</p>`;
+  const el = $('body');
+  if (el.dataset.html === html) return;
+  const picked = getSelection();
+  if (!picked.isCollapsed && el.contains(picked.anchorNode)) return; // do not break a selection
+  const opened = new Set([...el.querySelectorAll('details[open][data-k]')].map((d) => d.dataset.k));
+  const top = el.scrollTop;
+  el.innerHTML = html; el.dataset.html = html;
+  for (const d of el.querySelectorAll('details[data-k]')) if (opened.has(d.dataset.k)) d.open = true;
+  if (atEnd) el.scrollTop = el.scrollHeight; else { el.scrollTop = top; $('down').hidden = false; }
+}
+$('body').addEventListener('scroll', () => {
+  const el = $('body');
+  atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+  if (atEnd) $('down').hidden = true;
+}, { passive: true });
+$('down').addEventListener('click', () => { $('body').scrollTop = $('body').scrollHeight; });
+$('body').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const { act, id } = b.dataset;
+  if (localBox.some((m) => m.id === id)) { dropLocal((m) => m.id === id); renderBody(); renderList(); return; }
+  b.disabled = true;
+  try {
+    const r = await api(`../chat/${path(current)}/messages/${id}`, act === 'drop' ? 'DELETE' : 'POST', act === 'drop' ? undefined : { force: act === 'force' });
+    if (!r.ok) flash((await r.text()).trim());
+  } catch (_) { flash('Le serveur ne répond pas, réessaie.'); }
+  b.disabled = false;
+});
+let flashTimer = 0;
+function flash(msg) { $('notice').textContent = msg; $('notice').hidden = false; clearTimeout(flashTimer); flashTimer = setTimeout(renderHead, 4e3); }
+
+// ─── sending ────────────────────────────────────────────────────────────
+// randomUUID needs https; getRandomValues does not.
+const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+function dropLocal(test) { const n = localBox.length; localBox = localBox.filter((m) => !test(m)); if (localBox.length !== n) store.set('dialogue-unsent', localBox); }
+let flushing = false;
+async function flush() {
+  if (flushing || !token()) return;
+  flushing = true;
+  try {
+    const down = new Set();
+    for (const m of [...localBox]) {
+      if (m.error || down.has(m.key) || !localBox.some((x) => x.id === m.id)) continue;
+      let r;
+      try { r = await api(`../chat/${path(m.key)}/messages`, 'POST', { id: m.id, text: m.text }); } catch (_) { break; }
+      if (r.ok) {
+        // Shown as queued until the stream says more.
+        if (m.key === current && !serverBox.some((x) => x.id === m.id)) serverBox = [...serverBox, { ...m, status: 'queued', why: '' }];
+        dropLocal((x) => x.id === m.id);
+      } else if (r.status === 401) break;
+      else if (r.status >= 500 || r.status === 429) down.add(m.key);
+      else { const why = (await r.text()).trim(); localBox = localBox.map((x) => x.id === m.id ? { ...x, error: why } : x); store.set('dialogue-unsent', localBox); }
+    }
+  } finally { flushing = false; }
+  renderBody(); renderList();
+}
+setInterval(() => { if (localBox.some((m) => !m.error)) flush(); }, 5e3);
+
+function grow() { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, innerHeight * 0.4) + 'px'; }
+$('input').addEventListener('input', () => { grow(); if ($('input').value) drafts[current] = $('input').value; else delete drafts[current]; store.set('dialogue-drafts', drafts); });
+$('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !coarse) { e.preventDefault(); $('form').requestSubmit(); }
+});
+$('form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('input').value; if (!text.trim() || !current) return;
+  localBox = [...localBox, { id: newId(), key: current, text, created: new Date().toISOString() }];
+  store.set('dialogue-unsent', localBox);
+  $('input').value = ''; delete drafts[current]; store.set('dialogue-drafts', drafts); grow();
+  if (tab !== 'conv') { tab = 'conv'; renderTabs(); }
+  atEnd = true; renderBody(); flush(); $('input').focus();
+});
+
+// ─── screen, open question, keys ────────────────────────────────────────
+// Keys act on what is on screen now, so they are never queued.
+let screen = '', screenFor = '', screenBusy = false;
+async function sendKey(k) {
+  const to = current;
+  try {
+    const r = await api(`../mesh/talk/${path(to)}/send`, 'POST', { key: k });
+    if (!r.ok) flash((await r.text()).trim());
+  } catch (_) { flash('Touche non envoyée : le serveur ne répond pas.'); }
+  setTimeout(readScreen, 350);
+}
+const asking = () => { const a = agents.get(current); return !!a && !a.offline && a.state === 'waiting'; };
+async function readScreen() {
+  if (screenBusy || document.hidden || !current || !token() || conv?.input !== 'tmux' || !(tab === 'screen' || asking())) return;
+  screenBusy = true;
+  const k = current;
+  try {
+    const r = await api(`../mesh/talk/${path(k)}/screen`, 'GET');
+    if (k === current && r.ok) { screen = (await r.json()).screen; screenFor = k; }
+  } catch (_) { /* the notice already tells the link is down */ } finally { screenBusy = false; }
+  renderScreen(); renderQuestion();
+}
+setInterval(readScreen, 1500);
+function renderScreen() {
+  if (tab !== 'screen') return;
+  const el = $('body');
+  const html = conv?.input === 'tmux' ? (screenFor === current ? `<pre class="screen">${esc(screen)}</pre>` : '<p class="note">Chargement…</p>')
+    : '<p class="note">Pas d\'écran : cette session ne tourne pas dans tmux.</p>';
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; if (atEnd) el.scrollTop = el.scrollHeight; }
+}
+function renderQuestion() {
+  const on = !!current && asking() && tab === 'conv' && !!conv;
+  $('question').hidden = !on;
+  $('keys').hidden = !(tab === 'screen' && conv?.input === 'tmux');
+  if (!on) return;
+  if (conv.input !== 'tmux') { $('q-screen').hidden = true; $('q-options').innerHTML = '<span>Réponds dans son terminal : cette demande ne peut pas être traitée d\'ici.</span>'; return; }
+  if (screenFor !== current) { $('q-screen').hidden = true; $('q-options').innerHTML = '<span>Lecture de son écran…</span>'; readScreen(); return; }
+  const lines = screen.split('\n').filter((l) => l.trim());
+  $('q-screen').hidden = false;
+  const text = lines.slice(-24).join('\n');
+  if ($('q-screen').textContent !== text) { $('q-screen').textContent = text; $('q-screen').scrollTop = $('q-screen').scrollHeight; }
+  // The choices are the last run "1. … 2. …" on screen.
+  let opts = [];
+  for (const l of lines.slice(-24)) {
+    const m = /^[\s│|]*[❯›>]?\s*([1-5])\.\s+(.+?)[\s│|]*$/.exec(l);
+    if (m && +m[1] === 1) opts = [m]; else if (m && opts.length === +m[1] - 1) opts.push(m);
+  }
+  const html = opts.map((m) => `<button data-key="${m[1]}">${m[1]}. ${esc(m[2].replace(/^\[.\]\s*/, ''))}</button>`).join('')
+    + (opts.length ? '' : '<button data-key="Up">↑</button><button data-key="Down">↓</button><button data-key="Enter">Entrée</button>') + '<button data-key="Escape">Échap</button>';
+  if ($('q-options').dataset.html !== html) { $('q-options').innerHTML = html; $('q-options').dataset.html = html; }
+}
+for (const id of ['keys', 'q-options']) $(id).addEventListener('click', (e) => { const b = e.target.closest('button[data-key]'); if (b) sendKey(b.dataset.key); });
+$('stop').addEventListener('click', () => sendKey('Escape'));
+function renderTabs() {
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
+  atEnd = true; $('down').hidden = true; delete $('body').dataset.html;
+  if (tab === 'screen') { renderScreen(); readScreen(); } else { $('body').innerHTML = '<p class="note">Chargement…</p>'; renderBody(); }
+  renderQuestion();
+}
+document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b && b.dataset.tab !== tab) { tab = b.dataset.tab; renderTabs(); } });
+
+// ─── token, wake-ups, start ─────────────────────────────────────────────
+function askToken(err) {
+  $('auth-err').textContent = err;
+  if ($('auth').hidden) { $('auth').hidden = false; $('token').focus(); }
+}
+$('auth').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const v = $('token').value.trim(); if (!v) return;
+  setToken(v); $('token').value = ''; $('auth').hidden = true;
+  listen(); flush();
+});
+$('back').addEventListener('click', () => { location.hash = ''; });
+$('search').addEventListener('input', renderList);
+addEventListener('hashchange', route);
+const mesh = new Stream('../mesh/events', (ev, v) => { if (ev === 'mesh') onMesh(v); }, (ok) => {
+  $('conn').textContent = ok ? 'en direct' : 'reconnexion…'; $('conn').className = 'conn ' + (ok ? 'ok' : 'bad');
+  if (ok) flush();
+});
+function wake() { mesh.wake(); if (convStream && !convStream.closed) convStream.wake(); else listen(); flush(); readScreen(); }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { convStream?.close(); convStream = null; } else { wake(); markSeen(); renderList(); }
+});
+addEventListener('online', wake);
+addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
+setInterval(renderList, 30e3);
+renderList(); route();

@@ -42,10 +42,14 @@ function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 function hash(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 // Each machine of the mesh gets a stable colour (badges, racks, desks).
-const MACHINE_COLORS = ['#f0a35e', '#88c0d0', '#a3be8c', '#c79bd8', '#ebcb8b', '#7fb4d6', '#e06c75', '#d8a0c0'];
-const machineColor = new Map();
+// Fixed colours first (O red, Cl green, Ga violet), so a machine joining or
+// leaving the mesh never reshuffles them; the others take the palette in order.
+const FIXED_COLORS = { oxygen: '#e06c75', chlorine: '#a3be8c', gallium: '#c79bd8' };
+const MACHINE_COLORS = ['#f0a35e', '#88c0d0', '#ebcb8b', '#7fb4d6', '#d8a0c0', '#8fbcbb'];
+const machineColor = new Map(Object.entries(FIXED_COLORS));
+let nextColor = 0;
 function assignMachineColors(names) {
-  [...names].sort().forEach((n, i) => { if (!machineColor.has(n)) machineColor.set(n, MACHINE_COLORS[machineColor.size % MACHINE_COLORS.length]); });
+  [...names].sort().forEach((n) => { if (!machineColor.has(n)) machineColor.set(n, MACHINE_COLORS[nextColor++ % MACHINE_COLORS.length]); });
 }
 const colorOf = (name) => machineColor.get(name) || '#8d90a8';
 
@@ -171,6 +175,22 @@ function trunc(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n -
 
 // ─── Clawd ──────────────────────────────────────────────────────────────
 const BODY = '#d77757', BODY_HI = '#e38a69', BODY_LO = '#b9603f', EYE = '#1a1a1a';
+const SHELL = '#f4fbff', RIM = '#a4c7fc', BOOT = '#5284ec', VISOR = '#17274b', LED = '#59ffda';
+// Same 15×9 footprint and attachment points for hands, props and desk.
+function codexHead(g, x, y, shell, look, blink, eyes) {
+  rect(g, x + 4, y, 7, 1, shell);
+  rect(g, x + 3, y + 1, 9, 6, shell);
+  rect(g, x + 2, y + 2, 11, 4, shell);
+  rect(g, x + 3, y + 2, 9, 5, RIM);
+  rect(g, x + 4, y + 2, 7, 4, VISOR);
+  rect(g, x + 3, y + 3, 9, 2, VISOR);
+  for (const i of [5, 9]) {
+    const u = x + i + look;
+    if (blink) rect(g, u - (i === 9 ? 0 : 1), y + 4, 2, 1, '#65b9c9');
+    else rect(g, u, y + (eyes === 'up' ? 2 : 3), 1, 2, eyes === 'x' ? '#ff817d' : LED);
+  }
+  rect(g, x + 6, y + 6, 3, 1, LED);
+}
 // Draws a 15×9 Clawd whose feet centre is at (sx, sy).
 function drawClawd(g, sx, sy, o) {
   const x0 = Math.round(sx) - 7, yb = Math.round(sy);
@@ -182,9 +202,16 @@ function drawClawd(g, sx, sy, o) {
   const seated = pose === 'sit' || pose === 'type' || pose === 'think';
   const top = yb - 9 - lift - (seated ? 0 : 0);
   const X = x0 + dx;
-  const body = o.tint || BODY;
+  const body = o.tint || (o.codex ? SHELL : BODY);
   if (!o.noShadow) { g.globalAlpha = 0.28; rect(g, x0 + 2, yb - 1, 11, 2, '#000'); g.globalAlpha = 1; }
   if (pose === 'sleep') {
+    if (o.codex) {
+      codexHead(g, X, yb - 7, body, 0, true);
+      rect(g, X + 7, yb - 8, 6, 1, BOOT);
+      rect(g, X + 10, yb - 9, 3, 1, BOOT);
+      rect(g, X + 13, yb - 9, 2, 2, SHELL);
+      return { x: X, y: yb - 9, w: 15, h: 9 };
+    }
     // Curled up: flatter body, closed eyes, nightcap.
     rect(g, X + 1, yb - 6, 13, 5, body); rect(g, X + 1, yb - 6, 13, 1, BODY_HI); rect(g, X + 1, yb - 2, 13, 1, BODY_LO);
     rect(g, X + 4, yb - 4, 2, 1, EYE); rect(g, X + 9, yb - 4, 2, 1, EYE);
@@ -192,15 +219,26 @@ function drawClawd(g, sx, sy, o) {
     rect(g, X + 14, yb - 11, 2, 2, '#ffffff');
     return { x: X, y: yb - 11, w: 16, h: 11 };
   }
-  // legs
-  if (!seated) {
-    const a = pose === 'walk' && Math.floor(t * 7) % 2 === 0;
-    for (const [lx, up] of [[3, a], [5, !a], [9, a], [11, !a]]) rect(g, X + lx, yb - 2 - lift + (pose === 'walk' && up ? 0 : 0), 1, (pose === 'walk' && up) ? 1 : 2, BODY_LO);
+  const blink = ((t + (o.seed || 0)) % 4.2) < 0.13 || o.eyes === 'closed';
+  const ex = o.face > 0 ? 1 : o.face < 0 ? -1 : 0;
+  if (o.codex) {
+    codexHead(g, X, top, body, ex, blink, o.eyes);
+    if (!seated) for (const leg of [0, 1]) {
+      const up = pose === 'walk' && Math.floor(t * 7) % 2 === leg ? 1 : 0;
+      rect(g, X + 4 + leg * 5, top + 7, 2, 1, RIM);
+      rect(g, X + 3 + leg * 6, top + 8 - up, 3, 1, BOOT);
+    }
+  } else {
+    // legs
+    if (!seated) {
+      const a = pose === 'walk' && Math.floor(t * 7) % 2 === 0;
+      for (const [lx, up] of [[3, a], [5, !a], [9, a], [11, !a]]) rect(g, X + lx, yb - 2 - lift + (pose === 'walk' && up ? 0 : 0), 1, (pose === 'walk' && up) ? 1 : 2, BODY_LO);
+    }
+    // body
+    rect(g, X + 2, top, 11, 7, body);
+    rect(g, X + 2, top, 11, 1, o.tint ? shade(body, 0.15) : BODY_HI);
+    rect(g, X + 2, top + 6, 11, 1, o.tint ? shade(body, -0.2) : BODY_LO);
   }
-  // body
-  rect(g, X + 2, top, 11, 7, body);
-  rect(g, X + 2, top, 11, 1, o.tint ? shade(body, 0.15) : BODY_HI);
-  rect(g, X + 2, top + 6, 11, 1, o.tint ? shade(body, -0.2) : BODY_LO);
   // arms
   let la = 3, ra = 3;
   if (pose === 'type' || pose === 'play') { la = Math.floor(t * 8) % 2 ? 2 : 3; ra = Math.floor(t * 8 + 1) % 2 ? 2 : 3; }
@@ -213,13 +251,15 @@ function drawClawd(g, sx, sy, o) {
   if (o.panic) { const f = Math.floor(t * 12) % 2; la = f ? -1 : 0; ra = f ? 0 : -1; }
   else if (o.arms) [la, ra] = o.arms;
   rect(g, X, top + la, 2, 2, body); rect(g, X + 13, top + ra, 2, 2, body);
-  // eyes (look in the facing direction, blink now and then)
-  const blink = ((t + (o.seed || 0)) % 4.2) < 0.13 || o.eyes === 'closed';
-  const ex = o.face > 0 ? 1 : o.face < 0 ? -1 : 0;
-  const ey = o.eyes === 'up' ? 0 : 1;
-  if (blink) { rect(g, X + 5 + ex, top + 2, 1, 1, EYE); rect(g, X + 11 + ex - 2, top + 2, 1, 1, EYE); }
-  else { rect(g, X + 4 + ex, top + ey, 1, 2, EYE); rect(g, X + 10 + ex, top + ey, 1, 2, EYE); }
-  if (o.eyes === 'x') { rect(g, X + 4, top + 1, 1, 1, '#fff'); rect(g, X + 10, top + 1, 1, 1, '#fff'); }
+  if (o.codex) {
+    rect(g, X, top + la + 1, 2, 1, RIM);
+    rect(g, X + 13, top + ra + 1, 2, 1, RIM);
+  } else {
+    const ey = o.eyes === 'up' ? 0 : 1;
+    if (blink) { rect(g, X + 5 + ex, top + 2, 1, 1, EYE); rect(g, X + 11 + ex - 2, top + 2, 1, 1, EYE); }
+    else { rect(g, X + 4 + ex, top + ey, 1, 2, EYE); rect(g, X + 10 + ex, top + ey, 1, 2, EYE); }
+    if (o.eyes === 'x') { rect(g, X + 4, top + 1, 1, 1, '#fff'); rect(g, X + 10, top + 1, 1, 1, '#fff'); }
+  }
   if (o.boss || o.tie) drawBossKit(g, X, top, ex, o.boss, o.tie);
   const up = o.panic ? 2 : 1; // raised claws reach one row higher
   return { x: X - 1, y: top - up, w: 17, h: yb - top + up };
@@ -291,10 +331,20 @@ function drawBossProps(g, task, X, top, t, bt) {
     }
   }
 }
-function drawMiniClawd(g, sx, sy, t) {
+function drawMiniClawd(g, sx, sy, t, codex) {
   const x = Math.round(sx), y = Math.round(sy);
   const step = Math.floor(t * 10) % 2;
   g.globalAlpha = 0.25; rect(g, x - 3, y, 7, 1, '#000'); g.globalAlpha = 1;
+  if (codex) {
+    rect(g, x - 2, y - 4, 5, 3, SHELL);
+    rect(g, x - 3, y - 3, 7, 1, RIM);
+    rect(g, x - 2, y - 3, 5, 2, VISOR);
+    for (const dx of [-1, 1]) {
+      rect(g, x + dx, y - 3, 1, 1, LED);
+      rect(g, x + dx + step - 1, y - 1, 2, 1, BOOT);
+    }
+    return;
+  }
   rect(g, x - 2, y - 4, 5, 3, BODY); rect(g, x - 3, y - 3, 7, 1, BODY);
   rect(g, x - 1, y - 3, 1, 1, EYE); rect(g, x + 1, y - 3, 1, 1, EYE);
   rect(g, x - 2 + step, y - 1, 1, 1, BODY_LO); rect(g, x + 1 + step, y - 1, 1, 1, BODY_LO);
@@ -438,7 +488,7 @@ class Room {
     this.bg = document.createElement('canvas'); this.bg.width = LW; this.bg.height = LH;
     // In déco mode (deco.js) the canvas belongs to the furniture.
     this.canvas.addEventListener('click', (e) => { if (window.Deco?.on) return; this.click(e); });
-    this.canvas.addEventListener('mousemove', (e) => { if (window.Deco?.on) return; this.canvas.style.cursor = this.hit(e) || this.onPainting(e) ? 'pointer' : 'default'; });
+    this.canvas.addEventListener('mousemove', (e) => { if (window.Deco?.on) return; this.canvas.style.cursor = this.hit(e) || this.onPainting(e) || this.onRack(e) ? 'pointer' : 'default'; });
     this.layout(6, []);
     this.update(machine);
   }
@@ -447,8 +497,8 @@ class Room {
   // grows with the number of desks (Claudes) and racks (machines).
   layout(nDesks, machines, nVideo) {
     this.nDesks = nDesks;
-    // The studio holds two desks: the video corner station, plus a
-    // plain desk in front of it (studio Claudes: video, wispra).
+    // The studio holds one desk, the video corner station, with two seats
+    // (studio Claudes: video, wispra).
     const nV = 2;
     this.nVideo = nV;
     this.racks = machines || this.racks || [];
@@ -487,14 +537,15 @@ class Room {
       // right wall (see 'vwing'); the Claude sits in the corner.
       const x = bx + 6, y = sy + 16;
       this.desks.push({ x, y, w: 50, d: 14, seat: { x: x + 42, y: y - 5 }, stand: { x: x + 24, y: y + 22 }, video: true, studio: true });
-      // Second studio desk, near the front glass, left of the tower PC.
-      const x2 = bx + 18, y2 = sy + 50;
-      this.desks.push({ x: x2, y: y2, w: 30, d: 12, seat: { x: x2 + 19, y: y2 - 5 }, stand: { x: x2 - 6, y: y2 + 15 }, deco: 2, studio: true });
+      // Second seat at the same desk, in front of the preview monitor: a
+      // twin entry sharing the desk's geometry (only its chair is drawn).
+      const main = this.desks[this.desks.length - 1];
+      this.desks.push({ x, y, w: 50, d: 14, seat: { x: x + 14, y: y - 5 }, stand: { x: x + 10, y: y + 22 }, video: true, studio: true, twin: main });
     }
     this.couch = { x: B - 56, y: Math.max(front + 4, RD - 38), w: 34, d: 12 };
     this.items = [];
     this.items.push({ kind: 'vrug', x: bx, y: sy + 1, w: bossW, d: sD - 1, depth: -1, solid: false, flat: true });
-    for (const d of this.desks.filter((k) => k.video)) {
+    for (const d of this.desks.filter((k) => k.video && !k.twin)) {
       this.items.push({ kind: 'vwing', x: d.x + d.w, y: d.y, w: 10, d: 30, depth: 0, solid: true, desk: d });
       this.items.push({ kind: 'pc', x: d.x + d.w + 1, y: d.y + 32, w: 9, d: 11, depth: 0, solid: true, desk: d });
     }
@@ -511,7 +562,7 @@ class Room {
     );
     for (const d of this.desks) {
       this.items.push({ kind: 'chair', x: d.seat.x - 4, y: d.seat.y - 3, w: 8, d: 5, depth: d.seat.x + d.seat.y - 3, solid: false, desk: d });
-      this.items.push({ kind: 'desk', x: d.x, y: d.y, w: d.w, d: d.d, depth: d.x + d.w / 2 + d.y + d.d + 2, solid: true, desk: d });
+      if (!d.twin) this.items.push({ kind: 'desk', x: d.x, y: d.y, w: d.w, d: d.d, depth: d.x + d.w / 2 + d.y + d.d + 2, solid: true, desk: d });
     }
     // The boss desk: only the Claude labelled boss = true in agents.toml sits there.
     this.bossDeskIdx = this.desks.length;
@@ -657,7 +708,7 @@ class Room {
     const head = this.el.querySelector('.room-head');
     head.querySelector('h2').textContent = machine.title || machine.name;
     head.querySelector('.meta').innerHTML = (machine.machines || []).map((m) => `<span class="mtag"><span class="sym" style="background:${colorOf(m.name)}">${esc(element(m.name).symbol)}</span>${esc(m.title || m.name)} <b>${m.agents.length}</b></span>`).join(' ');
-    head.querySelector('.count').textContent = `${machine.agents.length} Claude(s)`;
+    head.querySelector('.count').textContent = `${machine.agents.length} agent(s)`;
     const agents = machine.online ? machine.agents : [];
     this.ensureDesks(agents.length, machine.racks || machine.machines || [], agents.filter(isVideo).length);
     const seen = new Set();
@@ -1360,8 +1411,10 @@ class Room {
   // RGB strip, keyboard and jog wheel; the Claude sits on the right.
   drawVideoDesk(g, d, t) {
     const idx = this.desks.indexOf(d);
+    // The twin seat shares this desk: its Claude works on the same screens.
+    const tw = this.desks.findIndex((k) => k.twin === d), seats = [idx, tw];
     let bot = null;
-    for (const b of this.bots.values()) if (b.deskIdx === idx && b.seated) bot = b;
+    for (const b of this.bots.values()) if (seats.includes(b.deskIdx) && b.seated && (!bot || bot.deskIdx !== idx)) bot = b;
     const st = bot ? bot.agent.state : null, live = st === 'working' || st === 'delegating';
     box(g, d.x + 1, d.y + d.d - 2, 0, 2, 2, 9, METAL); box(g, d.x + d.w - 3, d.y + d.d - 2, 0, 2, 2, 9, METAL);
     box(g, d.x + 2, d.y + d.d - 1, 2, d.w - 4, 1, 7, '#2b2e3f', '#22253a', '#1b1d29');
@@ -1411,12 +1464,14 @@ class Room {
       face(ph, ph + 0.6, 14, 21, '#ff5c5c');
       if (st === 'error' && Math.floor(t * 3) % 2) face(d.x + 22, d.x + 29, 15, 20, '#e06c75');
     }
-    // Keyboard and jog wheel in front of the Claude.
+    // Keyboard and jog wheel in front of the Claude; a second keyboard
+    // for the twin seat, under the preview monitor.
     box(g, d.x + 36, d.y + 9, 11, 9, 3, 1, '#e5e3ec');
+    if (tw >= 0) box(g, d.x + 9, d.y + 9, 11, 9, 3, 1, '#e5e3ec');
     box(g, d.x + 46, d.y + 9, 3, 3, 11, 1, '#2b2e3f');
     const [jx, jy] = P(d.x + 47.5, d.y + 10.5, 12.5); px(g, jx, jy, live ? '#f0a35e' : '#8d90a8');
     // Machine flag on the timeline monitor.
-    const owner = [...this.bots.values()].find((b) => b.deskIdx === idx && !b.leaving);
+    const owner = [...this.bots.values()].find((b) => seats.includes(b.deskIdx) && !b.leaving);
     if (owner) { const [fx, fy] = P(d.x + 16, d.y + 2, 22); rect(g, fx, fy - 4, 1, 5, '#2b2e3f'); rect(g, fx + 1, fy - 4, 3, 2, colorOf(owner.agent.machine)); }
   }
 
@@ -1873,17 +1928,26 @@ class Room {
     box(g, x, it.y, 0, w, it.d, 42, '#2b2e3f', '#23263a', '#1a1c2a');
     const face = (x0, x1, z0, z1, c) => fillPoly(g, [P(x0, F, z1), P(x1, F, z1), P(x1, F, z0), P(x0, F, z0)], c);
     face(x, x + w, 39, 41, colorOf(m.name));
-    const pace = 2 + busy * 2.5;
+    // Overheating: the host's CPU at 80 % or more (or forced with ?hot, or
+    // ?hot=<machine>). Red LEDs blinking fast, a red glow and smoke.
+    const heat = down ? 0 : rackHeat(m);
+    // About 70 % of the LEDs turn red (always the same ones), the others
+    // keep their usual colour and rhythm.
+    const pace = 2 + busy * 2.5, hotPace = 12 + heat * 8;
+    const red = (key) => heat > 0 && hash('led' + m.name + key) % 100 < 70;
+    const ok = (c, key) => red(key) ? (Math.sin(t * 9 + x + (hash(key) % 7)) > 0 ? '#ff3b3b' : '#6a1616') : c;
     slots.forEach((kind, row) => {
       const z = 6 + row * 5;
       switch (kind) {
         case 'srv': {
           face(x + 1, x + w - 1, z, z + 3, '#30344a');
           for (let k = 0; k < 4; k++) {
-            const on = Math.sin(t * pace + row * 1.7 + k * 2.1) > 0.2;
+            const hot = red('s' + row + '-' + k);
+            const on = Math.sin(t * (hot ? hotPace : pace) + row * 1.7 + k * 2.1) > 0.2;
             const [sx, sy] = P(x + 3 + k * 2, F, z + 2);
             // A machine that is down: all dark, one slow red light.
             if (down) px(g, sx, sy, row === 0 && k === 0 && Math.floor(t) % 2 ? '#e06c75' : '#2a2c3a');
+            else if (hot) px(g, sx, sy, on ? '#ff3b3b' : '#5a1418');
             else px(g, sx, sy, on ? (k === 3 ? '#f0a35e' : '#7ee08a') : '#28553a');
           }
           break;
@@ -1901,7 +1965,7 @@ class Room {
             g.drawImage(this.canvas, ax + (sw2 - dw) / 2, ay + (sh - dh) / 2, dw, dh);
             g.imageSmoothingEnabled = sm;
           }
-          const [lx, ly] = P(x + w - 2, F, z); fine(g, lx, ly, 0.5, 0.5, down ? '#e06c75' : '#7ee08a');
+          const [lx, ly] = P(x + w - 2, F, z); fine(g, lx, ly, 0.5, 0.5, down ? '#e06c75' : ok('#7ee08a', 'scr' + row));
           break;
         }
         case 'arch': {
@@ -1937,22 +2001,29 @@ class Room {
             // Tiny Arch logo in the top-right corner of the screen.
             for (const [lx, ly] of [[1, 0], [0, 1], [1, 1], [2, 1], [0, 2], [2, 2]]) dot(W2 - 5 + lx, 3 + ly, '#1793D1');
           }
-          const [lx, ly] = P(x + w - 2, F, z); fine(g, lx, ly, 0.5, 0.5, down ? '#e06c75' : '#7ee08a');
+          const [lx, ly] = P(x + w - 2, F, z); fine(g, lx, ly, 0.5, 0.5, down ? '#e06c75' : ok('#7ee08a', 'scr' + row));
           break;
         }
         case 'fan2': break; // second half of the fan module, drawn by 'fan'
         case 'fan': {
           face(x + 1, x + w - 1, z, z + 8, '#262a3c');
-          const [cx, cy] = P(x + w / 2, F, z + 4);
+          // Overheating: the fan races (and rattles a little in its frame).
+          const shake = heat ? Math.sin(t * 53) * 0.4 * heat : 0;
+          const [cx0, cy0] = P(x + w / 2, F, z + 4), cx = cx0 + shake, cy = cy0 + (heat ? Math.cos(t * 41) * 0.3 * heat : 0);
           for (let gy = -3.5; gy <= 3.5; gy += 1) fine(g, cx - 5, cy + gy, 10, 0.5, '#20232f'); // grille
           for (let a2 = 0; a2 < Math.PI * 2; a2 += 0.2) fine(g, cx + Math.cos(a2) * 3.5, cy + Math.sin(a2) * 3.5, 0.5, 0.5, '#5a6078');
-          const spin = down ? 0 : t * (6 + busy * 4);
-          for (let b2 = 0; b2 < 5; b2++) {
-            const ang = spin + b2 * Math.PI * 2 / 5;
-            for (let r = 0.8; r < 3.2; r += 0.4) fine(g, cx + Math.cos(ang + r * 0.35) * r, cy + Math.sin(ang + r * 0.35) * r, 0.5, 0.5, '#9aa0b8');
+          const spin = down ? 0 : heat ? t * (40 + heat * 40) : t * (6 + busy * 4);
+          if (heat) { g.globalAlpha = 0.35; for (let a2 = 0; a2 < Math.PI * 2; a2 += 0.25) for (let r = 1.2; r < 3.2; r += 0.9) fine(g, cx + Math.cos(a2) * r, cy + Math.sin(a2) * r, 0.5, 0.5, '#7a8098'); g.globalAlpha = 1; } // blur disc
+          for (const [lag, al] of heat ? [[0, 1], [0.12, 0.45], [0.24, 0.2]] : [[0, 1]]) {
+            g.globalAlpha = al;
+            for (let b2 = 0; b2 < 5; b2++) {
+              const ang = spin - lag + b2 * Math.PI * 2 / 5;
+              for (let r = 0.8; r < 3.2; r += 0.4) fine(g, cx + Math.cos(ang + r * 0.35) * r, cy + Math.sin(ang + r * 0.35) * r, 0.5, 0.5, '#9aa0b8');
+            }
           }
+          g.globalAlpha = 1;
           fine(g, cx - 0.5, cy - 0.5, 1, 1, '#c8ccd8');
-          for (const lx of [x + 2, x + w - 2.5]) { const [sx, sy] = P(lx, F, z + 7); fine(g, sx, sy, 0.5, 0.5, down ? '#2a2c3a' : Math.sin(t * 3 + lx) > 0 ? '#7ee08a' : '#28553a'); }
+          for (const lx of [x + 2, x + w - 2.5]) { const [sx, sy] = P(lx, F, z + 7); fine(g, sx, sy, 0.5, 0.5, down ? '#2a2c3a' : red('fan' + lx) ? ok('', 'fan' + lx) : Math.sin(t * 3 + lx) > 0 ? '#7ee08a' : '#28553a'); }
           break;
         }
         case 'gpu': {
@@ -1961,7 +2032,7 @@ class Room {
           for (const fx of [x + 4, x + w - 4]) {
             const [cx, cy] = P(fx, F, z + 1.5);
             for (let a2 = 0; a2 < Math.PI * 2; a2 += 0.4) fine(g, cx + Math.cos(a2) * 1.6, cy + Math.sin(a2) * 1.6, 0.5, 0.5, '#4a4f63');
-            const ang = down ? 0 : t * (8 + busy * 5);
+            const ang = down ? 0 : heat ? t * (45 + heat * 40) : t * (8 + busy * 5);
             for (const s2 of [0, Math.PI]) fine(g, cx + Math.cos(ang + s2) * 0.9, cy + Math.sin(ang + s2) * 0.9, 0.5, 0.5, '#9aa0b8');
           }
           if (!down) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.25 + 0.15 * Math.sin(t * 2); const [gx, gy] = P(x + 0.5, F, z + 4); fine(g, gx, gy, w - 1, 1.5, '#1793D1'); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
@@ -1974,7 +2045,7 @@ class Room {
             face(bx0, bx0 + 2.3, z + 0.5, z + 3, '#4a4e63');
             const [lx, ly] = P(bx0 + 1.6, F, z + 1);
             const on = Math.sin(t * (3 + busy * 3) + row * 2.3 + k * 1.1) > 0.3;
-            fine(g, lx, ly, 0.5, 0.5, down ? '#2a2c3a' : on ? '#5ad1ff' : '#1f4a5e');
+            fine(g, lx, ly, 0.5, 0.5, down ? '#2a2c3a' : red('nas' + row + k) ? (Math.sin(t * hotPace + k) > 0 ? '#ff3b3b' : '#5a1418') : on ? '#5ad1ff' : '#1f4a5e');
           }
           break;
         }
@@ -1993,6 +2064,7 @@ class Room {
         }
       }
     });
+    if (heat) this.drawRackHeat(g, it, t, heat, rackCPU(m) >= 85);
     // NAS: a few cables, from one bay to another and down to the floor.
     if (rackKind(m) === 'nas') {
       const sw = Math.sin(t * 0.9) * 0.4;
@@ -2013,6 +2085,36 @@ class Room {
         if (plug) { const e = pts[pts.length - 1], [sx, sy] = P(e[0], e[1], e[2]); fine(g, sx - 0.5, sy, 1.5, 2, '#cfd3e0'); }
       }
     }
+  }
+
+  // An overheating rack: a pulsing red glow on its front and on the floor,
+  // and smoke puffing out of its top, drifting and fading as it rises.
+  // heat goes from 0.4 (80 % CPU) to 1 (100 %).
+  drawRackHeat(g, it, t, heat, smoke) {
+    const x = it.x, w = it.w, F = it.y + it.d;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = (0.12 + 0.1 * Math.sin(t * 6)) * heat;
+    fillPoly(g, [P(x, F, 40), P(x + w, F, 40), P(x + w, F, 2), P(x, F, 2)], '#ff2020');
+    g.globalAlpha = (0.1 + 0.06 * Math.sin(t * 6)) * heat;
+    fillPoly(g, [P(x - 3, F, 0), P(x + w + 3, F, 0), P(x + w + 5, F + 6, 0), P(x - 5, F + 6, 0)], '#ff2020');
+    g.globalCompositeOperation = 'source-over';
+    // Smoke (from 85 % CPU): puffs on a loop, more and denser as the heat rises.
+    const n = smoke ? Math.round(5 + heat * 7) : 0;
+    for (let i = 0; i < n; i++) {
+      const seed = hash('smoke' + it.x + i) % 1000 / 1000;
+      const p = (t * (0.22 + seed * 0.1) + i / n) % 1;
+      const sx0 = x + 2 + seed * (w - 4), sy0 = it.y + it.d / 2;
+      const drift = Math.sin(t * 0.8 + i * 1.9) * 2 * p + p * p * 6;
+      const [cx, cy] = P(sx0 + drift, sy0, 42 + p * 34);
+      const r = 1.2 + p * 4.5 * (0.7 + heat * 0.5);
+      g.globalAlpha = Math.min(1, p * 6) * (1 - p) * (0.35 + heat * 0.35);
+      g.fillStyle = p < 0.25 ? '#4a4c56' : p < 0.6 ? '#6e717c' : '#9a9ca6';
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#b8bac4';
+      g.beginPath(); g.arc(cx - r * 0.3, cy - r * 0.3, r * 0.45, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
   }
 
   drawLamps(g) {
@@ -2118,7 +2220,9 @@ class Room {
       if (!day.off) this.drawLampGlow(g);
       g.globalCompositeOperation = 'lighter';
       for (const d of this.desks) {
-        const occupied = [...this.bots.values()].some((b) => b.deskIdx === this.desks.indexOf(d) && b.seated);
+        if (d.twin) continue; // its glow comes from the shared desk
+        const seats = [this.desks.indexOf(d), this.desks.findIndex((k) => k.twin === d)];
+        const occupied = [...this.bots.values()].some((b) => seats.includes(b.deskIdx) && b.seated);
         if (!occupied) continue;
         const [sx, sy] = P(d.x + (d.video ? 6 : 6), d.y + 5, 17);
         g.globalAlpha = day.off ? 0.2 : 0.12; rect(g, sx - 3, sy - 6, d.video ? 34 : 14, 12, d.video ? '#9b6fe0' : '#5a8fe0'); g.globalAlpha = 1;
@@ -2168,7 +2272,7 @@ class Room {
   // panel tells his story, one chant every few seconds. Real HTML text over
   // the canvas (canvas text gets mangled by the pixelated scaling).
   drawLore() {
-    const cam = this.cam, on = showcase && showcase.room === this && cam && cam.z > 1.05;
+    const cam = this.cam, on = showcase && showcase.room === this && !showcase.rack && cam && cam.z > 1.05;
     let el = this.loreEl;
     if (!on) { if (el) { el.style.opacity = '0'; el.dataset.i = ''; } return; }
     if (!el) {
@@ -2195,12 +2299,14 @@ class Room {
   // Nintendogs-style: the view glides to it (exponential ease) and back out
   // when the card closes.
   updateCamera(dt) {
-    const show = showcase && showcase.room === this && this.emperor;
-    const bot = show ? null : this.zoomBot();
+    const rack = this.zoomRack();
+    const show = !rack && showcase && showcase.room === this && this.emperor;
+    const bot = show || rack ? null : this.zoomBot();
     let bb = bot && bot.bbox;
     if (show) { const [x, y, w, h] = this.emperorRect(4); bb = { x, y: y + 4, w, h }; }
+    if (rack) bb = this.rackRect(rack);
     const cam = this.cam || (this.cam = { z: 1, x: LW / 2, y: LH / 2 });
-    const tz = bb ? ZOOM : 1, tx = bb ? bb.x + bb.w / 2 : cam.x, ty = bb ? bb.y + bb.h / 2 - 4 : cam.y;
+    const tz = rack ? RACK_ZOOM : bb ? ZOOM : 1, tx = bb ? bb.x + bb.w / 2 : cam.x, ty = bb ? bb.y + bb.h / 2 - 4 : cam.y;
     const a = 1 - Math.exp(-dt * 5);
     // Painting spotlights fade in and out with the zoom.
     this.showK = (this.showK || 0) + ((show ? 1 : 0) - (this.showK || 0)) * (1 - Math.exp(-dt * 4));
@@ -2209,6 +2315,28 @@ class Room {
     if (Math.abs(cam.z - tz) < 0.002) cam.z = tz;
   }
   zoomBot() { return inspected && inspected.room === this ? this.bots.get(inspected.id) : null; }
+  // Clicked server rack (showcase.rack is the machine's name), or null.
+  zoomRack() {
+    if (!showcase || showcase.room !== this || !showcase.rack) return null;
+    return this.items.find((it) => it.kind === 'rack' && it.machine && it.machine.name === showcase.rack) || null;
+  }
+  // Screen box of a rack (its smoke included when it smokes).
+  rackRect(it) {
+    const top = 42 + (rackCPU(it.machine) >= 85 && it.machine.online !== false ? 22 : 4);
+    const pts = [P(it.x, it.y + it.d, 0), P(it.x + it.w, it.y + it.d, 0), P(it.x, it.y, top), P(it.x + it.w, it.y, top), P(it.x + it.w, it.y + it.d, top), P(it.x, it.y + it.d, top)];
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
+  onRack(e) {
+    const [x, y] = this.toLogical(e);
+    for (const it of this.items) {
+      if (it.kind !== 'rack') continue;
+      const r = this.rackRect({ ...it, machine: { ...it.machine, cpu: 0 } });
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return it;
+    }
+    return null;
+  }
   // Visible part of the office, in logical pixels, snapped to buffer pixels
   // so the pixel art does not shimmer while the camera moves.
   view() {
@@ -2222,9 +2350,16 @@ class Room {
   drawZoomLabel(c, s) {
     const show = showcase && showcase.room === this, bot = show ? null : this.zoomBot(), cam = this.cam;
     if ((!bot && !show) || !cam || cam.z < 1.05) return;
-    const a = bot ? bot.agent : { machine: '' }, info = bot ? STATES[a.state] || STATES.idle : { color: '#d4a93a' };
-    const name = show ? 'Clawd I franchissant le Grand-Saint-Bernard' : a.label?.name || a.name;
-    const sub = show ? "d'après Jacques-Louis David, 1801" : info.label + (a.tool ? ' · ' + toolLabel(a) : '');
+    const rack = this.zoomRack(), rm = rack ? rack.machine : null;
+    if (show && showcase.rack && !rack) return;
+    const a = bot ? bot.agent : { machine: rm ? rm.name : '' };
+    const cpu = rm ? rackCPU(rm) : null, down = rm && rm.online === false;
+    const info = bot ? STATES[a.state] || STATES.idle
+      : rm ? { color: down ? '#6c7488' : cpu >= 85 ? '#ff3b3b' : cpu >= 80 ? '#f0a35e' : '#7ee08a' } : { color: '#d4a93a' };
+    const nAg = rm ? (rm.agents || []).length : 0;
+    const name = rm ? `Serveur ${rm.title || rm.name}` : show ? 'Clawd I franchissant le Grand-Saint-Bernard' : a.label?.name || a.name;
+    const sub = rm ? [down ? 'hors ligne' : typeof cpu === 'number' ? `CPU ${cpu} %${cpu >= 85 ? ' · il fume !' : cpu >= 80 ? ' · il chauffe' : ''}` : 'CPU inconnu', rm.role, down ? '' : `${nAg} agent${nAg > 1 ? 's' : ''}`].filter(Boolean).join(' · ')
+      : show ? "d'après Jacques-Louis David, 1801" : info.label + (a.tool ? ' · ' + toolLabel(a) : '');
     c.save();
     c.globalAlpha = Math.min(1, (cam.z - 1) / (ZOOM - 1));
     const f1 = Math.round(20 * s), f2 = Math.round(13 * s), pad = Math.round(10 * s), m = Math.round(14 * s);
@@ -2267,6 +2402,7 @@ class Room {
       inspect(this, b); b.pet = b.t || 0; // he hops, a heart pops up
     }
     else if (this.onPainting(e)) { closeInspector(); showcase = { room: this, t0: performance.now() }; } // spotlights on CLAWD I
+    else if (this.onRack(e)) { const it = this.onRack(e); closeInspector(); showcase = { room: this, rack: it.machine.name, t0: performance.now() }; } // zoom on a server
     else if (!talkState.open) { closeInspector(); showcase = null; } // clicked the floor
   }
 }
@@ -2311,7 +2447,9 @@ function moment(name) {
   }
   return momentCache[name];
 }
-function preloadMoments() { for (const list of Object.values(MOMENTS)) for (const n of list) moment(n); }
+function preloadMoments(prefix = '') {
+  for (const list of Object.values(MOMENTS)) for (const n of list) moment(prefix + n);
+}
 // Draws a sticker frame with the Clawd's feet at (sx, sy).
 function drawMoment(g, an, sx, sy, ms) {
   let r = ms % an.total, f = 0;
@@ -2322,6 +2460,16 @@ function drawMoment(g, an, sx, sy, ms) {
     if (k >= 0) { g.fillStyle = an.colors[k]; g.fillRect(x0 + (i % an.w), y0 + Math.floor(i / an.w), 1, 1); }
   }
   return { x: x0, y: y0 + an.top, w: an.w, h: an.h - an.top };
+}
+
+// How hot a rack runs (red LEDs, racing fan from 80 %, smoke from 85 %): 0 below 80 % CPU, then 0.4 (80 %) to 1 (100 %).
+// ?hot forces every rack to 95 %, ?hot=<machine> only that one.
+const HOT = new URLSearchParams(location.search).get('hot');
+function rackCPU(m) { return HOT !== null && (HOT === '' || HOT === m.name) ? 95 : m.cpu; }
+function rackHeat(m) {
+  const cpu = rackCPU(m);
+  if (typeof cpu !== 'number' || cpu < 80) return 0;
+  return 0.4 + 0.6 * Math.min(1, (cpu - 80) / 20);
 }
 
 // Special rack fronts, from the machine's role in agents.toml.
@@ -2492,6 +2640,8 @@ function chirp(id) {
 
 // Zoom factor when a Claude is clicked.
 const ZOOM = 2;
+// Zoom factor on a clicked server rack (smaller than a Claude's surroundings).
+const RACK_ZOOM = 3;
 // A small pixel heart centred on x, bottom at y.
 function drawHeart(g, x, y, alpha) {
   const rows = ['.X.X.', 'XXXXX', 'XXXXX', '.XXX.', '..X..'];
@@ -2517,6 +2667,12 @@ class Bot {
   }
 
   setAgent(a) {
+    // A resumed session can reappear while its goodbye is still playing.
+    if (this.leaving) {
+      this.leaving = this.fading = false;
+      this.mom = this.momPending = this.act = null;
+      this.path = [];
+    }
     const prev = this.agent, prevState = prev.state;
     this.agent = a;
     if (a.state === 'working' && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(a.tool || '') && (a.tool !== prev.tool || a.file !== prev.file)) this.room.printPending = true;
@@ -2535,7 +2691,15 @@ class Bot {
     this.x = p.x; this.y = p.y; this.alpha = 1;
   }
 
-  leave() { if (!this.leaving) { this.leaving = true; this.act = null; this.path = []; this.release(); if (this.alpha > 0.5) this.momPending = 'bye'; } }
+  leave() {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.act = this.mom = null;
+    this.cheerPending = this.helloOnArrival = false;
+    this.path = [];
+    this.release();
+    this.momPending = this.alpha > 0.5 ? 'bye' : null;
+  }
 
   // Which kind of moment fits what this Claude is doing right now.
   momentKind() {
@@ -2548,7 +2712,8 @@ class Bot {
   }
 
   startMoment(kind, t) {
-    const name = pick(MOMENTS[kind] || MOMENTS.idle), an = moment(name);
+    const name = pick(MOMENTS[kind] || MOMENTS.idle);
+    const an = moment(this.agent.provider === 'codex' ? 'codex/' + name : name);
     if (!an) return false;
     const loops = an.total < 3500 ? 2 : 1;
     this.mom = { name, an, t0: t, until: t + Math.min(9, Math.max(3, (an.total * loops) / 1000)) };
@@ -2630,9 +2795,15 @@ class Bot {
       this.chat = partner; partner.chat = this;
       this.conv = partner.conv = { lines: pickDialogue(room, this, partner), start: null, a: this.id };
       const side = partner.x > 30 ? -10 : 10;
+      // A partner on the couch, a bean bag or a bench stays seated (same
+      // height, same spot): the visitor stands on the floor in front of it,
+      // never inside the furniture, where it would be drawn hidden.
+      const sat = ['couch', 'read', 'game', 'bench'].includes(partner.act.kind);
       // Long safety timeouts: the real end is set when the talk starts.
-      partner.face = side < 0 ? -1 : 1; partner.act = { kind: 'chat', until: t + 30 };
-      this.goTo({ x: partner.x + side, y: partner.y + 2 }, { kind: 'chat', dur: 30, face: side < 0 ? 1 : -1 });
+      if (sat) partner.act = { kind: 'chat', until: t + 30, seat: true, z: partner.z, poi: partner.act.poi };
+      else { partner.face = side < 0 ? -1 : 1; partner.act = { kind: 'chat', until: t + 30 }; }
+      const spot = sat ? room.randomFree({ x: partner.x + side, y: partner.y + 10 }, 2) : { x: partner.x + side, y: partner.y + 2 };
+      this.goTo(spot, { kind: 'chat', dur: 30, face: sat ? 1 : side < 0 ? 1 : -1 });
       return;
     }
     if (Math.random() < 0.35 && this.leisure(t, h)) return;
@@ -2768,7 +2939,7 @@ class Bot {
     // A seated Claude plays its moment in front of its desk: sort it there.
     if (this.mom && this.seated) { const d = this.room.desks[this.deskIdx]; if (d) return d.y + d.d + 4.5; }
     // On the couch the Claude sits on top of it: draw after the couch.
-    const onCouch = this.act && !this.act.pending && !this.path.length && ['couch', 'sleep', 'read', 'game', 'bench'].includes(this.act.kind);
+    const onCouch = this.act && !this.act.pending && !this.path.length && (['couch', 'sleep', 'read', 'game', 'bench'].includes(this.act.kind) || this.act.seat);
     return this.y + (onCouch ? 30 : 0.5);
   }
 
@@ -2801,6 +2972,7 @@ class Bot {
       case 'board': return 'draw';
       case 'cheer': return 'hop';
       case 'couch': case 'read': case 'bench': return 'sit';
+      case 'chat': return a.seat ? 'sit' : 'stand';
       case 'game': return 'type';
       case 'arcade': return 'play';
       case 'ping': return 'swing';
@@ -2842,7 +3014,7 @@ class Bot {
     const panic = this.agent.limited && !this.leaving, flee = this.act && this.act.kind === 'flee';
     const bt = task && bossPose(task, t + this.seed);
     const face = pt < 1.5 ? 0 : spin ? [1, 0, -1, 0][Math.floor(t * 10) % 4] : bt?.face ?? this.staring() ?? this.face;
-    this.bbox = drawClawd(g, sx, sy - hop, { pose, t: t + this.seed, face, seed: this.seed, tint, noShadow: this.seated || hop > 0, arms: bt?.arms,
+    this.bbox = drawClawd(g, sx, sy - hop, { codex: this.agent.provider === 'codex', pose, t: t + this.seed, face, seed: this.seed, tint, noShadow: this.seated || hop > 0, arms: bt?.arms,
       eyes: bt?.eyes ?? ((st === 'thinking' && this.seated) || (this.act && this.act.kind === 'admire' && !this.act.pending && !this.path.length) ? 'up' : undefined), boss: this.boss, tie: this.agent.label?.tie, panic });
     if (task && !panic) drawBossProps(g, task, this.bbox.x + 1, this.bbox.y + (this.bbox.h - 9), t + this.seed, bt);
     this.screen = [sx, sy];
@@ -2873,7 +3045,7 @@ class Bot {
       for (let k = 0; k < 2; k++) {
         const ang = t * 1.6 + k * Math.PI;
         const [mx, my] = P(this.x + Math.cos(ang) * 16, this.y + 8 + Math.sin(ang) * 10);
-        drawMiniClawd(g, mx, my, t + k);
+        drawMiniClawd(g, mx, my, t + k, this.agent.provider === 'codex');
       }
     }
     if (st === 'error' && this.seated) {
@@ -2939,6 +3111,7 @@ function toolLabel(a) {
 }
 
 // ─── inspector (big sticker animation + details) ────────────────────────
+const CODEX_STICKERS = { idle: 'coffee', working: 'todo', thinking: 'thinking', waiting: 'proceed', sleeping: 'sleep', error: 'error', delegating: 'subagents' };
 const stickerCache = {};
 async function sticker(state) {
   if (!stickerCache[state]) stickerCache[state] = fetch(`sprites/${state}.json`).then((r) => r.json()).catch(() => null);
@@ -2975,7 +3148,7 @@ function renderInspector() {
     ['nom', a.label?.name || a.name], ['rôle', a.label?.boss ? '👑 chef · ' + (a.label?.role || '') : a.label?.role], ['service', a.label?.service], ['machine', m.title || m.name],
     ['état', `<span style="color:${info.color}">■</span> ${info.label}`], ['outil', a.tool], ['fichier', a.file],
     ['attend', a.waiting_for], ['limite', a.limited ? 'atteinte' + (a.limit_resets ? ' · reprise ' + new Date(a.limit_resets).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '') : ''], ['depuis', a.since ? age(Date.now() - Date.parse(a.since)) : ''], ['session', a.name],
-    ['dossier', a.cwd], ['version', a.version],
+    ['agent', a.provider === 'codex' ? 'Codex' : 'Claude Code'], ['dossier', a.cwd], ['version', a.version],
   ];
   // Always-on agents (a "talk" command in agents.toml) are on a permanent
   // contract; everyone else comes and goes.
@@ -3036,7 +3209,7 @@ function talkHead() {
   if (a) {
     const info = STATES[a.state] || STATES.idle, m = (lastView?.machines || []).find((x) => x.name === a.machine);
     $t('talk-name').textContent = a.label?.name || a.name;
-    $t('talk-meta').innerHTML = `· ${esc(m?.title || a.machine)} · <span style="color:${info.color}">■</span> ${esc(info.label)}${a.tool ? ' · ' + esc(toolLabel(a)) : ''}`;
+    $t('talk-meta').innerHTML = `· ${a.provider === 'codex' ? 'Codex' : 'Claude'} · ${esc(m?.title || a.machine)} · <span style="color:${info.color}">■</span> ${esc(info.label)}${a.tool ? ' · ' + esc(toolLabel(a)) : ''}`;
   } else $t('talk-meta').textContent = '· parti';
 }
 function talkStatus(msg, bad) { const el = $t('talk-status'); el.textContent = msg; el.classList.toggle('bad', !!bad); }
@@ -3053,7 +3226,7 @@ function showAuth(err) {
 async function refreshTalk() {
   if (!talkState.open || document.hidden || talkState.busy || !$t('talk-auth').classList.contains('hidden')) return;
   talkHead();
-  if (!talkBot()) { talkStatus('ce Claude est parti', true); talkCanType(false); clearInterval(talkState.timer); return; }
+  if (!talkBot()) { talkStatus('cet agent est parti', true); talkCanType(false); clearInterval(talkState.timer); return; }
   if (!talkToken()) { showAuth(); return; }
   talkState.busy = true;
   const tab = talkState.tab;
@@ -3302,7 +3475,7 @@ function renderConversation(msgs, live) {
       out.push(`<div class="msg user"><div class="who">Toi · ${hhmm(m.time)}</div>${long ? `<details><summary>${esc(firstLine(txt, 140))}</summary><div class="md">${miniMd(txt)}</div></details>` : `<div class="md">${miniMd(txt)}</div>`}</div>`);
       return;
     }
-    if (m.role === 'assistant') out.push(`<div class="msg assistant"><div class="who">Claude · ${hhmm(m.time)}</div><div class="md">${miniMd(m.text)}</div></div>`);
+    if (m.role === 'assistant') out.push(`<div class="msg assistant"><div class="who">${talkBot()?.agent.provider === 'codex' ? 'Codex' : 'Claude'} · ${hhmm(m.time)}</div><div class="md">${miniMd(m.text)}</div></div>`);
   });
   if (shellCmd) out.push(renderStep(shellCmd, false));
   flush(true);
@@ -3358,7 +3531,9 @@ function age(ms) {
 async function drawSticker(t) {
   if (!inspected) return;
   const bot = inspected.room.bots.get(inspected.id); if (!bot) return;
-  const an = bot.mom ? bot.mom.an : await sticker(bot.agent.state); if (!an) return;
+  const a = bot.agent;
+  const an = bot.mom?.an || (a.provider === 'codex' ? moment('codex/' + (CODEX_STICKERS[a.state] || 'coffee')) : await sticker(a.state));
+  if (!an || inspected?.id !== bot.id) return;
   if (!an.total) { an.total = an.delays.reduce((a, b) => a + b, 0); }
   let ms = (t * 1000) % an.total, f = 0;
   while (ms >= an.delays[f]) { ms -= an.delays[f]; f++; }
@@ -3369,41 +3544,71 @@ async function drawSticker(t) {
 }
 
 // ─── activity feed ──────────────────────────────────────────────────────
+// The server keeps the journal (GET /journal), so it survives a reload and
+// records what happens while no page is open: it is loaded once at start.
+// Live lines come from comparing the views here (which also serves ?demo).
 const feedEl = document.getElementById('feed');
+const FEED_MAX = 400;
 let lastView = null;
-function log(color, msg) {
+// log adds a line: on top when it just happened, at the bottom for history.
+function log(color, msg, machine, at) {
   const li = document.createElement('li');
-  li.className = 'new'; li.style.borderLeftColor = color;
-  const d = new Date();
-  li.innerHTML = `<span class="t">${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</span><span class="m">${msg}</span>`;
-  feedEl.prepend(li);
-  while (feedEl.children.length > 80) feedEl.lastChild.remove();
+  if (!at) li.className = 'new';
+  li.style.borderLeftColor = color;
+  const d = at || new Date(), p2 = (n) => String(n).padStart(2, '0');
+  const day = d.toDateString() === new Date().toDateString() ? '' : `<small>${p2(d.getDate())}/${p2(d.getMonth() + 1)}</small>`;
+  li.innerHTML = `<span class="t">${p2(d.getHours())}:${p2(d.getMinutes())}${day}</span><span class="m">${machine ? `<span class="srv" style="background:${colorOf(machine)}" title="${esc(machine)}"></span>` : ''}${msg}</span>`;
+  li.title = d.toLocaleString('fr-FR');
+  if (at) feedEl.append(li); else feedEl.prepend(li);
+  while (feedEl.children.length > FEED_MAX) feedEl.lastChild.remove();
+}
+// feedEvent writes one journal event {kind, machine, title, agent}.
+function feedEvent(ev, at) {
+  const a = ev.agent, m = ev.machine, c = STATES[a?.state]?.color || '#888';
+  const who = a ? `<b>${esc(a.label?.name || a.name)}</b> <span style="color:var(--dim)">@${esc(m)}</span>` : `<b>${esc(ev.title || m)}</b>`;
+  const line = {
+    online: ['#a3be8c', 'est en ligne'], offline: ['#e06c75', 'est hors ligne'],
+    arrive: ['#a3be8c', 'arrive au bureau'], leave: ['#6c7488', 'quitte le bureau'],
+    limit: ['#ff4040', "a atteint sa limite d'usage"], unlimit: ['#46ff86', 'peut de nouveau travailler (limite levée)'],
+    tool: [c, a && '⚙ ' + esc(toolLabel(a))],
+    waiting: [c, 'attend ton input' + (a?.waiting_for ? ' (' + esc(a.waiting_for) + ')' : '')],
+    error: [c, 'a pris une erreur'], delegating: [c, 'lance des sous-agents'],
+    idle: [c, 'a fini son tour, pause café'], sleeping: [c, "s'endort sur le canapé"],
+  }[ev.kind];
+  if (line) log(line[0], `${who} ${line[1]}`, m, at);
+}
+function loadJournal() {
+  fetch('journal', { cache: 'no-store' }).then((r) => r.json()).then((evs) => {
+    for (let i = evs.length - 1; i >= 0; i--) { try { feedEvent(evs[i], new Date(evs[i].t)); } catch (e) { console.warn(e); } }
+  }).catch(() => {});
 }
 function diffFeed(view) {
+  assignMachineColors(view.machines.map((m) => m.name)); // the feed's server dots need them
   const prev = new Map();
   if (lastView) for (const m of lastView.machines) for (const a of m.agents) prev.set(m.name + '/' + a.session_id, a);
   const prevOnline = new Map((lastView?.machines || []).map((m) => [m.name, m.online]));
   for (const m of view.machines) {
-    if (lastView && prevOnline.has(m.name) && prevOnline.get(m.name) !== m.online)
-      log(m.online ? '#a3be8c' : '#e06c75', `<b>${esc(m.title || m.name)}</b> ${m.online ? 'est en ligne' : 'est hors ligne'}`);
+    const say = (kind, agent) => feedEvent({ kind, machine: m.name, title: m.title, agent });
+    if (!lastView || !prevOnline.has(m.name)) continue;
+    const was = prevOnline.get(m.name);
+    if (was !== m.online) say(m.online ? 'online' : 'offline');
+    if (!was || !m.online) continue; // its Claudes did not arrive or leave: we just lost sight of them
     for (const a of m.agents) {
-      const who = `<b>${esc(a.label?.name || a.name)}</b> <span style="color:var(--dim)">@${esc(m.name)}</span>`;
-      const p = prev.get(m.name + '/' + a.session_id), c = STATES[a.state]?.color || '#888';
-      if (!lastView) continue;
-      if (!p) { log('#a3be8c', `${who} arrive au bureau`); continue; }
-      if (a.limited && !p.limited) log('#ff4040', `${who} a atteint sa limite d'usage`);
-      else if (!a.limited && p.limited) log('#46ff86', `${who} peut de nouveau travailler (limite levée)`);
+      const p = prev.get(m.name + '/' + a.session_id);
+      if (!p) { say('arrive', a); continue; }
+      if (a.limited && !p.limited) say('limit', a);
+      else if (!a.limited && p.limited) say('unlimit', a);
       if (p.state === a.state && p.tool === a.tool && p.file === a.file) continue;
-      if (a.state === 'working' && (p.tool !== a.tool || p.file !== a.file)) log(c, `${who} ⚙ ${esc(toolLabel(a))}`);
-      else if (a.state === 'waiting' && p.state !== 'waiting') log(c, `${who} attend ton input${a.waiting_for ? ' (' + esc(a.waiting_for) + ')' : ''}`);
-      else if (a.state === 'error' && p.state !== 'error') log(c, `${who} a pris une erreur`);
-      else if (a.state === 'delegating' && p.state !== 'delegating') log(c, `${who} lance des sous-agents`);
-      else if (a.state === 'idle' && DESK_STATES.has(p.state)) log(c, `${who} a fini son tour, pause café`);
-      else if (a.state === 'sleeping' && p.state !== 'sleeping') log(c, `${who} s'endort sur le canapé`);
+      if (a.state === 'working' && (p.tool !== a.tool || p.file !== a.file)) say('tool', a);
+      else if (a.state === 'waiting' && p.state !== 'waiting') say('waiting', a);
+      else if (a.state === 'error' && p.state !== 'error') say('error', a);
+      else if (a.state === 'delegating' && p.state !== 'delegating') say('delegating', a);
+      else if (a.state === 'idle' && DESK_STATES.has(p.state)) say('idle', a);
+      else if (a.state === 'sleeping' && p.state !== 'sleeping') say('sleeping', a);
     }
-    if (lastView) for (const [k, a] of prev) if (k.startsWith(m.name + '/') && !m.agents.some((x) => x.session_id === a.session_id) && m.online)
-      log('#6c7488', `<b>${esc(a.label?.name || a.name)}</b> <span style="color:var(--dim)">@${esc(m.name)}</span> quitte le bureau`);
+    for (const [k, a] of prev) if (k.startsWith(m.name + '/') && !m.agents.some((x) => x.session_id === a.session_id)) say('leave', a);
   }
+  if (!lastView && !location.search.includes('demo')) loadJournal();
   lastView = view;
 }
 
@@ -3411,7 +3616,7 @@ function diffFeed(view) {
 function renderStats(view) {
   const online = view.machines.filter((m) => m.online), agents = online.flatMap((m) => m.agents);
   const counts = {}; for (const a of agents) counts[a.state] = (counts[a.state] || 0) + 1;
-  let html = `<span class="chip"><b>${online.length}</b> machine(s)</span><span class="chip"><b>${agents.length}</b> Claude(s)</span>`;
+  let html = `<span class="chip"><b>${online.length}</b> machine(s)</span><span class="chip"><b>${agents.length}</b> agent(s)</span>`;
   for (const [k, v] of Object.entries(STATES)) if (counts[k]) html += `<span class="chip"><span class="dot" style="background:${v.color}"></span><b>${counts[k]}</b> ${v.label}</span>`;
   const lim = agents.filter((a) => a.limited).length;
   html += lim ? `<span class="chip limit-bad">● <b>${lim}</b> en limite</span>` : `<span class="chip limit-ok">usage OK</span>`;
@@ -3433,6 +3638,7 @@ function applyView(view) {
   assignMachineColors(view.machines.map((m) => m.name));
   // Everyone works in the same office: merge the Claudes of every machine.
   const online = view.machines.filter((m) => m.online);
+  if (!('codex/coffee' in momentCache) && online.some(m => m.agents.some(a => a.provider === 'codex'))) preloadMoments('codex/');
   const office = {
     name: 'office', title: 'Le bureau', online: true, machines: online, all: view.machines,
     // Racks: every online machine, plus any machine whose daemon answered
@@ -3547,9 +3753,9 @@ function demo() {
   conn.textContent = 'démo'; conn.className = 'conn ok';
   const tools = [['Edit', 'main.go'], ['Read', 'README.md'], ['Bash', ''], ['Write', 'mail.js'], ['Grep', 'src'], ['Edit', 'calendar.ts']];
   const mk = (name, n) => Array.from({ length: n }, (_, i) => {
-    const vid = i % 3 === 0;
-    return { session_id: `${name}-${i}`, name: `${name}-${i}`, cwd: vid ? '/home/u/film' : '/home/u/acme', project: vid ? 'film' : 'acme', state: 'idle',
-      label: { name: (vid ? 'Film' : pick(['API', 'Démo', 'Mail', 'Agenda', 'Core'])) + ' ' + (i + 1), role: vid ? 'montage' : 'acme', service: vid ? 'film' : 'acme' }, since: new Date().toISOString() };
+    const vid = i % 3 === 0, codex = i === 2 || i === 3;
+    return { provider: codex ? 'codex' : undefined, session_id: `${name}-${i}`, name: `${name}-${i}`, cwd: vid ? '/home/u/film' : '/home/u/acme', project: vid ? 'film' : 'acme', state: 'idle',
+      label: { name: (codex ? 'Codex' : vid ? 'Film' : pick(['API', 'Démo', 'Mail', 'Agenda', 'Core'])) + ' ' + (i + 1), role: vid ? 'montage' : 'acme', service: vid ? 'film' : 'acme' }, since: new Date().toISOString() };
   });
   const view = { machines: [
     { name: 'helium', title: 'Helium', ip: '100.64.0.1', role: 'Poste de dev', service: 'acme-dev', self: true, online: true, agents: mk('he', 5).map((a, i) => i === 1 ? { ...a, label: { ...a.label, name: 'Chef', role: 'chef', boss: true } } : a) },

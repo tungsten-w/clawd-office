@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/tungsten-w/clawd-office/internal/claudestate"
+	"github.com/tungsten-w/clawd-office/internal/codexrpc"
 )
 
 // Header carries the token, from the browser to the web server and on to the peer.
@@ -98,8 +99,9 @@ func Authorized(r *http.Request, tokenPath string) (authorized, ok bool) {
 type Service struct {
 	Opts      claudestate.Options
 	TokenPath string
-	Tmux      string // tmux binary, default "tmux"
-	SocketDir string // tmux sockets, default /tmp/tmux-<uid>
+	Tmux      string           // tmux binary, default "tmux"
+	SocketDir string           // tmux sockets, default /tmp/tmux-<uid>
+	Codex     *codexrpc.Client // app-server of this user, nil: Codex only through tmux
 }
 
 var (
@@ -158,6 +160,9 @@ func (s *Service) session(w http.ResponseWriter, r *http.Request) (claudestate.S
 // user. (The process environment is not read: it may hold secrets, and the
 // systemd sandbox forbids it anyway.)
 func (s *Service) pane(ctx context.Context, sess claudestate.Session) (socket, pane string, ok bool) {
+	if sess.NoTerminal {
+		return "", "", false
+	}
 	dir := s.SocketDir
 	if dir == "" {
 		dir = filepath.Join(os.TempDir(), "tmux-"+strconv.Itoa(os.Getuid()))
@@ -209,6 +214,9 @@ func (s *Service) tmux(ctx context.Context, socket string, stdin string, args ..
 type convReply struct {
 	Messages []claudestate.Message `json:"messages"`
 	Tmux     bool                  `json:"tmux"` // can be typed into
+	// Input is how the session can be written to: "tmux" (text and keys),
+	// "codex" (text and Escape, through the Codex app-server) or "".
+	Input string `json:"input"`
 }
 
 func (s *Service) conversation(w http.ResponseWriter, r *http.Request) {
@@ -223,6 +231,11 @@ func (s *Service) conversation(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_, _, rep.Tmux = s.pane(r.Context(), sess)
+	if rep.Tmux {
+		rep.Input = "tmux"
+	} else if id := s.codexThread(sess); id != "" && s.Codex.Loaded(r.Context(), id) {
+		rep.Input = "codex"
+	}
 	writeJSON(w, rep)
 }
 
@@ -261,6 +274,10 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request) {
 	}
 	socket, pane, ok := s.pane(r.Context(), sess)
 	if !ok {
+		if id := s.codexThread(sess); id != "" {
+			s.sendCodex(w, r, id, req)
+			return
+		}
 		http.Error(w, "this session is not running in tmux", http.StatusConflict)
 		return
 	}
@@ -291,6 +308,43 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// codexThread is the app-server thread of a Codex session, "" for others.
+func (s *Service) codexThread(sess claudestate.Session) string {
+	id, ok := strings.CutPrefix(sess.SessionID, "codex-")
+	if !ok || s.Codex == nil {
+		return ""
+	}
+	return id
+}
+
+// sendCodex writes to a Codex thread through the app-server its terminal is
+// attached to. The thread is named by its id, so unlike an inferred terminal
+// this can never reach another session. The thread keeps its own model,
+// sandbox and approval settings.
+func (s *Service) sendCodex(w http.ResponseWriter, r *http.Request, thread string, req sendReq) {
+	var err error
+	switch {
+	case req.Key == "Escape":
+		err = s.Codex.Interrupt(r.Context(), thread)
+	case req.Key != "":
+		http.Error(w, "only Escape can be sent to this Codex session", http.StatusBadRequest)
+		return
+	case strings.TrimSpace(req.Text) != "":
+		err = s.Codex.Send(r.Context(), thread, cleanText(req.Text))
+	default:
+		http.Error(w, "nothing to send", http.StatusBadRequest)
+		return
+	}
+	switch {
+	case errors.Is(err, codexrpc.ErrUnsure):
+		http.Error(w, "codex: "+err.Error(), http.StatusBadGateway)
+	case err != nil: // refused before anything was delivered
+		http.Error(w, "codex: "+err.Error(), http.StatusConflict)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // cleanText drops control characters (an ESC could end the bracketed paste

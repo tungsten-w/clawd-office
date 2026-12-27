@@ -1,11 +1,13 @@
 // Package web serves the pixel-art office in a browser: static files, the
-// Clawd animation data and the aggregated mesh state (/mesh, /mesh/events).
+// Clawd animation data and the aggregated mesh state (/mesh, /mesh/events) and the office journal (/journal).
 package web
 
 import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"path/filepath"
+	"time"
 
 	"github.com/tungsten-w/clawd-office/internal/mesh"
 	"github.com/tungsten-w/clawd-office/internal/sprites"
@@ -14,22 +16,54 @@ import (
 //go:embed static
 var static embed.FS
 
-// Register adds the web routes to mux. talkLocal serves this machine's
-// /talk routes; tokenPath is the shared talk token (see package talk).
-func Register(mux *http.ServeMux, agg *mesh.Aggregator, talkLocal http.Handler, tokenPath string) {
+// Demo serves only artwork and the simulated office. No local or mesh data.
+func Demo() http.Handler {
+	mux := http.NewServeMux()
+	registerAssets(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" && !r.URL.Query().Has("demo") {
+			http.Redirect(w, r, "/?demo", http.StatusFound)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func registerAssets(mux *http.ServeMux) {
 	st, _ := fs.Sub(static, "static")
 	files := http.FileServerFS(st)
 	sp, _ := fs.Sub(sprites.DataFS(), "data")
 	spriteFiles := http.StripPrefix("/sprites/", http.FileServerFS(sp))
 
 	mux.Handle("GET /", noCache(files))
+	mux.HandleFunc("GET /sprites/moments/codex/{name}", func(w http.ResponseWriter, r *http.Request) {
+		data, err := sprites.CodexMoment(r.PathValue("name"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(data)
+	})
 	mux.Handle("GET /sprites/", spriteFiles)
+}
+
+// Register adds the web routes to mux. talkLocal serves this machine's
+// /talk routes; tokenPath is the shared talk token (see package talk).
+func Register(mux *http.ServeMux, agg *mesh.Aggregator, talkLocal http.Handler, tokenPath string) {
+	registerAssets(mux)
 	mux.HandleFunc("GET /mesh", agg.Hub.ServeJSON)
 	mux.Handle("GET /mesh/events", agg.Hub)
 	proxy := talkProxy(agg, talkLocal, tokenPath)
 	mux.HandleFunc("GET /mesh/talk/{machine}/{rest...}", proxy)
 	mux.HandleFunc("POST /mesh/talk/{machine}/{rest...}", proxy)
 	deco := newDecoStore(tokenPath)
+	// The office journal lives next to the decoration. Like /mesh, which it
+	// is derived from, it is open to whoever can open the office.
+	if agg.Journal == nil {
+		agg.Journal = mesh.NewJournal(filepath.Join(filepath.Dir(deco.path), "journal.jsonl"), time.Now())
+	}
+	mux.Handle("GET /journal", agg.Journal)
 	mux.HandleFunc("GET /deco", deco.get)
 	mux.HandleFunc("PUT /deco", deco.put)
 }

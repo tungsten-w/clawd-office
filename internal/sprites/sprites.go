@@ -93,6 +93,11 @@ func loadAll() (map[string]*Anim, error) {
 			return nil, fmt.Errorf("%s: %w", e.Name(), err)
 		}
 		out[a.Name] = a
+		variant, err := decode(codex(r))
+		if err != nil {
+			return nil, err
+		}
+		out["codex/"+a.Name] = variant
 	}
 	return out, nil
 }

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#11121b">
+<title>Dialogue · clawd-office</title>
+<link rel="stylesheet" href="dialogue.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 9' shape-rendering='crispEdges'%3E%3Crect x='2' width='11' height='7' fill='%23d77757'/%3E%3Crect y='3' width='15' height='2' fill='%23d77757'/%3E%3Crect x='5' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='11' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='3' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='5' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='9' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='11' y='7' width='1' height='2' fill='%23d77757'/%3E%3C/svg%3E">
+</head>
+<body>
+<aside class="list" aria-label="Agents">
+  <header>
+    <h1>Dialogue</h1>
+    <a href="../" title="Retour au bureau">Bureau</a>
+    <span id="conn" class="conn" role="status">connexion…</span>
+  </header>
+  <input id="search" type="search" placeholder="Chercher un agent" aria-label="Chercher un agent" autocomplete="off">
+  <nav id="agents"></nav>
+</aside>
+<main class="chat">
+  <div id="empty" class="empty"><p>Choisis un agent pour lire sa conversation et lui écrire.</p></div>
+  <section id="thread" hidden>
+    <header class="head">
+      <button id="back" class="back" aria-label="Retour à la liste">‹</button>
+      <div class="who"><b id="name"></b><span id="meta"></span></div>
+      <button id="stop" class="stop" hidden title="Interrompre ce qu'il fait (Échap)">Interrompre</button>
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="conv" aria-selected="true">Conversation</button>
+        <button role="tab" data-tab="screen" aria-selected="false">Écran</button>
+      </div>
+    </header>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <div id="body" class="talk-body" tabindex="0" aria-label="Conversation"></div>
+    <button id="down" class="down" hidden>↓ Derniers messages</button>
+    <div id="question" class="question" hidden>
+      <div class="q-title">Il attend ta réponse</div>
+      <pre id="q-screen"></pre>
+      <div id="q-options" class="q-options"></div>
+    </div>
+    <div id="keys" class="keys" hidden>
+      <button data-key="Escape">Échap</button><button data-key="Enter">Entrée</button>
+      <button data-key="Up" aria-label="Haut">↑</button><button data-key="Down" aria-label="Bas">↓</button>
+      <button data-key="Left" aria-label="Gauche">←</button><button data-key="Right" aria-label="Droite">→</button>
+      <button data-key="Space">Espace</button><button data-key="Tab">Tab</button><button data-key="BTab" title="Changer de mode">Maj+Tab</button>
+      <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button><button data-key="4">4</button><button data-key="5">5</button>
+    </div>
+    <form id="form" class="composer">
+      <textarea id="input" rows="1" aria-label="Message"></textarea>
+      <button type="submit">Envoyer</button>
+    </form>
+    <div id="readonly" class="readonly" hidden></div>
+  </section>
+</main>
+<form id="auth" class="auth" hidden>
+  <div>
+    <h2>Jeton de conversation</h2>
+    <p>Il protège la lecture et l'écriture dans tes sessions. Pour l'afficher, sur la machine qui sert cette page :</p>
+    <code>clawd-office talk-token</code>
+    <input id="token" type="password" autocomplete="off" aria-label="Jeton" placeholder="jeton">
+    <span id="auth-err" class="bad" role="alert"></span>
+    <button type="submit">Ouvrir</button>
+  </div>
+</form>
+<script src="conversation.js"></script>
+<script src="dialogue.js"></script>
+</body>
+</html>

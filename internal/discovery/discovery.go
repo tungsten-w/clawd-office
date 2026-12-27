@@ -5,6 +5,7 @@ package discovery
 import (
 	"context"
 	"encoding/json"
+	"net/netip"
 	"os/exec"
 	"sort"
 	"strings"
@@ -74,4 +75,28 @@ func stripPrefix(ip string) string {
 func shortName(fqdn string) string {
 	n, _, _ := strings.Cut(fqdn, ".")
 	return n
+}
+
+// WithFallback handles NetBird's restricted status response, which can
+// succeed while reporting neither the local IP nor any peers. Never mix
+// stale configured addresses into a live peer list.
+func WithFallback(ms []Machine, fallback map[string]string) []Machine {
+	if len(ms) != 0 {
+		return ms
+	}
+	var names []string
+	for name := range fallback {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	seen := map[string]bool{}
+	for _, name := range names {
+		ip, err := netip.ParseAddr(fallback[name])
+		if name == "" || err != nil || !ip.Is4() || seen[ip.String()] {
+			continue
+		}
+		seen[ip.String()] = true
+		ms = append(ms, Machine{Name: name, IP: ip.String()})
+	}
+	return ms
 }

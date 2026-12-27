@@ -256,7 +256,7 @@ func (m *Model) room(r *Room) []string {
 		}
 		out = append(out, wrap(floorLine(ansi.Truncate(lipgloss.NewStyle().Foreground(dimHex).Background(floorHex).Render(msg), inner, "…"), inner)))
 	} else if len(r.Snapshot.Agents) == 0 {
-		out = append(out, wrap(floorLine(lipgloss.NewStyle().Foreground(dimHex).Background(floorHex).Render("  bureau vide — aucune session Claude Code"), inner)))
+		out = append(out, wrap(floorLine(lipgloss.NewStyle().Foreground(dimHex).Background(floorHex).Render("  bureau vide — aucune session active"), inner)))
 	} else {
 		for _, row := range m.agentRows(r, inner) {
 			out = append(out, wrap(row))
@@ -384,7 +384,11 @@ func (m *Model) cell(r *Room, a claudestate.Agent, l config.Label) []string {
 		info = stateInfo[claudestate.Idle]
 	}
 	st := m.anim[animKey{r.Key, a.SessionID}]
-	anim := sprites.Get(string(a.State))
+	key := string(a.State)
+	if a.Provider == "codex" {
+		key = "codex/" + key
+	}
+	anim := sprites.Get(key)
 	frame := anim.FrameAt(m.now.Sub(st.since))
 
 	fl := lipgloss.NewStyle().Background(floorHex)

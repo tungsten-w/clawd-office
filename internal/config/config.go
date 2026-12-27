@@ -39,10 +39,11 @@ type Project struct {
 
 // Config is the whole file.
 type Config struct {
-	Port     int              `toml:"port"`
-	Peers    []string         `toml:"peers"`    // extra ip:port targets outside NetBird discovery
-	Machines map[string]Label `toml:"machines"` // keyed by NetBird short name
-	Projects []Project        `toml:"projects"`
+	Fallback map[string]string `toml:"netbird_fallback"`
+	Port     int               `toml:"port"`
+	Peers    []string          `toml:"peers"`    // extra ip:port targets outside NetBird discovery
+	Machines map[string]Label  `toml:"machines"` // keyed by NetBird short name
+	Projects []Project         `toml:"projects"`
 }
 
 // DefaultPath is ~/.config/clawd-office/agents.toml (honours XDG_CONFIG_HOME).

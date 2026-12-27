@@ -16,6 +16,10 @@ import (
 
 // Session is one live Claude Code session, as needed to talk to it.
 type Session struct {
+	attached   time.Time
+	codexTUI   bool
+	NoTerminal bool
+	Version    string
 	SessionID  string
 	PID        int
 	Cwd        string
@@ -25,6 +29,14 @@ type Session struct {
 // FindSession returns the live session with this id.
 func FindSession(opts Options, id string) (Session, bool) {
 	opts.defaults()
+	if strings.HasPrefix(id, "codex-") {
+		for _, s := range codexSessions(opts, time.Now()) {
+			if s.SessionID == id {
+				return s, true
+			}
+		}
+		return Session{}, false
+	}
 	entries, err := os.ReadDir(filepath.Join(opts.ClaudeDir, "sessions"))
 	if err != nil {
 		return Session{}, false
@@ -109,8 +121,12 @@ func Conversation(path string, tailBytes int64, max int) []Message {
 		sc.Scan() // partial first line
 	}
 	var out []Message
+	parse := parseMessages
+	if rolloutName.MatchString(filepath.Base(path)) {
+		parse = codexMessages
+	}
 	for sc.Scan() {
-		out = append(out, parseMessages(sc.Bytes())...)
+		out = append(out, parse(sc.Bytes())...)
 	}
 	if len(out) > max {
 		out = out[len(out)-max:]
@@ -127,6 +143,15 @@ type convRecord struct {
 	Message     *struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+	// A prompt typed while Claude was working is not a "user" record.
+	Attachment *struct {
+		Type   string          `json:"type"`
+		Mode   string          `json:"commandMode"`
+		Prompt json.RawMessage `json:"prompt"`
+		Origin struct {
+			Kind string `json:"kind"`
+		} `json:"origin"`
+	} `json:"attachment"`
 }
 
 type convBlock struct {
@@ -141,6 +166,11 @@ type convBlock struct {
 }
 
 func parseMessages(line []byte) []Message {
+	if bytes.Contains(line, []byte(`"queued_command"`)) {
+		if m := queuedPrompt(line); m != nil {
+			return m
+		}
+	}
 	if !bytes.Contains(line, []byte(`"type":"assistant"`)) && !bytes.Contains(line, []byte(`"type":"user"`)) {
 		return nil
 	}
@@ -180,6 +210,20 @@ func parseMessages(line []byte) []Message {
 		}
 	}
 	return out
+}
+
+// queuedPrompt reads a prompt the user sent while Claude was busy. Only
+// human prompts: task notifications and messages of other agents are not.
+func queuedPrompt(line []byte) []Message {
+	var rec convRecord
+	if json.Unmarshal(line, &rec) != nil || rec.Type != "attachment" || rec.IsSidechain || rec.IsMeta || rec.Attachment == nil {
+		return nil
+	}
+	a := rec.Attachment
+	if a.Type != "queued_command" || a.Mode != "prompt" || a.Origin.Kind != "human" {
+		return nil
+	}
+	return userMessages(resultText(a.Prompt), false, rec.Timestamp)
 }
 
 // userMessages turns one user text into feed lines: a "!" shell command and
@@ -340,4 +384,55 @@ func clip(s string, n int) string {
 		n--
 	}
 	return s[:n] + "…"
+}
+
+// Only the authenticated feed decodes message content. Ignore system,
+// developer, reasoning, context injection and duplicate event_msg records.
+func codexMessages(line []byte) []Message {
+	var r struct {
+		Type      string
+		Timestamp time.Time
+		Payload   struct {
+			Type, Role, Name, Status, Arguments string
+			CallID                              string `json:"call_id"`
+			Content                             []struct{ Type, Text string }
+			Output                              json.RawMessage
+		}
+	}
+	if json.Unmarshal(line, &r) != nil || r.Type != "response_item" {
+		return nil
+	}
+	p := r.Payload
+	m := Message{Time: r.Timestamp}
+	switch p.Type {
+	case "message":
+		if p.Role != "user" && p.Role != "assistant" {
+			return nil
+		}
+		m.Role = p.Role
+		var parts []string
+		for _, c := range p.Content {
+			if c.Type != "input_text" && c.Type != "output_text" {
+				continue
+			}
+			t := strings.TrimSpace(c.Text)
+			if t == "" || (p.Role == "user" && (strings.HasPrefix(t, "<") || strings.HasPrefix(t, "# AGENTS.md instructions"))) {
+				continue
+			}
+			parts = append(parts, t)
+		}
+		if len(parts) == 0 {
+			return nil
+		}
+		m.Text = clip(strings.Join(parts, "\n"), maxText)
+	case "function_call", "custom_tool_call":
+		m.Role, m.ID, m.Tool = "tool", p.CallID, p.Name
+		m.Input = toolInput(json.RawMessage(p.Arguments))
+	case "function_call_output", "custom_tool_call_output":
+		m.Role, m.Ref, m.Error = "result", p.CallID, p.Status == "failed"
+		m.Text = clip(resultText(p.Output), maxResult)
+	default:
+		return nil
+	}
+	return []Message{m}
 }

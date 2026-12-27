@@ -70,7 +70,7 @@ func setup(t *testing.T, token string) (*httptest.Server, string) {
 	if token != "" {
 		must(t, os.WriteFile(tokPath, []byte(token+"\n"), 0o600))
 	}
-	s := &Service{Opts: claudestate.Options{ClaudeDir: claude, ProcDir: proc}, TokenPath: tokPath, Tmux: fake, SocketDir: sockDir}
+	s := &Service{Opts: claudestate.Options{ClaudeDir: claude, CodexDir: filepath.Join(d, "codex"), ProcDir: proc}, TokenPath: tokPath, Tmux: fake, SocketDir: sockDir}
 	mux := http.NewServeMux()
 	s.Register(mux)
 	ts := httptest.NewServer(mux)
@@ -209,5 +209,44 @@ func TestNewToken(t *testing.T) {
 	}
 	if _, err := SetToken(p, "short"); err == nil {
 		t.Error("short token accepted")
+	}
+}
+
+func TestCodexTalk(t *testing.T) {
+	ts, log := setup(t, tok)
+	root := filepath.Dir(log)
+	pd := filepath.Join(root, "proc", "77")
+	sessions := filepath.Join(root, "codex", "sessions")
+	must(t, os.MkdirAll(sessions, 0700))
+	must(t, os.MkdirAll(filepath.Join(pd, "fd"), 0700))
+	must(t, os.WriteFile(filepath.Join(pd, "comm"), []byte("codex\n"), 0600))
+	open := func(id, fd string) {
+		path := filepath.Join(sessions, "rollout-2026-12-14T12-00-00-"+id+".jsonl")
+		data := `{"type":"session_meta","payload":{"id":"` + id + `","source":"cli","cwd":"/work/api"}}
+{"type":"response_item","payload":{"type":"reasoning","text":"hidden"}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"salut"}]}}`
+		must(t, os.WriteFile(path, []byte(data), 0600))
+		must(t, os.Symlink(path, filepath.Join(pd, "fd", fd)))
+	}
+	open(sid, "9")
+	base := "/talk/codex-" + sid + "/"
+	if res, _ := do(t, ts, "GET", base+"conversation", "", ""); res.StatusCode != 401 {
+		t.Fatal(res.Status)
+	}
+	res, body := do(t, ts, "GET", base+"conversation", tok, "")
+	if res.StatusCode != 200 || !strings.Contains(body, "salut") || strings.Contains(body, "hidden") {
+		t.Fatal(res.Status, body)
+	}
+	if res, _ := do(t, ts, "POST", base+"send", tok, `{"text":"bonjour"}`); res.StatusCode >= 300 {
+		t.Fatal(res.Status)
+	}
+	data, err := os.ReadFile(log)
+	must(t, err)
+	if !strings.Contains(string(data), "bonjour") || !strings.Contains(string(data), "send-keys -t %7 Enter") {
+		t.Fatal(string(data))
+	}
+	open("11111111-2222-3333-4444-555555555555", "10")
+	if res, _ := do(t, ts, "POST", base+"send", tok, `{"text":"wrong pane"}`); res.StatusCode != 409 {
+		t.Fatal(res.Status)
 	}
 }

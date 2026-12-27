@@ -64,3 +64,25 @@ func TestAggregatesLocalAndPeers(t *testing.T) {
 	}
 	t.Fatalf("peer never came online: %+v", a.Build(time.Now()))
 }
+
+func TestRestrictedNetbird(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a := New(7878, "", "local", "127.0.0.1")
+	a.cfg.Fallback = map[string]string{"oxygen": "127.0.0.2", "invalid": "bad"}
+	a.discover = func(context.Context) ([]discovery.Machine, error) { return nil, nil }
+	a.rediscover(ctx)
+	v := a.Build(time.Now())
+	if len(v.Machines) != 2 || v.Machines[1].Name != "oxygen" {
+		t.Fatal(v)
+	}
+	a.discover = func(context.Context) ([]discovery.Machine, error) {
+		return []discovery.Machine{{Name: "oxygen", IP: "127.0.0.3"}}, nil
+	}
+	a.rediscover(ctx)
+	a.discover = func(context.Context) ([]discovery.Machine, error) { return nil, nil }
+	a.rediscover(ctx)
+	if addr, _, ok := a.Locate("oxygen"); !ok || addr != "127.0.0.3:7878" {
+		t.Fatal(addr)
+	}
+}
