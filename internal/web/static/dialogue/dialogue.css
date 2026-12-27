@@ -36,8 +36,11 @@ a { color: var(--delegating); }
 #agents { overflow-y: auto; flex: 1; padding: 0 8px calc(12px + env(safe-area-inset-bottom)); }
 #agents h2 { margin: 14px 6px 4px; font-size: 12px; font-weight: 600; color: var(--dim); }
 .agent { display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 8px 8px; border-radius: 8px; color: inherit; text-decoration: none; }
+#agents h2 em { font-style: normal; font-weight: 400; margin-left: 2px; }
+.agent.boss { border: 1px solid #ebcb8b66; background: #ebcb8b0f; }
+.chef { flex: none; padding: 0 7px; border-radius: 999px; background: var(--waiting); color: #14151f; font-size: 11px; line-height: 17px; font-weight: 700; }
 .agent:hover { background: var(--panel-2); }
-.agent.on { background: var(--line); }
+.agent.on, .agent.boss.on { background: var(--line); }
 .clawd { grid-row: 1 / 3; width: 30px; height: 18px; }
 .l1 { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
 .l1 b { flex: 1; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -114,27 +114,39 @@ function clawd(a) {
   const c = a.provider === 'codex' ? '#7f9cf5' : '#d77757';
   return `<svg class="clawd" viewBox="0 0 15 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="${c}" d="M2 0h11v3h2v2h-2v2h-1v2h-1V7h-1v2H9V7H6v2H5V7H4v2H3V7H2V5H0V3h2z"/><path fill="#1a1a1a" d="M5 1h1v2H5zM9 1h1v2H9z"/></svg>`;
 }
-const GROUPS = [
-  ['Attend ta réponse', (a) => !a.offline && a.state === 'waiting'],
-  ['Au travail', (a) => !a.offline && BUSY.has(a.state)],
-  ['Disponibles', (a) => !a.offline],
-  ['Machine hors ligne', () => true],
-];
+// The boss first, then whoever needs an answer, then one group per machine
+// (ours first, the ones that are off last).
+const RANK = { waiting: 0, working: 1, thinking: 1, delegating: 1, error: 2, idle: 3, sleeping: 4 };
+const isBoss = (a) => !!a.label?.boss;
+function groupAgents(all) {
+  const time = (a) => Date.parse(a.since) || 0;
+  all = [...all].sort((x, y) => (RANK[x.state] ?? 3) - (RANK[y.state] ?? 3) || time(y) - time(x) || x.key.localeCompare(y.key));
+  const count = (l) => `<em>${l.length}</em>`;
+  const waits = (a) => !isBoss(a) && !a.offline && a.state === 'waiting';
+  const out = [['Chef', all.filter(isBoss)]];
+  const asking = all.filter(waits); out.push([`Attend ta réponse ${count(asking)}`, asking]);
+  const rest = all.filter((a) => !isBoss(a) && !waits(a));
+  const self = lastMesh?.machines.find((m) => m.self)?.name;
+  const names = [...new Set(rest.map((a) => a.machine))].sort((x, y) => (y === self) - (x === self) || x.localeCompare(y, 'fr'));
+  for (const off of [false, true]) for (const n of names) {
+    const l = rest.filter((a) => a.machine === n && !!a.offline === off);
+    if (l.length) out.push([`${badge(n)} ${off ? 'hors ligne ' : ''}${count(l)}`, l]);
+  }
+  return out.filter(([, l]) => l.length);
+}
 function renderList() {
   const q = $('search').value.trim().toLowerCase();
-  const all = [...agents.values()].sort((x, y) => nameOf(x).localeCompare(nameOf(y), 'fr') || x.key.localeCompare(y.key));
-  const left = new Set(all.filter((a) => !q || [nameOf(a), a.machine, a.title, a.label?.role, a.cwd].join(' ').toLowerCase().includes(q)));
+  const all = [...agents.values()];
+  const shown = all.filter((a) => !q || [nameOf(a), a.machine, a.title, a.label?.role, a.cwd].join(' ').toLowerCase().includes(q));
   let html = '';
-  for (const [title, test] of GROUPS) {
-    const g = [...left].filter(test); if (!g.length) continue;
+  for (const [title, g] of groupAgents(shown)) {
     html += `<h2>${title}</h2>`;
     for (const a of g) {
-      left.delete(a);
       const [label, color] = a.offline ? ['hors ligne', '--sleeping'] : STATE[a.state] || STATE.idle;
       const wait = localBox.filter((m) => m.key === a.key).length;
-      const role = a.label?.role && a.label.role !== nameOf(a) ? ' · ' + esc(a.label.role) : '';
-      html += `<a href="#${esc(a.key)}" class="agent${a.key === current ? ' on' : ''}${unread(a) ? ' unread' : ''}"${a.key === current ? ' aria-current="page"' : ''}>${clawd(a)}
-        <span class="l1"><b>${esc(nameOf(a))}</b><time>${ago(a.since)}</time></span>
+      const role = isBoss(a) ? '' : a.label?.role && a.label.role !== nameOf(a) ? ' · ' + esc(a.label.role) : '';
+      html += `<a href="#${esc(a.key)}" class="agent${isBoss(a) ? ' boss' : ''}${a.key === current ? ' on' : ''}${unread(a) ? ' unread' : ''}"${a.key === current ? ' aria-current="page"' : ''}>${clawd(a)}
+        <span class="l1"><b>${esc(nameOf(a))}</b>${isBoss(a) ? '<span class="chef">Chef</span>' : ''}<time>${ago(a.since)}</time></span>
         <span class="l2">${badge(a.machine)} <i style="background:var(${color})"></i>${label}${role}${wait ? ` · ${wait} à envoyer` : ''}</span></a>`;
     }
   }
