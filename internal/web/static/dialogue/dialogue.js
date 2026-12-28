@@ -60,15 +60,15 @@ function ago(t) {
 }
 // Use the office sprite, including the agent's glasses and tie.
 function clawd(a) {
-  const who = a.provider === 'codex' ? 'Codex' : 'Claude';
-  return `<canvas class="clawd" width="30" height="18" role="img" aria-label="${who}" data-key="${esc(a.key)}" data-tie="${esc(a.label?.tie || '')}"></canvas>`;
+  const who = whoOf(a), tall = who === 'Codex' ? 28 : 18; // Codex is taller than the others
+  return `<canvas class="clawd" width="30" height="${tall}" style="height:${tall}px" role="img" aria-label="${who}" data-key="${esc(a.key)}" data-tie="${esc(a.label?.tie || '')}"></canvas>`;
 }
 function drawAvatars() {
   for (const canvas of $('agents').querySelectorAll('canvas.clawd')) {
     const a = agents.get(canvas.dataset.key);
     const g = canvas.getContext('2d');
     g.scale(2, 2);
-    drawClawd(g, 7, 9, { codex: a.provider === 'codex', t: 1, noShadow: true,
+    drawClawd(g, 7, canvas.height / 2, { look: lookOf(a), t: 1, noShadow: true,
       boss: isBoss(a), tie: a.label?.tie });
   }
 }
@@ -108,7 +108,7 @@ function renderList() {
         <span class="l2">${badge(a.machine)} <i style="background:var(${color})"></i>${label}${role}${wait ? ` · ${wait} to send` : ''}</span></a>`;
     }
   }
-  if (!html) html = `<p class="none">${!meshReady ? 'Loading…' : q ? 'No matching agent.' : 'No Claude Code or Codex session is open.'}</p>`;
+  if (!html) html = `<p class="none">${!meshReady ? 'Loading…' : q ? 'No matching agent.' : 'No Claude Code, Codex or OpenCode session is open.'}</p>`;
   if ($('agents').dataset.html !== html) {
     const f = document.activeElement?.closest?.('.agent')?.getAttribute('href');
     $('agents').innerHTML = html; $('agents').dataset.html = html;
@@ -160,7 +160,7 @@ function renderHead() {
   const st = !a ? '' : a.offline ? 'offline' : (STATE[a.state] || STATE.idle)[0];
   const tool = a && !a.offline && a.tool ? ` (${a.tool}${a.file ? ' ' + baseName(a.file) : ''})` : '';
   $('origin').innerHTML = badge(machine);
-  $('meta').textContent = a ? ` ${a.provider === 'codex' ? 'Codex' : 'Claude'} · ${st}${tool}` : '';
+  $('meta').textContent = a ? ` ${whoOf(a)} · ${st}${tool}` : '';
   const input = conv?.input;
   $('stop').hidden = !(a && !a.offline && BUSY.has(a.state) && input);
   let n = '';
@@ -179,6 +179,8 @@ function renderHead() {
     const sid = a.session_id;
     const html = a.provider === 'codex'
       ? '<p>Read-only: this Codex is connected neither to tmux nor to the app-server. Open it in tmux to write to it from here.</p>'
+      : a.provider === 'opencode'
+      ? `<p>Read-only: this OpenCode session is not running in tmux. Run it in tmux to write to it from here:</p><code>cd ${esc(a.cwd)} && tmux new -s ${esc(a.session_id.slice(0, 8))} opencode -s ${esc(sid)}</code>`
       : `<p>Read-only: this session is not running in tmux. Quit it on ${esc(a.title)}, then resume it like this:</p><code>cd ${esc(a.cwd)} && tmux new -s ${esc(a.session_id.slice(0, 8))} claude --resume ${esc(sid)}</code>`;
     if ($('readonly').dataset.html !== html) { $('readonly').innerHTML = html; $('readonly').dataset.html = html; }
   }
@@ -215,7 +217,7 @@ function renderBody() {
   }
   if (!conv && !rest.length) return;
   const live = !!a && BUSY.has(a.state);
-  let html = all.length ? renderConversation(all, live, a?.provider === 'codex' ? 'Codex' : 'Claude') : '<p class="note">No messages yet.</p>';
+  let html = all.length ? renderConversation(all, live, whoOf(a)) : '<p class="note">No messages yet.</p>';
   if (live) html += `<p class="live">${esc((STATE[a.state] || STATE.idle)[0])}…</p>`;
   const el = $('body');
   if (el.dataset.html === html) return;

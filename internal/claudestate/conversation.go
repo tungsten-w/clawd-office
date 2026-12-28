@@ -21,6 +21,7 @@ type Session struct {
 	codexTUI     bool
 	appServerPID int
 	NoTerminal   bool
+	Provider     string // "opencode" when backed by the OpenCode API, "" for Claude/Codex
 	Version      string
 	SessionID    string
 	PID          int
@@ -31,6 +32,14 @@ type Session struct {
 // FindSession returns the live session with this id.
 func FindSession(opts Options, id string) (Session, bool) {
 	opts.defaults()
+	if strings.HasPrefix(id, "ses_") {
+		for _, s := range opencodeSessions(opts, time.Now()) {
+			if s.SessionID == id {
+				return s, true
+			}
+		}
+		return Session{}, false
+	}
 	if strings.HasPrefix(id, "codex-") {
 		for _, s := range codexSessions(opts, time.Now()) {
 			if s.SessionID == id {

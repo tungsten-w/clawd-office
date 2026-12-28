@@ -20,7 +20,7 @@ import (
 
 var (
 	machineRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
-	idRe      = regexp.MustCompile(`^[0-9A-Za-z-]{8,64}$`)
+	idRe      = regexp.MustCompile(`^[0-9A-Za-z_-]{8,64}$`)
 )
 
 // Register adds the routes of the dialogue page. All need the

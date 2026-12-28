@@ -25,6 +25,7 @@ type transcriptInfo struct {
 	limitAt     time.Time
 	limitResets time.Time
 	limitType   string
+	model       string // model of the last real assistant reply
 }
 
 // Only the fields needed are decoded; text, thinking, commands and tool
@@ -40,6 +41,7 @@ type record struct {
 		RateLimitType string `json:"rateLimitType"`
 	} `json:"quotaLimits"`
 	Message *struct {
+		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 }
@@ -142,6 +144,10 @@ func replay(r io.Reader) transcriptInfo {
 			continue
 		}
 		if rec.Type == "assistant" {
+			// Claude Code signs its own notices "<synthetic>".
+			if m := rec.Message.Model; m != "" && m != "<synthetic>" {
+				info.model = m
+			}
 			if rec.IsAPIErrorMessage && rec.Error == "rate_limit" {
 				info.limitAt, info.limitResets, info.limitType = rec.Timestamp, time.Time{}, ""
 				if q := rec.QuotaLimits; q != nil {

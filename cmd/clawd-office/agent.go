@@ -34,6 +34,7 @@ func runAgent(ctx context.Context, args []string) error {
 	interval := fs.Duration("interval", time.Second, "how often to rescan local sessions")
 	claudeDir := fs.String("claude-dir", "", "Claude Code directory (default ~/.claude)")
 	codexDir := fs.String("codex-dir", "", "Codex home (default $CODEX_HOME or ~/.codex, - disables)")
+	opencodeDir := fs.String("opencode-dir", "", "OpenCode state dir with service.json (default ~/.local/state/opencode, - disables)")
 	withWeb := fs.Bool("web", false, "also serve the web office (/) and the whole mesh (/mesh) on the same port")
 	cfgPath := fs.String("config", config.DefaultPath(), "agents.toml used by --web for names and roles")
 	tokenPath := fs.String("talk-token", talk.DefaultTokenPath(), "shared token file that enables reading and typing into sessions from the web office (absent: off)")
@@ -67,7 +68,7 @@ func runAgent(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	opts := claudestate.Options{ClaudeDir: *claudeDir, CodexDir: *codexDir}
+	opts := claudestate.Options{ClaudeDir: *claudeDir, CodexDir: *codexDir, OpenCodeDir: *opencodeDir}
 	srv := agentd.New(func(now time.Time) (claudestate.Snapshot, error) {
 		return claudestate.Scan(opts, now)
 	}, *interval)

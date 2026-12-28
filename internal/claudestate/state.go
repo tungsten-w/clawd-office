@@ -34,6 +34,7 @@ const (
 type Agent struct {
 	AppServerPID int       `json:"app_server_pid,omitempty"`
 	Provider     string    `json:"provider,omitempty"`
+	Brain        string    `json:"brain,omitempty"` // the model family behind it when it is a guest: "deepseek"
 	SessionID    string    `json:"session_id"`
 	Name         string    `json:"name"`
 	Cwd          string    `json:"cwd"`
@@ -53,6 +54,27 @@ type Agent struct {
 	LimitType   string     `json:"limit_type,omitempty"`
 }
 
+// Look names the character that plays the agent: "deepseek", "codex" or ""
+// (Clawd). The model wins over the program that runs it.
+func (a Agent) Look() string {
+	if a.Brain != "" {
+		return a.Brain
+	}
+	if a.Provider == "codex" {
+		return a.Provider
+	}
+	return ""
+}
+
+// brainOf recognizes a guest model. Only a fixed word is published, never the
+// model name itself.
+func brainOf(model string) string {
+	if strings.Contains(strings.ToLower(model), "deepseek") {
+		return "deepseek"
+	}
+	return ""
+}
+
 // Snapshot is the state of every live session on one host.
 type Snapshot struct {
 	Host   string    `json:"host"`
@@ -63,12 +85,13 @@ type Snapshot struct {
 
 // Options tunes Scan. Zero values pick sensible defaults.
 type Options struct {
-	CodexDir   string        // default $CODEX_HOME or ~/.codex, "-" disables
-	ClaudeDir  string        // default ~/.claude
-	ProcDir    string        // default /proc
-	SleepAfter time.Duration // idle longer than this => sleeping (default 15m)
-	ErrorFor   time.Duration // how long an error stays visible (default 30s)
-	TailBytes  int64         // how much of each transcript to read (default 512KiB)
+	CodexDir    string        // default $CODEX_HOME or ~/.codex, "-" disables
+	ClaudeDir   string        // default ~/.claude
+	OpenCodeDir string        // OpenCode state dir with service.json (default ~/.local/state/opencode, "-" disables)
+	ProcDir     string        // default /proc
+	SleepAfter  time.Duration // idle longer than this => sleeping (default 15m)
+	ErrorFor    time.Duration // how long an error stays visible (default 30s)
+	TailBytes   int64         // how much of each transcript to read (default 512KiB)
 }
 
 func (o *Options) defaults() {
@@ -82,6 +105,10 @@ func (o *Options) defaults() {
 	if o.ClaudeDir == "" {
 		home, _ := os.UserHomeDir()
 		o.ClaudeDir = filepath.Join(home, ".claude")
+	}
+	if o.OpenCodeDir == "" {
+		home, _ := os.UserHomeDir()
+		o.OpenCodeDir = filepath.Join(home, ".local", "state", "opencode")
 	}
 	if o.ProcDir == "" {
 		o.ProcDir = "/proc"
@@ -181,6 +208,9 @@ func Scan(opts Options, now time.Time) (Snapshot, error) {
 	for _, sess := range codexSessions(opts, now) {
 		snap.Agents = append(snap.Agents, codexAgent(opts, sess, now))
 	}
+	for _, sess := range opencodeSessions(opts, now) {
+		snap.Agents = append(snap.Agents, opencodeAgent(opts, sess, now))
+	}
 	sort.Slice(snap.Agents, func(i, j int) bool {
 		a, b := snap.Agents[i], snap.Agents[j]
 		if a.Project != b.Project {
@@ -231,6 +261,7 @@ func buildAgent(opts Options, sf sessionFile, now time.Time) Agent {
 		a.AgentType = sf.Agent
 	}
 	tr := readTranscript(opts, sf)
+	a.Brain = brainOf(tr.model)
 
 	switch sf.Status {
 	case "waiting":

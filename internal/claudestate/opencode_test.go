@@ -1,0 +1,86 @@
+package claudestate
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestOpenCodeSession(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, p, ok := r.BasicAuth()
+		if !ok || u != "opencode" || p != "pw" {
+			http.Error(w, "auth", http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/info":
+			w.Write([]byte(`{"version":"2.3.0"}`))
+		case "/api/session/active":
+			w.Write([]byte(`{"data":{"ses_abc":{"type":"running"}}}`))
+		case "/api/session/ses_abc":
+			w.Write([]byte(`{"data":{"title":"T","location":{"directory":"/home/u/proj"},"time":{"idle":1000,"busy":5000}}}`))
+		case "/api/session/ses_abc/message":
+			var msgs []map[string]any
+			msgs = append(msgs, map[string]any{
+				"id": "m2", "type": "assistant", "time": map[string]any{"created": 6000},
+				"model": map[string]any{"id": "deepseek"},
+				"content": []any{
+					map[string]any{"type": "tool", "id": "c1", "name": "edit", "time": map[string]any{"created": 5500}, "state": map[string]any{"status": "running", "input": map[string]any{"path": "/home/u/proj/a.go"}}},
+				},
+			})
+			msgs = append(msgs, map[string]any{"id": "m1", "type": "user", "time": map[string]any{"created": 4000}, "text": "hello"})
+			json.NewEncoder(w).Encode(map[string]any{"data": msgs})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	d := t.TempDir()
+	stateDir := filepath.Join(d, "opencode")
+	os.MkdirAll(stateDir, 0o755)
+	os.WriteFile(filepath.Join(stateDir, "service.json"), []byte(`{"url":"`+srv.URL+`","password":"pw","version":"2.3.0"}`), 0o600)
+	proc := filepath.Join(d, "proc")
+	dir := filepath.Join(proc, "4242")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "cmdline"), []byte("opencode\x00-s\x00ses_abc\x00"), 0o644)
+	fields := make([]string, 50)
+	for i := range fields {
+		fields[i] = "0"
+	}
+	fields[4] = "34816" // tty_nr
+	os.WriteFile(filepath.Join(dir, "stat"), []byte("4242 (opencode) "+strings.Join(fields, " ")), 0o644)
+	// a helper process that must be ignored
+	h := filepath.Join(proc, "4243")
+	os.MkdirAll(h, 0o755)
+	os.WriteFile(filepath.Join(h, "cmdline"), []byte("opencode\x00serve\x00--service\x00"), 0o644)
+	os.WriteFile(filepath.Join(h, "stat"), []byte("4243 (opencode) "+strings.Join(fields, " ")), 0o644)
+
+	now := time.UnixMilli(6000)
+	opts := Options{ClaudeDir: filepath.Join(d, "claude"), OpenCodeDir: stateDir, ProcDir: proc}
+	snap, err := Scan(opts, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Agents) != 1 {
+		t.Fatalf("agents: %+v", snap.Agents)
+	}
+	a := snap.Agents[0]
+	if a.Provider != "opencode" || a.State != Working || a.Tool != "Edit" || a.File != "/home/u/proj/a.go" || a.Version != "2.3.0" || a.Project != "proj" {
+		t.Fatalf("agent: %+v", a)
+	}
+	sess, ok := FindSession(opts, "ses_abc")
+	if !ok || sess.Provider != "opencode" || sess.PID != 4242 {
+		t.Fatalf("session: %+v %v", sess, ok)
+	}
+	ms := OpenCodeConversation(opts, "ses_abc", 10)
+	if len(ms) != 2 || ms[0].Role != "user" || ms[1].Role != "tool" || ms[1].Tool != "Edit" {
+		t.Fatalf("messages: %+v", ms)
+	}
+}

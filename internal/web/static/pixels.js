@@ -164,6 +164,188 @@ function codexHead(g, x, y, shell, look, blink, eyes) {
   }
   rect(g, x + 6, y + 6, 3, 1, LED);
 }
+// DeepSeek: the little blue whale maid, on the same footprint.
+const HAIR = '#3f63cf', HAIR_HI = '#5b80e6', TIP = '#7dbcf8', FIN = '#2f4aa8', NAVY = '#27315f', FRILL = '#f7f8ff', LACE = '#cdd5f2', SKIN = '#ffe3d6', BOW = '#43b9f5', IRIS = '#1b3fae';
+// Which character plays an agent: OpenCode has its own chibi; otherwise the
+// model wins over the program running it.
+function lookOf(a) { return a?.provider === 'opencode' ? 'opencode' : a?.brain === 'deepseek' ? 'deepseek' : a?.provider === 'codex' ? 'codex' : ''; }
+function whoOf(a) { return { deepseek: 'DeepSeek', codex: 'Codex', opencode: 'OpenCode' }[lookOf(a)] || 'Claude'; }
+// ─── haloHive harness chibis (Codex and OpenCode) ───────────────────────
+// Pixel maps from luniiya/haloHive apps/web/src/office/chibis.ts. Each cell is
+// drawn on half a logical pixel so the 16-wide map has the same footprint as
+// Clawd (15×9 logical units).
+const CODEX_PAL = { D: '#1f2f8f', b: '#6f8cff', B: '#4563e6', f: '#3148b8', K: '#151a3a', c: '#62e6f5', s: '#9fb3ff' };
+const CODEX_MAP = [
+  '....DDD..DDD....', '..DDbbbDDbbbDD..', '.DbbBBBbbBBBBbD.', 'DbBBBBBBBBBBBBBD',
+  'DBBKKKKKKKKKKBBD', 'DBKKKKKKKKKKKKBD', 'DBKKcKKKKKKKKKBD', 'DBKKKcKKKKKKKKBD',
+  'DBKKcKKKKcccKKBD', 'DBKKKKKKKKKKKKBD', 'DBBKKKKKKKKKKBBD', '.DBBBBBBBBBBBBD.',
+  '..DDBBBBBBBBDD..', '.DBDBBBBBBBBDBD.', '.DBDBsBssBBBDBD.', '..DDBBBBBBBBDD..',
+  '...DBBDDDDBBD...', '...DDD....DDD...',
+];
+const OPENCODE_PAL = { k: '#24262d', h: '#f1f4f5', s: '#c9d0d4', g: '#98a2a9', G: '#737d85', K: '#14161b', i: '#4b545d', w: '#ffffff', e: '#7df3c4', E: '#3fae88' };
+const OPENCODE_BODY = [
+  '..kkkkkkkkkkkk..', '.khhhhhhhhhhhsk.', '.khssssssssssgk.', '.khsKKKKKKKKsgk.',
+  '.khsKwwKKwwKsgk.', '.khsKeeKKeeKsgk.', '.khsKeeKKeeKsgk.', '.khsKKKKKKKKsgk.',
+  '.khsiiiiiiiisgk.', 'kkhsiiiiiiiisgkk', 'kshsiiiiiiiisggk', 'kkhssssssssssgkk',
+  '.ksggggggggggGk.', '..kkkkkkkkkkkk..',
+];
+const OPENCODE_MAP = [...OPENCODE_BODY, '...ksgk..ksgk...', '...kkkk..kkkk...'];
+function mapEdit(map, rows) { return map.map((row, i) => i in rows ? rows[i] : row); }
+function mapMirror(map) { return map.map((row) => [...row].reverse().join('')); }
+const codexFace = (rows) => ({ 6: rows[0], 7: rows[1], 8: rows[2] });
+const CODEX_BACK = mapEdit(CODEX_MAP, {
+  4: 'DBBBBBBBBBBBBBBD', 5: 'DBBBBBBBBBBBBBfD', 6: 'DbBBBBBBBBBBBBfD', 7: 'DbBBBBBBBBBBBBfD',
+  8: 'DBBBBBBBBBBBBffD', 9: 'DBBBBBBBBBBBBffD', 10: 'DBBBBBBBBBBBfffD', 11: '.DBfffffffffffD.',
+});
+const CODEX_SIDE = mapEdit(CODEX_MAP, {
+  4: 'DBBBBBKKKKKKKKBD', 5: 'DBBBBKKKKKKKKKKD', 6: 'DBBBBKKcKKKKKKKD', 7: 'DBBBBKKKcKKKKKKD',
+  8: 'DBBBBKKcKKcccKKD', 9: 'DBBBBKKKKKKKKKKD', 10: 'DBBBBBKKKKKKKKBD',
+});
+const CODEX_ARM_DOWN = ['...DBBDbbDBBD...', '...DBBDbbDBBD...', '...DDBBDDBBDD...'];
+const CODEX_FRONT_WALK = [
+  { torso: ['DBBDBBBBBBBBDBD.', '.DDDBsBssBBBDBD.', '..DDBBBBBBBBDBD.'], legs: ['...DBBDDDDBBDD..', '...DDD....DD....'] },
+  { torso: ['DBBDBBBBBBBBDBD.', '.DDDBsBssBBBDBD.', '..DDBBBBBBBBDBD.'], legs: ['...DBBDDDDBBDD..', '...DBBD...DD....', '....DD..........'] },
+  { torso: ['.DBDBBBBBBBBDBBD', '.DBDBsBssBBBDDD.', '.DBDBBBBBBBBDD..'], legs: ['..DDBBDDDDBBD...', '....DD....DDD...'] },
+  { torso: ['.DBDBBBBBBBBDBBD', '.DBDBsBssBBBDDD.', '.DBDBBBBBBBBDD..'], legs: ['..DDBBDDDDBBD...', '....DD...DBBD...', '..........DD....'] },
+];
+const CODEX_SIDE_WALK = [
+  { torso: ['...DBDbbDBBBD...', '...DDbbDBBBBD...', '...DDDDBBBBDD...'], legs: ['...DffD..DBBD...', '....DD....DDD...'] },
+  { torso: CODEX_ARM_DOWN, legs: ['....DffDBBD.....', '.....DDDBBD.....', '........DD......'] },
+  { torso: ['...DBBBDbbDBD...', '...DBBBBDbbDD...', '...DDBBBBDDDD...'], legs: ['...DBBD..DffD...', '....DD....DDD...'] },
+  { torso: CODEX_ARM_DOWN, legs: ['....DBBDffD.....', '.....DDDffD.....', '........DD......'] },
+];
+function codexWalk(step, facing) {
+  const side = facing === 'left' || facing === 'right';
+  const fr = (side ? CODEX_SIDE_WALK : CODEX_FRONT_WALK)[step % 4];
+  const head = (side ? CODEX_SIDE : facing === 'up' ? CODEX_BACK : CODEX_MAP).slice(0, 13);
+  const body = facing === 'up' ? fr.torso.map((row) => row.replaceAll('s', 'B')) : fr.torso;
+  const frame = [...(fr.legs.length === 2 ? ['................'] : []), ...head, ...body, ...fr.legs];
+  return facing === 'left' ? mapMirror(frame) : frame;
+}
+function fourStep(body, legs, step, facing) {
+  const along = facing === 'left' || facing === 'right';
+  const under = (along ? legs.side : legs.front)[step % 4];
+  const upper = along ? body.side : facing === 'up' ? body.back : body.front;
+  const frame = [...(under.length === 2 ? ['................'] : []), ...upper, ...under];
+  return facing === 'left' ? mapMirror(frame) : frame;
+}
+const OPENCODE_SIDES = {
+  front: OPENCODE_BODY,
+  back: mapEdit(OPENCODE_BODY, {
+    3: '.khssssssssssgk.', 4: '.khsskkkkkkssgk.', 5: '.khsskggggkssgk.', 6: '.khsskgkkgkssgk.',
+    7: '.khsskgiigkssgk.', 8: '.khsskggggkssgk.', 9: 'kkhsskkkkkkssgkk', 10: 'kshssssssssssggk',
+  }),
+  side: mapEdit(OPENCODE_BODY, {
+    3: '.kggssKKKKKKKKk.', 4: '.kggssKKwwKwwKk.', 5: '.kggssKKeeKeeKk.', 6: '.kggssKKeeKeeKk.',
+    7: '.kggssKKKKKKKKk.', 8: '.kggssiiiiiiiik.', 9: '.kggsskkkiiiiik.', 10: '.kggsskhskiiiik.', 11: '.kggsskkksssssk.',
+  }),
+};
+const OPENCODE_LEGS = {
+  front: [
+    ['...ksgk..ksgk...', '...kkkk...kk....'],
+    ['...ksgk...kk....', '...ksgk.........', '....kk..........'],
+    ['...ksgk..ksgk...', '....kk...kkkk...'],
+    ['....kk...ksgk...', '.........ksgk...', '..........kk....'],
+  ],
+  side: [
+    ['..kGGk....ksgk..', '...kk.....kkkk..'],
+    ['....kGGkksgk....', '.....kkkksgk....', '.........kk.....'],
+    ['..ksgk....kGGk..', '..kkkk.....kk...'],
+    ['....ksgkkGGk....', '.....kkkkGGk....', '.........kk.....'],
+  ],
+};
+function codexChibiFrame(pose, step, facing) {
+  if (pose === 'sleep') return mapEdit(CODEX_MAP, codexFace(['DBKKKKKKKKKKKKBD', 'DBKKccKKKKccKKBD', 'DBKKKKKKKKKKKKBD']));
+  if (pose === 'work') {
+    const face = mapEdit(CODEX_MAP, codexFace(['DBKKKcKKKKcKKKBD', 'DBKKKcKKKKcKKKBD', 'DBKKKcKKKKcKKKBD']));
+    return step % 2 ? mapEdit(face, { 13: '.DBDBBBBBBBBDBD.', 14: 'DBBDBsBssBBBDBBD' }) : face;
+  }
+  if (pose === 'walk') return codexWalk(step, facing);
+  return CODEX_MAP;
+}
+function opencodeChibiFrame(pose, step, facing) {
+  if (pose === 'walk') return fourStep(OPENCODE_SIDES, OPENCODE_LEGS, step, facing);
+  if (pose === 'sleep') return mapEdit(OPENCODE_MAP, { 4: '.khsKKKKKKKKsgk.', 5: '.khsKKKKKKKKsgk.', 6: '.khsKEEKKEEKsgk.' });
+  if (pose === 'work') {
+    const code = ['.khsieiiiiiisgk.', '.khsieeeiiiisgk.', '.khsieeeeiiisgk.', '.khsieeeeeeisgk.'][step % 4];
+    const typing = mapEdit(OPENCODE_MAP, { 9: code.replace(/^./, 'k').replace(/.$/, 'k') });
+    return step % 2 ? mapEdit(typing, { 8: 'kkhsiiiiiiiisgkk', 9: code.replace(/^../, 'ks').replace(/..$/, 'gk'), 10: 'kkhsiiiiiiiisgkk', 11: '.khssssssssssgk.' }) : typing;
+  }
+  if (pose === 'idle' && step % 8 === 7) return mapEdit(OPENCODE_MAP, { 4: '.khsKKKKKKKKsgk.', 6: '.khsKKKKKKKKsgk.' });
+  return OPENCODE_MAP;
+}
+// Codex next to the Clawds: the same drawing half as big again. The map is
+// tripled with rounded steps (scale3x), then every second pixel is kept, so
+// the result still sits on the half-pixel grid of the office.
+const biggerMaps = new Map();
+function bigger(map) {
+  const key = map.join();
+  let out = biggerMaps.get(key);
+  if (out) return out;
+  const H = map.length, W = map[0].length, at = (x, y) => map[y]?.[x] ?? '.';
+  const w = Math.round(W * 1.5), h = Math.round(H * 1.5);
+  out = Array.from({ length: h }, (_, r) => Array.from({ length: w }, (_, c) => {
+    const X = c < w / 2 ? c * 2 : c * 2 + 1, Y = r * 2; // same choice on both sides: the face stays symmetric
+    const x = Math.floor(X / 3), y = Math.floor(Y / 3), i = X % 3, j = Y % 3, e = at(x, y);
+    const u = at(x, y - 1), d = at(x, y + 1), l = at(x - 1, y), q = at(x + 1, y);
+    if (i !== 1 && j !== 1) { const s = i ? q : l, v = j ? d : u; if (s === v && (i ? l : q) !== s && (j ? u : d) !== v) return s; }
+    return e;
+  }).join(''));
+  biggerMaps.set(key, out);
+  return out;
+}
+// Draws a haloHive chibi with its feet at sy, centred on sx. Returns nothing.
+function drawHarnessChibi(g, look, pose, step, facing, sx, sy, lift) {
+  const pal = look === 'codex' ? CODEX_PAL : OPENCODE_PAL;
+  const map = look === 'codex' ? bigger(codexChibiFrame(pose, step, facing)) : opencodeChibiFrame(pose, step, facing);
+  const x = Math.round(sx) - map[0].length / 4, y = Math.round(sy) - map.length * 0.5 - (lift || 0);
+  for (let r = 0; r < map.length; r++) {
+    const row = map[r];
+    for (let c = 0; c < row.length; c++) {
+      const col = pal[row[c]];
+      if (col) fine(g, x + c * 0.5, y + r * 0.5, 0.5, 0.5, col);
+    }
+  }
+}
+function deepseekTail(g, x, y, side, t) {
+  // Behind the body, the flukes swaying slowly.
+  const at = (dx, dy, w, h, c) => fine(g, side > 0 ? x + 7.5 + dx : x + 7.5 - dx - w, y + dy, w, h, c);
+  const s = Math.sin(t * 2.2) > 0 ? 0.5 : 0;
+  at(4.5, 6, 2, 1.5, FIN); at(5.5, 6.5, 2, 1, FIN); at(5.5, 7.5, 1.5, 0.5, TIP); at(7, 5.5 - s, 1, 1.5 + s, FIN);
+  at(6, 4.5 - s, 1.5, 1, FIN); at(7.5, 4.5 - s, 1.5, 1, FIN); at(6, 4 - s, 0.5, 0.5, FIN); at(8.5, 4 - s, 0.5, 0.5, FIN);
+}
+function deepseekHead(g, x, y, hair, look, blink, eyes) {
+  const hi = hair === HAIR ? HAIR_HI : shade(hair, 0.15);
+  // Cowlick, hair, frilled headband, bows and fin ears.
+  fine(g, x + 7, y - 0.5, 0.5, 0.5, hair); fine(g, x + 7, y - 1, 2, 0.5, hair); fine(g, x + 9, y - 0.5, 0.5, 0.5, hair);
+  rect(g, x + 2, y + 1, 11, 5, hair); rect(g, x + 4, y + 1, 5, 1, hi);
+  rect(g, x + 3, y, 9, 1, FRILL);
+  for (let k = 0; k < 4; k++) fine(g, x + 4 + k * 2, y + 0.5, 0.5, 0.5, LACE);
+  for (const s of [-1, 1]) {
+    const at = (dx, dy, w, h, c) => fine(g, s > 0 ? x + 7.5 + dx : x + 7.5 - dx - w, y + dy, w, h, c);
+    at(5.5, 1.5, 1.5, 1, FIN); at(6.5, 2, 1, 1, FIN); at(5.5, 2.5, 1, 0.5, LACE);
+    at(4.5, 1, 1, 1, BOW);
+    at(4.5, 5, 1, 2, TIP); at(5.5, 6, 0.5, 1, TIP);
+  }
+  // Face under the fringe.
+  rect(g, x + 3, y + 2, 9, 3, SKIN);
+  for (const dx of [3, 6.5, 11.5]) fine(g, x + dx, y + 2, dx === 6.5 ? 1.5 : 0.5, 0.5, hair);
+  for (const i of [4, 10]) {
+    const u = x + i + look;
+    if (blink) fine(g, u - 0.5, y + 3, 2, 0.5, IRIS);
+    else {
+      const v = y + (eyes === 'up' ? 1.5 : 2);
+      rect(g, u, y + 2, 1, 2, IRIS);
+      fine(g, u, v + (eyes === 'up' ? 0.5 : 0), 0.5, 0.5, '#ffffff'); fine(g, u, y + 3.5, 1, 0.5, eyes === 'x' ? '#ff817d' : BOW);
+    }
+  }
+  fine(g, x + 3, y + 4, 1.5, 0.5, '#ff9fae'); fine(g, x + 10.5, y + 4, 1.5, 0.5, '#ff9fae');
+  if (!blink) fine(g, x + 7 + look, y + 4, 1, 0.5, '#e8707c');
+  // Dress, brooch and apron.
+  rect(g, x + 3, y + 5, 9, 2, NAVY);
+  fine(g, x + 5.5, y + 5, 4, 0.5, FRILL); fine(g, x + 7, y + 5, 1, 1, BOW);
+  rect(g, x + 5, y + 6, 5, 1, FRILL);
+}
 // Draws a 15×9 Clawd whose feet centre is at (sx, sy).
 function drawClawd(g, sx, sy, o) {
   const x0 = Math.round(sx) - 7, yb = Math.round(sy);
@@ -175,11 +357,23 @@ function drawClawd(g, sx, sy, o) {
   const seated = pose === 'sit' || pose === 'type' || pose === 'think';
   const top = yb - 9 - lift - (seated ? 0 : 0);
   const X = x0 + dx;
-  const body = o.tint || (o.codex ? SHELL : BODY);
+  const body = o.tint || ({ codex: SHELL, deepseek: HAIR }[o.look] || BODY);
   if (!o.noShadow) { g.globalAlpha = 0.28; rect(g, x0 + 2, yb - 1, 11, 2, '#000'); g.globalAlpha = 1; }
+  if (o.look === 'codex' || o.look === 'opencode') {
+    const facing = o.face > 0 ? 'right' : o.face < 0 ? 'left' : 'down';
+    let fpose = 'idle', fstep = Math.floor(t * 2) % 8;
+    if (pose === 'sleep') { fpose = 'sleep'; fstep = 0; }
+    else if (pose === 'walk') { fpose = 'walk'; fstep = Math.floor(t * 8) % 4; }
+    else if (pose === 'type' || pose === 'play' || pose === 'draw') { fpose = 'work'; fstep = Math.floor(t * 4) % 4; }
+    drawHarnessChibi(g, o.look, fpose, fstep, facing, Math.round(sx), yb, fpose === 'idle' ? lift : 0);
+    const tall = o.look === 'codex' ? 14 : 9;
+    if (fpose !== 'sleep' && (o.boss || o.tie)) drawBossKit(g, Math.round(sx) - 7, yb - tall + (o.look === 'codex' ? 3 : 0), 0, o.boss, o.tie);
+    return { x: Math.round(sx) - 8, y: yb - tall - 1, w: 17, h: tall + 1 };
+  }
   if (pose === 'sleep') {
-    if (o.codex) {
-      codexHead(g, X, yb - 7, body, 0, true);
+    if (o.look) {
+      if (o.look === 'deepseek') { deepseekTail(g, X, yb - 8, 1, t); deepseekHead(g, X, yb - 7, body, 0, true); }
+      else codexHead(g, X, yb - 7, body, 0, true);
       rect(g, X + 7, yb - 8, 6, 1, BOOT);
       rect(g, X + 10, yb - 9, 3, 1, BOOT);
       rect(g, X + 13, yb - 9, 2, 2, SHELL);
@@ -194,7 +388,21 @@ function drawClawd(g, sx, sy, o) {
   }
   const blink = ((t + (o.seed || 0)) % 4.2) < 0.13 || o.eyes === 'closed';
   const ex = o.face > 0 ? 1 : o.face < 0 ? -1 : 0;
-  if (o.codex) {
+  if (o.look === 'deepseek') {
+    deepseekTail(g, X, top, ex > 0 ? -1 : 1, t);
+    deepseekHead(g, X, top, body, ex, blink, o.eyes);
+    if (!seated) {
+      rect(g, X + 3, top + 7, 9, 1, NAVY); rect(g, X + 5, top + 7, 5, 1, FRILL);
+      for (const [dx, w] of [[3, 2], [10, 2]]) fine(g, X + dx, top + 7.5, w, 0.5, LACE);
+      // The whale printed on the apron.
+      fine(g, X + 6.5, top + 7, 1.5, 0.5, HAIR); fine(g, X + 8, top + 6.5, 0.5, 0.5, HAIR);
+      for (const leg of [0, 1]) {
+        const up = pose === 'walk' && Math.floor(t * 7) % 2 === leg ? 0.5 : 0;
+        fine(g, X + 4 + leg * 5, top + 8 - up, 2, 0.5, FRILL);
+        fine(g, X + 4 + leg * 5, top + 8.5 - up, 2, 0.5, FIN);
+      }
+    }
+  } else if (o.look === 'codex') {
     codexHead(g, X, top, body, ex, blink, o.eyes);
     if (!seated) for (const leg of [0, 1]) {
       const up = pose === 'walk' && Math.floor(t * 7) % 2 === leg ? 1 : 0;
@@ -223,8 +431,13 @@ function drawClawd(g, sx, sy, o) {
   // Panic: both claws raised and flailing (row -1 still touches the body).
   if (o.panic) { const f = Math.floor(t * 12) % 2; la = f ? -1 : 0; ra = f ? 0 : -1; }
   else if (o.arms) [la, ra] = o.arms;
-  rect(g, X, top + la, 2, 2, body); rect(g, X + 13, top + ra, 2, 2, body);
-  if (o.codex) {
+  if (o.look !== 'deepseek') { rect(g, X, top + la, 2, 2, body); rect(g, X + 13, top + ra, 2, 2, body); }
+  if (o.look === 'deepseek') {
+    // Navy sleeves, lace cuffs and small hands.
+    for (const [hand, cuff, sleeve, y] of [[0, 0.5, 1, top + la], [14.5, 14, 13, top + ra]]) {
+      fine(g, X + sleeve, y, 1, 2, NAVY); fine(g, X + cuff, y, 0.5, 2, FRILL); fine(g, X + hand, y + 0.5, 0.5, 1, SKIN);
+    }
+  } else if (o.look === 'codex') {
     rect(g, X, top + la + 1, 2, 1, RIM);
     rect(g, X + 13, top + ra + 1, 2, 1, RIM);
   } else {
@@ -233,7 +446,7 @@ function drawClawd(g, sx, sy, o) {
     else { rect(g, X + 4 + ex, top + ey, 1, 2, EYE); rect(g, X + 10 + ex, top + ey, 1, 2, EYE); }
     if (o.eyes === 'x') { rect(g, X + 4, top + 1, 1, 1, '#fff'); rect(g, X + 10, top + 1, 1, 1, '#fff'); }
   }
-  if (o.boss || o.tie) drawBossKit(g, X, top, ex, o.boss, o.tie);
+  if (o.boss || o.tie) drawBossKit(g, X, top + (o.look === 'deepseek' ? 1 : 0), ex, o.boss, o.tie);
   const up = o.panic ? 2 : 1; // raised claws reach one row higher
   return { x: X - 1, y: top - up, w: 17, h: yb - top + up };
 }
@@ -272,7 +485,8 @@ function bossPose(task, t) {
   }
 }
 // Props in the boss's claws. (X, top): the Clawd's body origin.
-function drawBossProps(g, task, X, top, t, bt) {
+function drawBossProps(g, task, X, top, t, bt, look) {
+  const claw = { codex: SHELL, deepseek: SKIN }[look] || BODY;
   switch (task) {
     case 'phone': {
       // Old-school handset at the right claw, curly cord down to the desk.
@@ -293,7 +507,7 @@ function drawBossProps(g, task, X, top, t, bt) {
       rect(g, X + 1, top + 3, 13, 5, '#f7f2df'); rect(g, X + 7, top + 3, 1, 5, '#d8d0b4');
       for (let k = 0; k < 3; k++) { fine(g, X + 2, top + 4 + k * 1.2, 4, 0.5, '#9aa0b4'); fine(g, X + 9, top + 4 + k * 1.2, 4, 0.5, k === 1 ? '#e06c75' : '#9aa0b4'); }
       if (turn) rect(g, X + 8, top + 2, 4, 5, '#ffffff');
-      rect(g, X, top + 3, 2, 2, BODY); rect(g, X + 13, top + 3, 2, 2, BODY);
+      rect(g, X, top + 3, 2, 2, claw); rect(g, X + 13, top + 3, 2, 2, claw);
       break;
     }
     case 'stamp': {
@@ -304,18 +518,34 @@ function drawBossProps(g, task, X, top, t, bt) {
     }
   }
 }
-function drawMiniClawd(g, sx, sy, t, codex) {
+function drawMiniClawd(g, sx, sy, t, look) {
   const x = Math.round(sx), y = Math.round(sy);
   const step = Math.floor(t * 10) % 2;
   g.globalAlpha = 0.25; rect(g, x - 3, y, 7, 1, '#000'); g.globalAlpha = 1;
-  if (codex) {
-    rect(g, x - 2, y - 4, 5, 3, SHELL);
-    rect(g, x - 3, y - 3, 7, 1, RIM);
-    rect(g, x - 2, y - 3, 5, 2, VISOR);
-    for (const dx of [-1, 1]) {
-      rect(g, x + dx, y - 3, 1, 1, LED);
-      rect(g, x + dx + step - 1, y - 1, 2, 1, BOOT);
-    }
+  if (look === 'deepseek') {
+    rect(g, x - 2, y - 4, 5, 3, HAIR); fine(g, x - 1.5, y - 4, 4, 0.5, FRILL);
+    rect(g, x - 2, y - 3, 5, 1, SKIN); rect(g, x - 3, y - 3, 1, 1, FIN); rect(g, x + 3, y - 3, 1, 1, FIN);
+    rect(g, x - 1, y - 2, 3, 1, NAVY); fine(g, x, y - 2, 1, 1, FRILL);
+    fine(g, x + 3, y - 1.5, 1, 0.5, FIN); fine(g, x + 3.5, y - 2, 1, 0.5, FIN);
+    for (const dx of [-1, 1]) { rect(g, x + dx, y - 3, 1, 1, IRIS); rect(g, x + dx + step - (dx > 0 ? 1 : 0), y - 1, 1, 1, FIN); }
+    return;
+  }
+  if (look === 'codex') {
+    // Small blue cloud with a dark screen face and cyan >_
+    rect(g, x - 2, y - 4, 5, 2, CODEX_PAL.B); rect(g, x - 3, y - 3, 7, 1, CODEX_PAL.B);
+    fine(g, x - 2, y - 4.5, 2, 0.5, CODEX_PAL.b); fine(g, x + 0.5, y - 4.5, 2, 0.5, CODEX_PAL.b);
+    rect(g, x - 2, y - 3, 5, 2, CODEX_PAL.K);
+    fine(g, x - 1, y - 2.5, 1, 0.5, CODEX_PAL.c); fine(g, x, y - 2, 1, 0.5, CODEX_PAL.c);
+    fine(g, x, y - 1.5, 1, 0.5, CODEX_PAL.c);
+    rect(g, x - 2 + step, y - 1, 2, 1, CODEX_PAL.B); rect(g, x + 1 - step, y - 1, 2, 1, CODEX_PAL.B);
+    return;
+  }
+  if (look === 'opencode') {
+    // Small silver terminal with a lit lower screen.
+    rect(g, x - 2, y - 4, 5, 3, OPENCODE_PAL.s); rect(g, x - 3, y - 3, 7, 1, OPENCODE_PAL.h);
+    rect(g, x - 1.5, y - 3.5, 4, 2, OPENCODE_PAL.K); rect(g, x - 1.5, y - 2, 4, 0.5, OPENCODE_PAL.i);
+    fine(g, x - 1, y - 3, 1, 0.5, OPENCODE_PAL.e); fine(g, x + 0.5, y - 3, 1, 0.5, OPENCODE_PAL.e);
+    rect(g, x - 1.5 + step, y - 1, 1, 1, OPENCODE_PAL.g); rect(g, x + 0.5 - step, y - 1, 1, 1, OPENCODE_PAL.g);
     return;
   }
   rect(g, x - 2, y - 4, 5, 3, BODY); rect(g, x - 3, y - 3, 7, 1, BODY);

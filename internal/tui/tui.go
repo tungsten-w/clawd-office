@@ -385,8 +385,8 @@ func (m *Model) cell(r *Room, a claudestate.Agent, l config.Label) []string {
 	}
 	st := m.anim[animKey{r.Key, a.SessionID}]
 	key := string(a.State)
-	if a.Provider == "codex" {
-		key = "codex/" + key
+	if look := a.Look(); look != "" {
+		key = look + "/" + key
 	}
 	anim := sprites.Get(key)
 	frame := anim.FrameAt(m.now.Sub(st.since))

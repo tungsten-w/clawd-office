@@ -46,7 +46,7 @@ func (s *Service) commands(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []Command{}
-	if !strings.HasPrefix(sess.SessionID, "codex-") {
+	if !strings.HasPrefix(sess.SessionID, "codex-") && sess.Provider != "opencode" {
 		out = listCommands(s.Opts.ClaudeHome(), sess.Cwd)
 	}
 	writeJSON(w, map[string]any{"commands": out})

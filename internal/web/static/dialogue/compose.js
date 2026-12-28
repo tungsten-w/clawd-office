@@ -28,7 +28,7 @@ async function loadCommands(key) {
 
 // ─── menu ───────────────────────────────────────────────────────────────
 const menu = { kind: '', items: [], at: 0, from: 0 };
-const isClaude = () => { const a = agents.get(current); return !!a && a.provider !== 'codex'; };
+const isClaude = () => { const a = agents.get(current); return !!a && a.provider !== 'codex' && a.provider !== 'opencode'; };
 function closeMenu() { menu.kind = ''; menu.items = []; menu.seq = 0; $('pop').hidden = true; }
 function openMenu(kind, items, at = 0) {
   Object.assign(menu, { kind, items, at });

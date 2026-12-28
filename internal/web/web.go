@@ -37,8 +37,8 @@ func registerAssets(mux *http.ServeMux) {
 	spriteFiles := http.StripPrefix("/sprites/", http.FileServerFS(sp))
 
 	mux.Handle("GET /", noCache(files))
-	mux.HandleFunc("GET /sprites/moments/codex/{name}", func(w http.ResponseWriter, r *http.Request) {
-		data, err := sprites.CodexMoment(r.PathValue("name"))
+	mux.HandleFunc("GET /sprites/moments/{variant}/{name}", func(w http.ResponseWriter, r *http.Request) {
+		data, err := sprites.Moment(r.PathValue("variant"), r.PathValue("name"))
 		if err != nil {
 			http.NotFound(w, r)
 			return

@@ -153,6 +153,7 @@ type codexRecord struct {
 	Type      string
 	Payload   struct {
 		Type, Name, Role, Phase, Status string
+		Model                           string // turn_context
 		Input, Arguments                string
 		CallID                          string `json:"call_id"`
 		RateLimits                      *struct {
@@ -190,6 +191,11 @@ func codexAgent(o Options, s Session, now time.Time) Agent {
 		state := Thinking
 		tool, wait, file := "", "", ""
 		switch r.Type {
+		case "turn_context":
+			if p.Model != "" {
+				a.Brain = brainOf(p.Model)
+			}
+			continue
 		case "event_msg":
 			switch p.Type {
 			case "task_started", "turn_started", "user_message":

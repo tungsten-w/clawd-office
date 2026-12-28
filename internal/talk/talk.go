@@ -110,7 +110,7 @@ type Service struct {
 }
 
 var (
-	sidRe  = regexp.MustCompile(`^[0-9A-Za-z-]{8,64}$`)
+	sidRe  = regexp.MustCompile(`^[0-9A-Za-z_-]{8,64}$`)
 	paneRe = regexp.MustCompile(`^%[0-9]+$`)
 )
 
@@ -244,7 +244,11 @@ func (s *Service) conversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rep := convReply{Messages: []claudestate.Message{}}
-	if sess.Transcript != "" {
+	if sess.Provider == "opencode" {
+		if ms := claudestate.OpenCodeConversation(s.Opts, sess.SessionID, 160); ms != nil {
+			rep.Messages = ms
+		}
+	} else if sess.Transcript != "" {
 		if ms := claudestate.Conversation(sess.Transcript, 1<<20, 160); ms != nil {
 			rep.Messages = ms
 		}
@@ -252,7 +256,7 @@ func (s *Service) conversation(w http.ResponseWriter, r *http.Request) {
 	socket, pane, inTmux := s.pane(r.Context(), sess)
 	if rep.Tmux = inTmux; inTmux {
 		rep.Input = "tmux"
-		if !strings.HasPrefix(sess.SessionID, "codex-") {
+		if !strings.HasPrefix(sess.SessionID, "codex-") && sess.Provider != "opencode" {
 			rep.Mode, _ = s.mode(r.Context(), socket, pane)
 		}
 	} else if id := s.codexThread(sess); id != "" && s.Codex.Loaded(r.Context(), id) {

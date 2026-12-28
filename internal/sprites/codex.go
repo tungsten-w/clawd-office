@@ -95,11 +95,19 @@ func codex(r rawAnim) rawAnim {
 
 var moments sync.Map
 
-func CodexMoment(name string) ([]byte, error) {
+// variants are the other characters: each one redraws the source stickers.
+var variants = map[string]func(rawAnim) rawAnim{"codex": codex, "deepseek": deepseek}
+
+// Moment returns a sticker redrawn as one of the variants.
+func Moment(variant, name string) ([]byte, error) {
+	redraw := variants[variant]
+	if redraw == nil {
+		return nil, fs.ErrNotExist
+	}
 	if !fs.ValidPath(name) || strings.Contains(name, "/") || !strings.HasSuffix(name, ".json") {
 		return nil, fs.ErrNotExist
 	}
-	if b, ok := moments.Load(name); ok {
+	if b, ok := moments.Load(variant + "/" + name); ok {
 		return b.([]byte), nil
 	}
 	b, err := dataFS.ReadFile("data/moments/" + name)
@@ -110,9 +118,9 @@ func CodexMoment(name string) ([]byte, error) {
 	if err = json.Unmarshal(b, &raw); err != nil {
 		return nil, err
 	}
-	b, err = json.Marshal(codex(raw))
+	b, err = json.Marshal(redraw(raw))
 	if err == nil {
-		moments.Store(name, b)
+		moments.Store(variant+"/"+name, b)
 	}
 	return b, err
 }

@@ -2438,8 +2438,10 @@ class Bot {
   }
 
   startMoment(kind, t) {
+    const look = lookOf(this.agent);
+    if (look === 'opencode') return false; // OpenCode has its own chibi, no sticker moments
     const name = pick(MOMENTS[kind] || MOMENTS.idle);
-    const an = moment(this.agent.provider === 'codex' ? 'codex/' + name : name);
+    const an = moment(look ? look + '/' + name : name);
     if (!an) return false;
     const loops = an.total < 3500 ? 2 : 1;
     this.mom = { name, an, t0: t, until: t + Math.min(9, Math.max(3, (an.total * loops) / 1000)) };
@@ -2741,9 +2743,9 @@ class Bot {
     const panic = this.agent.limited && !this.leaving, flee = this.act && this.act.kind === 'flee';
     const bt = task && bossPose(task, t + this.seed);
     const face = pt < 1.5 ? 0 : spin ? [1, 0, -1, 0][Math.floor(t * 10) % 4] : bt?.face ?? this.staring() ?? this.face;
-    this.bbox = drawClawd(g, sx, sy - hop, { codex: this.agent.provider === 'codex', pose, t: t + this.seed, face, seed: this.seed, tint, noShadow: this.seated || hop > 0, arms: bt?.arms,
+    this.bbox = drawClawd(g, sx, sy - hop, { look: lookOf(this.agent), pose, t: t + this.seed, face, seed: this.seed, tint, noShadow: this.seated || hop > 0, arms: bt?.arms,
       eyes: bt?.eyes ?? ((st === 'thinking' && this.seated) || (this.act && this.act.kind === 'admire' && !this.act.pending && !this.path.length) ? 'up' : undefined), boss: this.boss, tie: this.agent.label?.tie, panic });
-    if (task && !panic) drawBossProps(g, task, this.bbox.x + 1, this.bbox.y + (this.bbox.h - 9), t + this.seed, bt);
+    if (task && !panic) drawBossProps(g, task, this.bbox.x + 1, this.bbox.y + (this.bbox.h - 9), t + this.seed, bt, lookOf(this.agent));
     this.screen = [sx, sy];
     if (pt < 1.6) drawHeart(g, this.bbox.x + this.bbox.w / 2, this.bbox.y - 3 - pt * 5, Math.min(1, (1.6 - pt) / 0.5));
     if (panic || flee) drawSweat(g, this.bbox, t + this.seed, panic ? 3 : 2);
@@ -2772,7 +2774,7 @@ class Bot {
       for (let k = 0; k < 2; k++) {
         const ang = t * 1.6 + k * Math.PI;
         const [mx, my] = P(this.x + Math.cos(ang) * 16, this.y + 8 + Math.sin(ang) * 10);
-        drawMiniClawd(g, mx, my, t + k, this.agent.provider === 'codex');
+        drawMiniClawd(g, mx, my, t + k, lookOf(this.agent));
       }
     }
     if (st === 'error' && this.seated) {
@@ -2838,7 +2840,7 @@ function toolLabel(a) {
 }
 
 // ─── inspector (big sticker animation + details) ────────────────────────
-const CODEX_STICKERS = { idle: 'coffee', working: 'todo', thinking: 'thinking', waiting: 'proceed', sleeping: 'sleep', error: 'error', delegating: 'subagents' };
+const STATE_STICKERS = { idle: 'coffee', working: 'todo', thinking: 'thinking', waiting: 'proceed', sleeping: 'sleep', error: 'error', delegating: 'subagents' };
 const stickerCache = {};
 async function sticker(state) {
   if (!stickerCache[state]) stickerCache[state] = fetch(`sprites/${state}.json`).then((r) => r.json()).catch(() => null);
@@ -2875,7 +2877,7 @@ function renderInspector() {
     ['name', a.label?.name || a.name], ['role', a.label?.boss ? '👑 boss · ' + (a.label?.role || '') : a.label?.role], ['service', a.label?.service], ['machine', m.title || m.name],
     ['state', `<span style="color:${info.color}">■</span> ${info.label}`], ['tool', a.tool], ['file', a.file],
     ['waiting for', a.waiting_for], ['limit', a.limited ? 'reached' + (a.limit_resets ? ' · resets ' + new Date(a.limit_resets).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '') : ''], ['since', a.since ? age(Date.now() - Date.parse(a.since)) : ''], ['session', a.name],
-    ['agent', a.provider === 'codex' ? 'Codex' : 'Claude Code'], ['folder', a.cwd], ['version', a.version],
+    ['agent', (a.provider === 'opencode' ? 'OpenCode' : a.provider === 'codex' ? 'Codex' : 'Claude Code') + (a.brain ? ' · ' + whoOf(a) : '')], ['folder', a.cwd], ['version', a.version],
   ];
   // Always-on agents (a "talk" command in agents.toml) are on a permanent
   // contract; everyone else comes and goes.
@@ -2937,7 +2939,7 @@ function talkHead() {
   if (a) {
     const info = STATES[a.state] || STATES.idle, m = (lastView?.machines || []).find((x) => x.name === a.machine);
     $t('talk-name').textContent = a.label?.name || a.name;
-    $t('talk-meta').innerHTML = `· ${a.provider === 'codex' ? 'Codex' : 'Claude'} · ${esc(m?.title || a.machine)} · <span style="color:${info.color}">■</span> ${esc(info.label)}${a.tool ? ' · ' + esc(toolLabel(a)) : ''}`;
+    $t('talk-meta').innerHTML = `· ${whoOf(a)} · ${esc(m?.title || a.machine)} · <span style="color:${info.color}">■</span> ${esc(info.label)}${a.tool ? ' · ' + esc(toolLabel(a)) : ''}`;
   } else $t('talk-meta').textContent = '· gone';
 }
 function talkStatus(msg, bad) { const el = $t('talk-status'); el.textContent = msg; el.classList.toggle('bad', !!bad); }
@@ -3203,7 +3205,7 @@ function renderConversation(msgs, live) {
       out.push(`<div class="msg user"><div class="who">You · ${hhmm(m.time)}</div>${long ? `<details><summary>${esc(firstLine(txt, 140))}</summary><div class="md">${miniMd(txt)}</div></details>` : `<div class="md">${miniMd(txt)}</div>`}</div>`);
       return;
     }
-    if (m.role === 'assistant') out.push(`<div class="msg assistant"><div class="who">${talkBot()?.agent.provider === 'codex' ? 'Codex' : 'Claude'} · ${hhmm(m.time)}</div><div class="md">${miniMd(m.text)}</div></div>`);
+    if (m.role === 'assistant') out.push(`<div class="msg assistant"><div class="who">${whoOf(talkBot()?.agent)} · ${hhmm(m.time)}</div><div class="md">${miniMd(m.text)}</div></div>`);
   });
   if (shellCmd) out.push(renderStep(shellCmd, false));
   flush(true);
@@ -3256,11 +3258,26 @@ function age(ms) {
   if (s < 60) return `${Math.floor(s)}s`; if (s < 3600) return `${Math.floor(s / 60)} min`;
   if (s < 172800) return `${Math.floor(s / 3600)} h`; return `${Math.floor(s / 86400)} d`;
 }
+// OpenCode has no sticker-moment sprites: its inspector shows the chibi itself.
+function drawOpenCodeSticker(t, a) {
+  const c = document.getElementById('sticker'), g = c.getContext('2d');
+  const pose = a.state === 'working' ? 'work' : a.state === 'sleeping' ? 'sleep' : 'idle';
+  const step = pose === 'work' ? Math.floor(t * 4) % 4 : Math.floor(t * 2) % 8;
+  const map = opencodeChibiFrame(pose, step, 'down');
+  const cell = 2, pad = 4;
+  c.width = 16 * cell + pad * 2; c.height = map.length * cell + pad * 2;
+  g.clearRect(0, 0, c.width, c.height);
+  for (let r = 0; r < map.length; r++) for (let x = 0; x < map[r].length; x++) {
+    const col = OPENCODE_PAL[map[r][x]];
+    if (col) { g.fillStyle = col; g.fillRect(pad + x * cell, pad + r * cell, cell, cell); }
+  }
+}
 async function drawSticker(t) {
   if (!inspected) return;
   const bot = inspected.room.bots.get(inspected.id); if (!bot) return;
-  const a = bot.agent;
-  const an = bot.mom?.an || (a.provider === 'codex' ? moment('codex/' + (CODEX_STICKERS[a.state] || 'coffee')) : await sticker(a.state));
+  const a = bot.agent, look = lookOf(a);
+  if (look === 'opencode') { drawOpenCodeSticker(t, a); return; }
+  const an = bot.mom?.an || (look ? moment(look + '/' + (STATE_STICKERS[a.state] || 'coffee')) : await sticker(a.state));
   if (!an || inspected?.id !== bot.id) return;
   if (!an.total) { an.total = an.delays.reduce((a, b) => a + b, 0); }
   let ms = (t * 1000) % an.total, f = 0;
@@ -3366,7 +3383,7 @@ function applyView(view) {
   assignMachineColors(view.machines.map((m) => m.name));
   // Everyone works in the same office: merge the Claudes of every machine.
   const online = view.machines.filter((m) => m.online);
-  if (!('codex/coffee' in momentCache) && online.some(m => m.agents.some(a => a.provider === 'codex'))) preloadMoments('codex/');
+  for (const look of new Set(online.flatMap((m) => m.agents.map(lookOf)))) if ((look === 'codex' || look === 'deepseek') && !(look + '/coffee' in momentCache)) preloadMoments(look + '/');
   const office = {
     name: 'office', title: 'The office', online: true, machines: online, all: view.machines,
     // Racks: every online machine, plus any machine whose daemon answered
@@ -3516,9 +3533,9 @@ function demo() {
   conn.textContent = 'demo'; conn.className = 'conn ok';
   const tools = [['Edit', 'main.go'], ['Read', 'README.md'], ['Bash', ''], ['Write', 'mail.js'], ['Grep', 'src'], ['Edit', 'calendar.ts']];
   const mk = (name, n) => Array.from({ length: n }, (_, i) => {
-    const vid = i % 3 === 0, codex = i === 2 || i === 3;
-    return { provider: codex ? 'codex' : undefined, session_id: `${name}-${i}`, name: `${name}-${i}`, cwd: vid ? '/home/u/film' : '/home/u/acme', project: vid ? 'film' : 'acme', state: 'idle',
-      label: { name: (codex ? 'Codex' : vid ? 'Film' : pick(['API', 'Demo', 'Mail', 'Calendar', 'Core'])) + ' ' + (i + 1), role: vid ? 'montage' : 'acme', service: vid ? 'film' : 'acme' }, since: new Date().toISOString() };
+    const vid = i % 3 === 0, codex = i === 2 || i === 3, brain = i === 4 || (name === 'fe' && i === 1) ? 'deepseek' : undefined;
+    return { provider: codex ? 'codex' : undefined, brain, session_id: `${name}-${i}`, name: `${name}-${i}`, cwd: vid ? '/home/u/film' : '/home/u/acme', project: vid ? 'film' : 'acme', state: 'idle',
+      label: { name: (brain ? 'DeepSeek' : codex ? 'Codex' : vid ? 'Film' : pick(['API', 'Demo', 'Mail', 'Calendar', 'Core'])) + ' ' + (i + 1), role: vid ? 'montage' : 'acme', service: vid ? 'film' : 'acme' }, since: new Date().toISOString() };
   });
   const view = { machines: [
     { name: 'helium', title: 'Helium', ip: '100.64.0.1', role: 'Dev machine', service: 'acme-dev', self: true, online: true, agents: mk('he', 5).map((a, i) => i === 1 ? { ...a, label: { ...a.label, name: 'Boss', role: 'chef', boss: true } } : a) },
