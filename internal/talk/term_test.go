@@ -44,7 +44,8 @@ func TestTerminalForReal(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	got := filepath.Join(d, "got")
-	run("new-session", "-d", "-x", "40", "-y", "6", `printf '\033[31mrouge\033[0m\033[?2004h'; stty raw -echo; exec cat > `+got)
+	// Raw first: once the screen shows, a Ctrl-C must not kill it.
+	run("new-session", "-d", "-x", "40", "-y", "6", `stty raw -echo; printf '\033[31mrouge\033[0m\033[?2004h'; exec cat > `+got)
 	defer exec.Command("tmux", "-S", sock, "kill-server").Run()
 	pid, _ := strconv.Atoi(run("list-panes", "-F", "#{pane_pid}"))
 	stat, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
