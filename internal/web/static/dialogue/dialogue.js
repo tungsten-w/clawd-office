@@ -168,14 +168,14 @@ function api(url, method, body) {
     .then((r) => { if (r.status === 401) askToken(token() ? 'Jeton refusé.' : ''); return r; });
 }
 function route() {
-  const k = decodeURIComponent(location.hash.slice(1));
-  if (k === current && $('team').hidden) return;
+  let k = ''; try { k = decodeURIComponent(location.hash.slice(1)); } catch (_) { /* not one of ours */ }
+  if (k === current && $('team').hidden && $('village').hidden) return;
   current = /^[^/]+\/[^/]+$/.test(k) ? k : '';
   closeMenu(); backWhenDone = null; renderFiles();
   conv = null; link = null; serverBox = []; atEnd = true;
-  const team = k === 'equipe'; showTeam(team);
-  document.body.classList.toggle('open', !!current || team);
-  $('empty').hidden = !!current || team; $('thread').hidden = !current;
+  const team = k === 'equipe', village = /^village:(.+)$/.exec(k)?.[1] || ''; showTeam(team); showVillage(village);
+  document.body.classList.toggle('open', !!current || team || !!village); document.body.classList.toggle('wide', !!village);
+  $('empty').hidden = !!current || team || !!village; $('thread').hidden = !current;
   $('body').innerHTML = '<p class="note">Chargement…</p>'; delete $('body').dataset.html;
   if (current) {
     store.set('dialogue-last', current);
@@ -196,7 +196,7 @@ function listen() {
     renderHead(); renderBody(); renderHeld(); renderQuestion(); if (ev === 'conv') { syncTerm(); renderScreen(); }
   }, (ok) => { if (!ok && k === current) { convDown = true; renderHead(); } else convDown = false; });
 }
-let convDown = false, atEnd = true, flashTimer = 0;
+let toastTimer = 0, convDown = false, atEnd = true, flashTimer = 0;
 
 function renderHead() {
   if (!current) return;
@@ -289,7 +289,9 @@ for (const el of ['body', 'held']) $(el).addEventListener('click', async (e) => 
   } catch (_) { flash('Le serveur ne répond pas, réessaie.'); }
   b.disabled = false;
 });
-function flash(msg, ms = 4e3) { $('notice').textContent = msg; $('notice').hidden = false; clearTimeout(flashTimer); flashTimer = setTimeout(() => { flashTimer = 0; renderHead(); }, ms); }
+function flash(msg, ms = 4e3) {
+  if ($('thread').hidden) { $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms); return; }
+  $('notice').textContent = msg; $('notice').hidden = false; clearTimeout(flashTimer); flashTimer = setTimeout(() => { flashTimer = 0; renderHead(); }, ms); }
 
 // On the screen tab, only the messages that have not left are shown.
 function renderHeld() {

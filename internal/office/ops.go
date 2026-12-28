@@ -41,6 +41,9 @@ type Request struct {
 	Vote    int       `json:"proposition"`
 	Yes     *bool     `json:"pour"`
 	End     bool      `json:"fin"`
+	Tone    string    `json:"ton"`
+	About   string    `json:"envers"`
+	Mood    string    `json:"humeur"`
 }
 
 const (
@@ -54,7 +57,7 @@ var nameRe = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}._-]{0,39}$`)
 type op func(s *Service, ctx context.Context, me Agent, r *Request) (string, error)
 
 var ops = map[string]op{
-	"qui_fait_quoi": (*Service).who, "annoncer": (*Service).announce, "dire": (*Service).say, "lire": (*Service).read,
+	"qui_fait_quoi": (*Service).who, "annoncer": (*Service).announce, "dire": (*Service).say, "lire": (*Service).read, "penser": (*Service).think,
 	"essaim_creer": (*Service).create, "essaim_rejoindre": (*Service).join, "essaim_voir": (*Service).show,
 	"essaim_ajouter": (*Service).add, "essaim_prendre": (*Service).take, "essaim_rendre": (*Service).giveBack,
 	"essaim_proposer": (*Service).propose, "essaim_voter": (*Service).vote,
@@ -242,10 +245,39 @@ func (s *Service) say(_ context.Context, me Agent, r *Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if slices.Contains(tones, r.Tone) {
+		m.Tone = r.Tone
+	}
+	m.About = short(r.About, 40)
+	s.save()
 	if len(m.For) == 1 {
 		return "Envoyé à " + m.ToName + ". Sa réponse arrivera dans ta session ; pour l'attendre maintenant : lire avec attendre.", nil
 	}
 	return fmt.Sprintf("Envoyé à %s (%d agents).", m.ToName, len(m.For)), nil
+}
+
+var (
+	tones = []string{"accord", "objection", "question", "idee", "info"}
+	moods = []string{"calme", "content", "curieux", "inquiet", "agace", "fier", "perplexe", "enthousiaste"}
+)
+
+// think shows on the village page. It wakes nobody and costs the others nothing.
+func (s *Service) think(_ context.Context, me Agent, r *Request) (string, error) {
+	t := short(r.Text, 280)
+	if t == "" {
+		return "", errors.New("dis ta pensée en une phrase")
+	}
+	w := s.st.Works[me.Key]
+	if w == nil {
+		w = &Work{Since: s.now()}
+		s.st.Works[me.Key] = w
+	}
+	w.Mind = &Thought{Text: t, At: s.now()}
+	if slices.Contains(moods, r.Mood) {
+		w.Mind.Mood = r.Mood
+	}
+	s.save()
+	return "Affiché pour l'utilisateur.", nil
 }
 
 // post sends a message; From "" is the user.
@@ -722,7 +754,7 @@ func (s *Service) asked(r *Request) string {
 	if !strings.HasPrefix(text, "/") {
 		w := &Work{Asked: short(text, 140), Since: s.now()}
 		if old := s.st.Works[me.Key]; old != nil {
-			w.Shown = old.Shown
+			w.Shown, w.Mind = old.Shown, old.Mind
 			// It said better itself, as long as this is not another subject.
 			if old.Text != "" && (strings.HasPrefix(old.Text, "essaim ") || len(words(text)) < 4) {
 				w.Text, w.Files, w.Since = old.Text, old.Files, old.Since

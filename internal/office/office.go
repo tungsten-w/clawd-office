@@ -30,7 +30,7 @@ import (
 const (
 	maxText   = 4000 // bytes of a message
 	maxLine   = 300  // of a task or an announce
-	maxMsgs   = 500
+	maxMsgs   = 1500
 	maxTasks  = 100 // in a swarm
 	maxSwarms = 50
 	keep      = 7 * 24 * time.Hour
@@ -47,6 +47,14 @@ type Work struct {
 	Files []string  `json:"files,omitempty"`
 	Since time.Time `json:"since"`
 	Shown string    `json:"shown,omitempty"` // what this agent was last told about the others
+	Mind  *Thought  `json:"mind,omitempty"`
+}
+
+// Thought is what an agent chooses to say of its state of mind.
+type Thought struct {
+	Text string    `json:"text"`
+	Mood string    `json:"mood,omitempty"`
+	At   time.Time `json:"at"`
 }
 
 // Message goes from an agent (or the user, From "") to an agent, a swarm, a
@@ -58,6 +66,8 @@ type Message struct {
 	To       string    `json:"to"` // machine/session, "essaim:x", "projet:x" or "tous"
 	ToName   string    `json:"to_name"`
 	Text     string    `json:"text"`
+	Tone     string    `json:"tone,omitempty"`  // accord, objection, question, idee
+	About    string    `json:"about,omitempty"` // the name of whoever it answers
 	Created  time.Time `json:"created"`
 	For      []string  `json:"for"` // who gets it, fixed when it is sent
 	Read     []string  `json:"read,omitempty"`
@@ -100,6 +110,7 @@ type state struct {
 type Service struct {
 	View   func() mesh.View
 	Notify func(id, machine, sid, text string) // types a notice in a session
+	Claude string                              // ~/.claude, where the transcripts of the members are
 	Launch func(swarm string) error            // starts the engine of a swarm, nil: cannot
 	Path   string                              // board.json, "" keeps it in memory
 
@@ -107,9 +118,10 @@ type Service struct {
 	mu      sync.Mutex
 	st      state
 	missing map[string]time.Time
-	waiting map[string]int  // asking right now: needs no notice
-	noticed map[string]bool // told about messages it has not read yet
-	changed chan struct{}   // closed at each change
+	waiting map[string]int   // asking right now: needs no notice
+	noticed map[string]bool  // told about messages it has not read yet
+	changed chan struct{}    // closed at each change
+	feeds   map[string]*feed // transcripts of the members, by session
 }
 
 // New loads the board.
@@ -160,6 +172,8 @@ type Agent struct {
 	Machine string            `json:"machine"`
 	Project string            `json:"project"`
 	State   claudestate.State `json:"state"`
+	Tool    string            `json:"tool,omitempty"`
+	File    string            `json:"file,omitempty"`
 	pid     int
 	sid     string
 	swarm   string // it is a member of this launched swarm
@@ -198,7 +212,7 @@ func (s *Service) agents() []Agent {
 				out = append(out, p)
 				continue
 			}
-			out = append(out, Agent{Key: m.Name + "/" + a.SessionID, Name: n, Machine: m.Name, Project: a.Project, State: a.State, pid: a.PID, sid: a.SessionID})
+			out = append(out, Agent{Key: m.Name + "/" + a.SessionID, Name: n, Machine: m.Name, Project: a.Project, State: a.State, Tool: a.Tool, File: a.File, pid: a.PID, sid: a.SessionID})
 			seen[strings.ToLower(n)]++
 		}
 	}

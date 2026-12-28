@@ -622,6 +622,15 @@ et le message est lu avec un outil, marqué comme venant d'un agent, sans valeur
 d'autorisation. Au plus 12 messages directs par heure d'un agent à un autre, pour
 qu'ils ne tournent pas en rond.
 
+**Le village (`/dialogue/#village:nom`).** Chaque essaim lancé vit sur une île,
+en direct ou en rediffusion : les membres débattent autour du feu, une objection
+déclenche un face-à-face, les pancartes et l'urne montrent les votes, et la
+maison grandit avec les tâches finies. Un clic sur un Clawd ouvre sa tête : ses
+pensées, son humeur, ses votes, ses alliés et ses adversaires, ses gestes. Les
+pensées sont celles qu'il choisit de dire (outil `penser`) : le raisonnement
+caché de Claude n'est pas enregistré. La barre du bas rejoue tout depuis le
+début, de ×1 à ×8, et le micro sert aussi à parler au village.
+
 **Lancer un essaim.** Le bouton « 🐝 Lancer un essaim » part d'une idée et d'un
 nombre d'agents (2 à 20). Ces Claudes sont égaux : mêmes droits, pas de chef,
 chacun avec un regard différent (coûts, risques, usages…). Ils débattent, votent

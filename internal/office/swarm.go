@@ -60,13 +60,15 @@ type Proposal struct {
 	Votes   map[string]Vote `json:"votes"`
 	Status  string          `json:"status,omitempty"` // "", adoptée, rejetée, remplacée
 	Created time.Time       `json:"created"`
+	Settled time.Time       `json:"settled,omitzero"`
 }
 
 // Vote of a member.
 type Vote struct {
-	Name string `json:"name"`
-	Yes  bool   `json:"yes"`
-	Why  string `json:"why,omitempty"`
+	Name string    `json:"name"`
+	Yes  bool      `json:"yes"`
+	Why  string    `json:"why,omitempty"`
+	At   time.Time `json:"at,omitzero"`
 }
 
 const (
@@ -90,8 +92,9 @@ const rules = `Tu es %s, membre de l'essaim « %s » : %d Claudes égaux. Person
 L'idée de l'utilisateur : %s
 
 Vous travaillez par tours. À chaque tour, avec les outils du MCP clawd-office :
+Une ou deux fois par tour, dis à voix haute avec penser ce qui te préoccupe ou t'enthousiasme, et ton humeur : l'utilisateur vous regarde travailler en direct.
 1. lire (sans attendre) pour savoir ce que les autres ont dit, essaim_voir pour l'état.
-2. Débattre : dire, à « essaim:%s ». Apporte un argument, un fait ou une objection ; réponds aux autres en les nommant ; change d'avis si l'argument est bon. Court : quelques phrases. Rien si tu n'as rien de neuf.
+2. Débattre : dire, à « essaim:%s ». Apporte un argument, un fait ou une objection ; réponds aux autres en les nommant ; change d'avis si l'argument est bon. Court : quelques phrases. Rien si tu n'as rien de neuf. Précise le ton (accord, objection, question, idee) et envers qui.
 3. Décider : essaim_proposer un plan (des tâches indépendantes et précises, chacune avec un fichier à produire) ; essaim_voter sur chaque proposition ouverte. Il faut la majorité des %d membres. Mieux vaut améliorer une bonne proposition que d'en ajouter une rivale.
 4. Quand un plan est adopté : essaim_prendre une tâche, la faire vraiment jusqu'au bout, puis essaim_finir avec son résultat. N'écris que dans les fichiers de ta tâche.
 5. Quand toutes les tâches sont finies : relis l'ensemble avec un œil critique. S'il manque quelque chose, propose de nouvelles tâches. Sinon propose la fin (fin: true), avec le résumé pour l'utilisateur et le fichier à ouvrir en premier. Ne vote la fin que si l'idée est vraiment réalisée.
@@ -192,7 +195,7 @@ func (s *Service) propose(_ context.Context, me Agent, r *Request) (string, erro
 	if len(w.Tasks)+len(r.Tasks) > maxTasks {
 		return "", fmt.Errorf("%d tâches au plus par essaim", maxTasks)
 	}
-	p := &Proposal{ID: len(w.Proposals) + 1, By: me.Key, ByName: me.Name, Text: text, Tasks: r.Tasks, End: r.End, Votes: map[string]Vote{me.Key: {Name: me.Name, Yes: true}}, Created: s.now()}
+	p := &Proposal{ID: len(w.Proposals) + 1, By: me.Key, ByName: me.Name, Text: text, Tasks: r.Tasks, End: r.End, Votes: map[string]Vote{me.Key: {Name: me.Name, Yes: true, At: s.now()}}, Created: s.now()}
 	w.Proposals = append(w.Proposals, p)
 	s.settle(w, p)
 	return "Au vote ; ta voix compte déjà pour.\n" + p.describe(w), s.save()
@@ -216,7 +219,7 @@ func (s *Service) vote(_ context.Context, me Agent, r *Request) (string, error) 
 	if !*r.Yes && strings.TrimSpace(r.Text) == "" {
 		return "", errors.New("un vote contre s'explique (texte) : que faudrait-il changer ?")
 	}
-	p.Votes[me.Key] = Vote{Name: me.Name, Yes: *r.Yes, Why: short(r.Text, 400)}
+	p.Votes[me.Key] = Vote{Name: me.Name, Yes: *r.Yes, Why: short(r.Text, 400), At: s.now()}
 	s.settle(w, p)
 	out := "A voté.\n" + p.describe(w)
 	switch {
@@ -232,6 +235,13 @@ func (s *Service) vote(_ context.Context, me Agent, r *Request) (string, error) 
 
 // settle applies a proposal as soon as the result is certain.
 func (s *Service) settle(w *Swarm, p *Proposal) {
+	defer func() {
+		for _, o := range w.Proposals {
+			if o.Status != "" && o.Settled.IsZero() {
+				o.Settled = s.now()
+			}
+		}
+	}()
 	yes, no := p.count()
 	switch n := len(w.Members); {
 	case yes*2 > n && p.End && w.left() > 0: // a plan was adopted meanwhile
@@ -520,6 +530,8 @@ func (s *Service) self() string {
 //
 //	POST /office/essaims                 launch one
 //	POST /office/essaims/{name}/{what}   pause, reprendre, arreter
+//	GET  /office/essaims/{name}/direct   SSE: "etat", and "suite", all that
+//	                                     happened then what happens (live.go)
 //	POST /office/moteur/{name}           its engine: EngineAsk -> EngineReply
 func (s *Service) registerSwarms(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, reply func(http.ResponseWriter, any)) {
 	decode := func(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -591,6 +603,16 @@ func (s *Service) registerSwarms(mux *http.ServeMux, guard func(http.HandlerFunc
 		s.save()
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("GET /office/essaims/{name}/direct", guard(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		sw := byName(r.PathValue("name"))
+		s.mu.Unlock()
+		if sw == nil {
+			http.Error(w, "aucun essaim lancé ne porte ce nom", http.StatusNotFound)
+			return
+		}
+		s.live(w, r, sw)
+	}))
 	mux.HandleFunc("POST /office/moteur/{name}", guard(func(w http.ResponseWriter, r *http.Request) {
 		var q EngineAsk
 		if !decode(w, r, &q) {
@@ -603,8 +625,19 @@ func (s *Service) registerSwarms(mux *http.ServeMux, guard func(http.HandlerFunc
 			reply(w, EngineReply{Stop: true, Closed: true})
 			return
 		}
+		// The engine calls every few seconds. Its heartbeat alone is not worth
+		// a write to disk, nor waking whoever waits for news.
+		state := func() string {
+			a := *sw.Auto
+			a.Beat = time.Time{}
+			b, _ := json.Marshal(a)
+			return string(b)
+		}
+		was := state()
 		out := s.engine(sw, &q)
-		s.save()
+		if state() != was {
+			s.save()
+		}
 		reply(w, out)
 	}))
 }

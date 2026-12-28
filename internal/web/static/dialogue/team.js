@@ -59,6 +59,7 @@ function teamEngine(w) {
   return `<p><b>${st}</b> <span class="t-dim">${w.closed ? '' : on + ' en train de parler · '}${a.turns}/${a.max} tours · ≈ ${a.cost.toFixed(2)} $ au tarif API · ${esc(a.model)}</span></p>
     ${a.why && !w.closed ? `<p class="t-clash">${esc(a.why)}</p>` : ''}${ended ? `<p class="t-end">${esc(ended.text)}</p>` : ''}
     ${a.dir ? `<p class="t-dim">Dossier : <code>${esc(a.dir)}</code></p>` : ''}
+    <p class="t-btns"><a class="t-launch" href="#village:${encodeURIComponent(w.name)}">🏝️ ${w.closed ? 'Revoir au village' : 'Voir en direct au village'}</a></p>
     ${w.closed ? '' : `<p class="t-btns">${a.paused || lost ? btn('reprendre', 'Reprendre') : btn('pause', 'Pause')}${btn('arreter', 'Arrêter')}</p>`}`;
 }
 function teamProposal(w, p) {
@@ -142,6 +143,6 @@ $('lancer').addEventListener('submit', async (e) => {
   e.preventDefault(); $('l-go').disabled = true; $('l-err').textContent = '';
   try {
     const r = await api('../office/essaims', 'POST', { but: $('l-goal').value, essaim: $('l-name').value, nombre: +$('l-count').value, ensemble: +$('l-once').value, tours: +$('l-max').value, modele: $('l-model').value, droits: $('l-rights').value });
-    if (r.ok) { $('lancer').hidden = true; $('l-goal').value = $('l-name').value = ''; nameTouched = false; pollTeam(); } else $('l-err').textContent = (await r.text()).trim();
+    if (r.ok) { $('lancer').hidden = true; location.hash = 'village:' + encodeURIComponent($('l-name').value); $('l-goal').value = $('l-name').value = ''; nameTouched = false; } else $('l-err').textContent = (await r.text()).trim();
   } catch (_) { $('l-err').textContent = 'Le serveur ne répond pas.'; } finally { $('l-go').disabled = false; }
 });

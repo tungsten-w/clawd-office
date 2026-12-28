@@ -238,6 +238,11 @@ a { color: var(--delegating); }
 .l-row input { width: 100%; }
 #team-to { align-self: stretch; max-width: 170px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; }
 
+.l-idea { display: flex; gap: 8px; align-items: flex-end; padding: 0; border: 0; }
+.l-idea label { flex: 1; min-width: 0; }
+#lancer .voice { padding: 0; }
+.toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 20; max-width: min(520px, calc(100% - 32px)); padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--waiting); box-shadow: 0 6px 24px #0008; }
+.team-body a.t-launch { display: inline-block; padding: 5px 12px; text-decoration: none; color: #1a0f0a; }
 @media (max-width: 760px) {
   body { grid-template-columns: minmax(0, 1fr); }
   body:not(.open) .chat, body.open .list { display: none; }

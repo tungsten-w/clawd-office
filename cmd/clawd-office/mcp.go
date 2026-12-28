@@ -42,6 +42,9 @@ func obj(required string, props schema) schema {
 	return s
 }
 func str(d string) schema { return schema{"type": "string", "description": d} }
+func enum(d string, v ...string) schema {
+	return schema{"type": "string", "description": d, "enum": v}
+}
 func num(d string) schema { return schema{"type": "integer", "description": d} }
 
 var (
@@ -55,7 +58,8 @@ var (
 var tools = []schema{
 	{"name": "qui_fait_quoi", "description": "Tous les agents en ligne, leur machine, leur projet, ce qu'ils font, et les essaims ouverts.", "inputSchema": obj("", schema{})},
 	{"name": "annoncer", "description": "Dit aux autres ce que tu fais, et te prévient si un autre agent semble faire la même chose. Texte vide : tu as fini.", "inputSchema": obj("texte", schema{"texte": str("ton travail, en une phrase"), "fichiers": schema{"type": "array", "items": schema{"type": "string"}, "description": "fichiers ou dossiers que tu modifies, relatifs au projet"}})},
-	{"name": "dire", "description": "Écrit à un agent (il est réveillé), à un essaim (idem), ou à un projet ou à tous (lu à leur prochaine demande).", "inputSchema": obj("a texte", schema{"a": str("nom d'un agent, essaim:<nom>, projet:<nom> ou tous"), "texte": str("le message")})},
+	{"name": "dire", "description": "Écrit à un agent (il est réveillé), à un essaim (idem), ou à un projet ou à tous (lu à leur prochaine demande).", "inputSchema": obj("a texte", schema{"a": str("nom d'un agent, essaim:<nom>, projet:<nom> ou tous"), "texte": str("le message"), "ton": enum("ton du message", "accord", "objection", "question", "idee", "info"), "envers": str("nom de l'agent à qui tu réponds, s'il y en a un")})},
+	{"name": "penser", "description": "Affiche ton état d'esprit à l'utilisateur dans le village, sans déranger les autres : ce qui te préoccupe, t'étonne ou te plaît, en une phrase.", "inputSchema": obj("texte", schema{"texte": str("une phrase, à la première personne"), "humeur": enum("ton humeur", "calme", "content", "curieux", "inquiet", "agace", "fier", "perplexe", "enthousiaste")})},
 	{"name": "lire", "description": "Tes messages non lus.", "inputSchema": obj("", schema{"attendre": waitArg})},
 	{"name": "essaim_creer", "description": "Crée un groupe d'agents avec un but et des tâches ; tu en es le meneur.", "inputSchema": obj("essaim but", schema{"essaim": str("nom court, sans espace"), "but": str("le but commun et ce qu'il faut savoir pour y travailler"), "taches": tasksArg, "inviter": schema{"type": "array", "items": schema{"type": "string"}, "description": "noms d'agents à inviter"}})},
 	{"name": "essaim_rejoindre", "description": "Entre dans un essaim.", "inputSchema": obj("essaim", schema{"essaim": str("nom de l'essaim")})},

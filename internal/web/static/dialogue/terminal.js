@@ -6,7 +6,7 @@
 let term = null, termStream = null, termKey = '', termState = 'off'; // off, starting, live, legacy, gone
 let frame = null, modes = '', pendingKeys = '', outBytes = '', outBusy = false, xtermLib = null;
 const outPastes = [];
-const FONT = '"JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
+const TERM_FONT = '"JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
 
 function loadXterm() {
   xtermLib ||= Promise.all(['xterm', 'addon-unicode11', 'addon-webgl'].map((f) => import(`./xterm/${f}.mjs`))).catch((e) => { xtermLib = null; throw e; });
@@ -60,7 +60,7 @@ async function makeTerm() {
   const [{ Terminal }, { Unicode11Addon }, { WebglAddon }] = await loadXterm();
   if (term) return;
   const t = new Terminal({
-    allowProposedApi: true, fontFamily: FONT, fontSize: 13, lineHeight: 1, scrollback: 5000, cursorBlink: false, macOptionIsMeta: true, rightClickSelectsWord: false,
+    allowProposedApi: true, fontFamily: TERM_FONT, fontSize: 13, lineHeight: 1, scrollback: 5000, cursorBlink: false, macOptionIsMeta: true, rightClickSelectsWord: false,
     theme: { background: '#0b0c12', foreground: '#e6e6e6', cursor: '#e6e6e6', cursorAccent: '#0b0c12', selectionBackground: '#4b5a8a99' },
     linkHandler: { activate: (_, url) => { if (/^https?:\/\//i.test(url)) open(url, '_blank', 'noopener'); } },
   });
@@ -122,7 +122,7 @@ function fitTerm() {
   const c = fitTerm.c ||= document.createElement('canvas').getContext('2d');
   let size = 18;
   for (; size > 9; size -= 0.5) {
-    c.font = `${size}px ${FONT}`;
+    c.font = `${size}px ${TERM_FONT}`;
     const m = c.measureText('W');
     if (Math.ceil(m.width * dpr) / dpr * frame.cols <= w && Math.ceil((m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) * dpr) / dpr * frame.rows <= h) break;
   }

@@ -1,12 +1,13 @@
 'use strict';
 // Speaking to an agent. The microphone is the one of the device showing this
 // page; the text goes to the agent that was open when recording started,
-// wherever it runs. The words appear while you talk; each finished sentence is
+// wherever it runs, or to the text box whose own button was used (the team,
+// a swarm). The words appear while you talk; each finished sentence is
 // read again by the server, which may correct it.
 const RATE = 16000;
 let rec = null; // the recording in progress, or being finished
 let voiceInfo = null;
-fetch('../voice', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => { voiceInfo = v; $('mic').hidden = !v; warmVoice(); }).catch(() => {});
+fetch('../voice', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => { voiceInfo = v; for (const m of document.querySelectorAll('.mic')) m.hidden = !v; warmVoice(); }).catch(() => {});
 
 // The server keeps the recogniser loaded while a page that can listen is in use.
 function warmVoice() { if (voiceInfo?.ready && window.isSecureContext && !document.hidden && !rec) fetch('../voice/warm', { method: 'POST', headers: { 'X-Clawd-Token': token() } }).catch(() => {}); }
@@ -14,19 +15,27 @@ setInterval(warmVoice, 5 * 60e3);
 document.addEventListener('visibilitychange', warmVoice);
 
 function voiceSay(msg, bad) { $('v-msg').textContent = msg; $('v-msg').classList.toggle('bad', !!bad); }
-function voiceBar(on) { $('voice').hidden = !on; }
+function voiceBar(on, field) {
+  if (on) { // under the eyes of whoever speaks
+    if (!field) $('files').before($('voice')); else if (field.form.classList.contains('composer')) field.form.before($('voice')); else field.closest('.l-idea').after($('voice'));
+    $('v-auto').parentNode.hidden = !!field && !field.form.classList.contains('composer'); // starting a swarm takes a click
+  }
+  $('voice').hidden = !on;
+}
+const inTerminal = (r) => !r.field && termLive(r.key);
+const autoSend = () => $('v-auto').checked && !$('v-auto').parentNode.hidden;
 $('v-auto').checked = store.get('dialogue-voice-auto', false);
 $('v-auto').addEventListener('change', () => store.set('dialogue-voice-auto', $('v-auto').checked));
 
-async function startVoice() {
+async function startVoice(field = null, btn = $('mic')) {
   if (rec?.stopped) { rec.finish(); await rec?.over; } // enough corrections
-  if (rec || !current) return;
+  if (rec || (!field && !current)) return;
   if (!voiceInfo?.ready) { flash('La reconnaissance vocale n\'est pas installée sur le serveur.'); return; }
   if (!window.isSecureContext || !navigator.mediaDevices) { offerHttps(); return; }
   const a = agents.get(current);
-  const r = rec = { key: current, name: a ? nameOf(a) : 'cet agent', peak: 0, t0: Date.now(), out: [], sent: 0, seg: [], start: null, shown: '', from: 0, pasted: 0, stopped: false, abort: new AbortController() };
+  const r = rec = { field, btn, key: field ? '' : current, name: field ? field.dataset.voice : a ? nameOf(a) : 'cet agent', peak: 0, t0: Date.now(), out: [], sent: 0, seg: [], start: null, shown: '', from: 0, pasted: 0, stopped: false, abort: new AbortController() };
   r.finished = new Promise((ok) => { r.finish = ok; });
-  voiceBar(true); $('mic').classList.add('on'); $('mic').setAttribute('aria-pressed', 'true');
+  voiceBar(true, field); btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
   $('v-stop').hidden = false; voiceSay('Ouverture du micro…');
   try {
     r.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -55,7 +64,7 @@ function tick(r) {
   // A dead input gives exact or near silence, not background noise.
   if (s >= 4 && r.peak < 0.002) voiceSay(`${t} · Aucun son reçu : vérifie le micro choisi dans le navigateur`, true);
   else if (!r.ready && s >= 1) voiceSay(`${t} · Parle, je t'enregistre : les mots s'afficheront dès que la reconnaissance est chargée…`);
-  else voiceSay(`${t} · Je t'écoute, pour ${r.name}${termLive(r.key) && heardText(r, r.pasted) ? ' : ' + heardText(r, r.pasted).slice(-160) : ''}`);
+  else voiceSay(`${t} · Je t'écoute, pour ${r.name}${inTerminal(r) && heardText(r, r.pasted) ? ' : ' + heardText(r, r.pasted).slice(-160) : ''}`);
 }
 function onSound(r, x) {
   if (r.stopped) return;
@@ -135,11 +144,11 @@ async function sendSound(r) {
 const heardText = (r, from) => r.seg.slice(from).map((g) => (g.skip && /\S/.test(g.text[g.skip - 1] || ' ') ? g.text.slice(g.skip).replace(/^\S+/, '') : g.text.slice(g.skip)).trim()).filter(Boolean).join(' ');
 // Puts the text where it belongs, in place of its previous version.
 function writeHeard(r) {
-  if (termLive(r.key) && !r.shown) { // a terminal takes no corrections: whole sentences
+  if (inTerminal(r) && !r.shown) { // a terminal takes no corrections: whole sentences
     while (r.seg[r.pasted]?.fixed) pasteNext(r);
     tick(r); return;
   }
-  const el = r.key === current ? $('input') : null, s = el ? el.value : drafts[r.key] || '';
+  const el = r.field || (r.key === current ? $('input') : null), s = el ? el.value : drafts[r.key] || '';
   if (r.shown && s.slice(r.start, r.start + r.shown.length) !== r.shown) {
     const i = s.indexOf(r.shown);
     if (i >= 0) r.start = i;
@@ -166,26 +175,27 @@ function pasteNext(r) {
   if (t) { termPaste((r.inTerm ? ' ' : '') + t); r.inTerm = true; }
 }
 function closeMic(r) { clearInterval(r.timer); r.stream?.getTracks().forEach((t) => t.stop()); if (r.ctx && r.ctx.state !== 'closed') r.ctx.close().catch(() => {}); }
-function endVoice(r) { if (rec === r) { rec = null; voiceBar(false); } $('mic').classList.remove('on'); $('mic').setAttribute('aria-pressed', 'false'); $('v-level').style.transform = 'scaleX(0)'; }
+function endVoice(r) { if (rec === r) { rec = null; voiceBar(false); } r.btn.classList.remove('on'); r.btn.setAttribute('aria-pressed', 'false'); $('v-level').style.transform = 'scaleX(0)'; }
 function stopVoice() {
   const r = rec; if (!r || r.stopped) return;
   if (!r.node) { r.stopAsked = true; return; } // still opening
   r.stopped = true; $('v-stop').hidden = true; $('v-level').style.transform = 'scaleX(0)';
-  const auto = $('v-auto').checked;
+  const auto = autoSend();
   closeMic(r); sendSound(r);
-  $('mic').classList.remove('on'); $('mic').setAttribute('aria-pressed', 'false');
+  r.btn.classList.remove('on'); r.btn.setAttribute('aria-pressed', 'false');
   voiceSay('Relecture…');
   // The words are there already: corrections get a moment, not more.
-  const late = setTimeout(r.finish, auto ? 3e3 : termLive(r.key) ? 8e3 : 20e3);
+  const late = setTimeout(r.finish, auto ? 3e3 : inTerminal(r) ? 8e3 : 20e3);
   r.over = r.finished.then(() => { clearTimeout(late); if (rec === r) settle(r, auto); });
 }
 function settle(r, auto) {
-  if (termLive(r.key) && !r.shown) while (r.pasted < r.seg.length) pasteNext(r);
+  if (inTerminal(r) && !r.shown) while (r.pasted < r.seg.length) pasteNext(r);
   r.closed = true; r.abort.abort(); endVoice(r); warmVoice();
   const texts = r.seg.some((g) => g.text);
   if (r.error) flash('Une partie n\'a pas été transcrite : ' + r.error, 9e3);
   else if (!texts) flash('Je n\'ai rien entendu.', 5e3);
   // What was recognised is in the message box; send it as if Enter was hit.
+  if (r.field) { if (auto && texts && !r.error) r.field.form.requestSubmit(); else if (!coarse && r.field.offsetParent) r.field.focus(); return; }
   if (auto && texts && !r.error) {
     if (r.inTerm && termLive(r.key)) { setTimeout(() => { if (termLive(r.key)) termType('\r'); }, 300); return; }
     const text = r.key === current ? $('input').value : drafts[r.key] || '';
@@ -196,12 +206,18 @@ function cancelVoice() { const r = rec; if (!r) return; r.cancelled = true; r.st
 
 // Click to start and again to finish, or hold while speaking.
 let downAt = 0, startedNow = false;
-$('mic').addEventListener('pointerdown', (e) => { if (e.button) return; downAt = Date.now(); startedNow = !rec || rec.stopped; if (startedNow) { $('mic').setPointerCapture?.(e.pointerId); startVoice(); } });
-$('mic').addEventListener('pointerup', () => { if (!downAt) return; if (!startedNow || Date.now() - downAt > 600) stopVoice(); downAt = 0; });
-$('mic').addEventListener('pointercancel', () => { downAt = 0; });
-$('mic').addEventListener('contextmenu', (e) => e.preventDefault());
-$('mic').addEventListener('click', (e) => { if (e.detail === 0) { if (rec && !rec.stopped) stopVoice(); else startVoice(); } }); // keyboard
-$('v-stop').addEventListener('click', stopVoice);
+for (const m of document.querySelectorAll('.mic')) {
+  const field = m.dataset.for ? $(m.dataset.for) : null, start = () => startVoice(field, m);
+  if (field) m.innerHTML = $('mic').innerHTML;
+  m.addEventListener('pointerdown', (e) => { if (e.button) return; downAt = Date.now(); startedNow = !rec || rec.stopped; if (startedNow) { m.setPointerCapture?.(e.pointerId); start(); } });
+  m.addEventListener('pointerup', () => { if (!downAt) return; if (!startedNow || Date.now() - downAt > 600) stopVoice(); downAt = 0; });
+  m.addEventListener('pointercancel', () => { downAt = 0; });
+  m.addEventListener('contextmenu', (e) => e.preventDefault());
+  m.addEventListener('click', (e) => { if (e.detail === 0) { if (rec && !rec.stopped) stopVoice(); else start(); } }); // keyboard
+}
+// Its box is no longer on screen: nobody would know that the mic is open.
+addEventListener('hashchange', () => { if (rec?.field && !rec.stopped) stopVoice(); });
+$('v-stop').addEventListener('click', () => stopVoice());
 $('v-cancel').addEventListener('click', cancelVoice);
 addEventListener('pagehide', cancelVoice);
 
