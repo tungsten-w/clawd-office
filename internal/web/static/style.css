@@ -226,7 +226,7 @@ dd button.talk-open:hover { background: var(--accent); color: var(--bg); }
 .modes button.on { background: var(--panel-2); color: var(--text); }
 #mode-deco.on { background: #6cbf73; color: #fffbe8; font-weight: 700; }
 body.deco-on .room { outline: 3px solid #6cbf73; outline-offset: -1px; }
-body.deco-on .layout { padding-bottom: 250px; }
+body.deco-on .layout { padding-bottom: calc(46vh + 28px); }
 
 /* ── decor panel: warm cream card, rounded, leafy green ── */
 .deco {

@@ -107,6 +107,7 @@ func codexTerminals(o Options, pids []int, sessions []Session) []Session {
 			}
 			// This match is for presence only. It must not enable tmux
 			// input on an inferred terminal.
+			s.appServerPID = s.PID
 			s.PID = c.pid
 		}
 		live = append(live, s)

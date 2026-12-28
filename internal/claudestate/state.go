@@ -32,20 +32,21 @@ const (
 
 // Agent is the public, privacy-filtered view of one Claude Code session.
 type Agent struct {
-	Provider   string    `json:"provider,omitempty"`
-	SessionID  string    `json:"session_id"`
-	Name       string    `json:"name"`
-	Cwd        string    `json:"cwd"`
-	Project    string    `json:"project"`
-	PID        int       `json:"pid"`
-	State      State     `json:"state"`
-	Tool       string    `json:"tool,omitempty"`
-	File       string    `json:"file,omitempty"`
-	WaitingFor string    `json:"waiting_for,omitempty"`
-	Since      time.Time `json:"since"`
-	Version    string    `json:"version,omitempty"`
-	Kind       string    `json:"kind,omitempty"`       // interactive, bg, ...
-	AgentType  string    `json:"agent_type,omitempty"` // `claude --agent <name>`, slug only
+	AppServerPID int       `json:"app_server_pid,omitempty"`
+	Provider     string    `json:"provider,omitempty"`
+	SessionID    string    `json:"session_id"`
+	Name         string    `json:"name"`
+	Cwd          string    `json:"cwd"`
+	Project      string    `json:"project"`
+	PID          int       `json:"pid"`
+	State        State     `json:"state"`
+	Tool         string    `json:"tool,omitempty"`
+	File         string    `json:"file,omitempty"`
+	WaitingFor   string    `json:"waiting_for,omitempty"`
+	Since        time.Time `json:"since"`
+	Version      string    `json:"version,omitempty"`
+	Kind         string    `json:"kind,omitempty"`       // interactive, bg, ...
+	AgentType    string    `json:"agent_type,omitempty"` // `claude --agent <name>`, slug only
 	// Usage limit reached (only the fact, the reset time and the limit kind).
 	Limited     bool       `json:"limited,omitempty"`
 	LimitResets *time.Time `json:"limit_resets,omitempty"`

@@ -292,3 +292,125 @@ func TestCancelledRead(t *testing.T) {
 	w.mux.ServeHTTP(httptest.NewRecorder(), r)
 	w.want("bob", "lire", "", 200, "important") // not lost
 }
+
+// While the tracks are sealed no tool shows the words of the others; the
+// user's pass, and nothing is lost when they open.
+func TestSealKeptByTheTools(t *testing.T) {
+	f := launched(t, 3, 3, 100, nil)
+	a, b, c := f.sids[0], f.sids[1], f.sids[2]
+	f.as(a, "essaim_cadrer", `{"compris":"villa","criteres":["un","deux","trois"]}`, 200)
+	f.as(a, "essaim_piste", `{"titre":"puits canadien","texte":"secret zéro"}`, 200)
+	f.as(a, "annoncer", `{"texte":"creuser secret galerie"}`, 200)
+	f.as(a, "dire", `{"a":"essaim:villa","texte":"secret zéro"}`, 422, "sealed")
+	f.as(a, "dire", `{"a":"Basile","texte":"secret zéro"}`, 422, "sealed")
+	// One that was there anyway, and one of the user.
+	f.s.st.Messages = append(f.s.st.Messages, &Message{ID: "x", From: f.key(0), FromName: "Alba", To: "essaim:villa", ToName: "swarm villa", Text: "secret zéro", Created: f.now, For: []string{f.key(1), f.key(2)}})
+	f.post("/office/message", map[string]any{"a": "essaim:villa", "texte": "avec piscine"})
+	// Alba and Basile have a process now: they show among the agents online.
+	f.mu.Lock()
+	f.list = append(f.list, mesh.Agent{Agent: claudestate.Agent{SessionID: a, PID: 900, State: claudestate.Working}}, mesh.Agent{Agent: claudestate.Agent{SessionID: b, PID: 901, State: claudestate.Working}})
+	f.mu.Unlock()
+	for _, x := range [][2]string{{"essaim_voir", `{}`}, {"qui_fait_quoi", `{}`}, {"annoncer", `{"texte":"creuser secret galerie"}`}, {"lire", `{}`}, {"lire", `{}`}} {
+		if s := f.as(b, x[0], x[1], 200); strings.Contains(s, "secret") || strings.Contains(s, "puits") {
+			t.Errorf("%s shows through the seal:\n%s", x[0], s)
+		} else if x[0] == "essaim_voir" && (!strings.Contains(s, "1 tracks sealed") || !strings.Contains(s, "2. deux")) {
+			t.Errorf("no state of the debate:\n%s", s)
+		}
+	}
+	if _, s := f.post("/office/demande", map[string]any{"machine": "helium", "sid": c, "texte": "First turn of the day"}); strings.Contains(s, "secret") || !strings.Contains(s, "avec piscine") {
+		t.Errorf("the hook: %s", s)
+	}
+	f.as(b, "essaim_piste", `{"titre":"brise-soleil","texte":"t"}`, 200)
+	f.as(c, "essaim_piste", `{"titre":"patio","texte":"t"}`, 200)
+	f.as(b, "lire", `{}`, 200, "secret zéro")
+	f.as(b, "essaim_voir", `{}`, 200, "puits canadien", "une villa climatisée")
+	f.as(b, "qui_fait_quoi", `{}`, 200, "creuser secret galerie")
+}
+
+// lire says the tone, the target and the number; envers is one real member.
+func TestDebateMessages(t *testing.T) {
+	f := launched(t, 3, 3, 100, nil)
+	f.open()
+	a, b, c := f.sids[0], f.sids[1], f.sids[2]
+	f.as(a, "dire", `{"a":"essaim:villa","texte":"non","ton":"objection","envers":"Hugo et Rose"}`, 422, "envers", "Alba, Basile, Chloé")
+	f.as(a, "dire", `{"a":"essaim:villa","texte":"trop cher","ton":"objection","envers":"bas"}`, 200, "essaim_objecter")
+	f.as(a, "essaim_objecter", `{"piste":2,"critere":2,"texte":"et le prix ?"}`, 200)
+	f.as(b, "lire", `{}`, 200, "[tone: objection, to you]\ntrop cher", "[objection 1, tone: objection, to you]\n")
+	f.as(c, "lire", `{}`, 200, "[tone: objection, to Basile]\ntrop cher", "[objection 1, tone: objection, to Basile]\n")
+	f.as(b, "essaim_voir", `{}`, 200, "et le prix ?", "your turn to answer")
+	f.as(b, "essaim_repondre", `{"objection":1,"position":"concede","texte":"oui"}`, 422, "change")
+	f.as(b, "essaim_repondre", `{"objection":1,"position":"concede","texte":"oui","change":"moins de verre"}`, 200)
+	f.as(a, "lire", `{}`, 200, "[objection 1, tone: accord, to you]\n", "moins de verre")
+	// The copies of the register do not use up the messages of an hour.
+	for range perSender {
+		f.s.st.Messages = append(f.s.st.Messages, &Message{ID: "o", From: f.key(0), To: "essaim:villa", Text: "x", Created: f.now, Objection: 1})
+	}
+	f.as(a, "dire", `{"a":"essaim:villa","texte":"encore là"}`, 200)
+}
+
+// The text of a task is kept whole or refused, never cut.
+func TestLongTask(t *testing.T) {
+	w := newWorld(t, "ada")
+	long := strings.Repeat("é", 400) + " fin" // more than maxLine, less than maxPiece
+	w.want("ada", "essaim_creer", `{"essaim":"site","but":"x","taches":[{"texte":"`+long+`"}]}`, 200, long)
+	w.want("ada", "essaim_ajouter", `{"taches":[{"texte":"ok"},{"texte":"`+strings.Repeat("a", maxPiece+1)+`"}]}`, 422, "too long", "1000 at most")
+	if n := len(w.s.st.Swarms[0].Tasks); n != 1 {
+		t.Error("half added:", n)
+	}
+	f := launched(t, 2, 1, 100, nil)
+	f.sw.Auto.Debate = 0
+	f.as(f.sids[0], "essaim_proposer", `{"texte":"p","taches":[{"texte":"`+strings.Repeat("a", maxPiece+1)+`"}]}`, 422, "too long")
+	f.as(f.sids[0], "essaim_proposer", `{"texte":"p","taches":[{"texte":"`+long+`"}]}`, 200)
+	f.as(f.sids[1], "essaim_voter", `{"proposition":1,"pour":true}`, 200, "adopted")
+	f.as(f.sids[1], "essaim_prendre", `{}`, 200, long)
+}
+
+// A board of before the debate: a vote under way, with a task longer than
+// what is accepted today, still ends, and the board survives a new save.
+func TestOldBoardGoesOn(t *testing.T) {
+	f := launched(t, 2, 1, 100, nil)
+	long := strings.Repeat("b", maxPiece+200)
+	old := `{"works":{},"messages":[{"id":"m","from":"helium/a","from_name":"Alba","to":"essaim:villa","to_name":"essaim villa","text":"bonjour","tone":"idee","created":"` + f.now.Format(time.RFC3339) + `","for":["helium/b"]}],
+		"swarms":[{"name":"villa","goal":"b","lead":"","lead_name":"","members":{"helium/a":"Alba","helium/b":"Basile"},"tasks":[],"created":"2026-12-01T10:00:00Z",
+		"proposals":[{"id":1,"by":"helium/a","by_name":"Alba","text":"p","tasks":[{"texte":"` + long + `"}],"votes":{"helium/a":{"name":"Alba","yes":true}},"created":"2026-12-01T10:00:00Z"}],
+		"auto":{"machine":"helium","model":"haiku","rights":"fichiers","at_once":1,"turns":9,"max":100,"peers":[
+		{"key":"helium/a","sid":"a","name":"Alba","angle":"x","turns":3},{"key":"helium/b","sid":"b","name":"Basile","angle":"y","turns":3}]}}]}`
+	if err := os.WriteFile(f.s.Path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.s.st = New(f.view, nil, f.s.Path).st
+	f.as("b", "lire", `{}`, 200, "[tone: idee]\nbonjour") // nothing is sealed there
+	f.as("b", "dire", `{"a":"essaim:villa","texte":"d'accord","envers":"Alba"}`, 200)
+	f.as("b", "essaim_voir", `{}`, 200, "Proposal 1")
+	f.as("b", "essaim_voter", `{"proposition":1,"pour":true}`, 200, "The plan is adopted")
+	f.as("b", "essaim_objecter", `{"texte":"trop long","envers":"Alba"}`, 200)
+	f.s.st = New(f.view, nil, f.s.Path).st
+	sw := f.s.st.Swarms[0]
+	if len(sw.Tasks) != 1 || sw.Tasks[0].Text != long || sw.Auto.objection(1) == nil || !sw.Auto.Planned {
+		t.Errorf("lost in the reload: %+v %+v", sw.Tasks, sw.Auto)
+	}
+}
+
+func TestCodexServerIdentity(t *testing.T) {
+	w := newWorld(t, "ada", "bob")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // test just the first lookup
+	w.list[0].AppServerPID = 42
+	q := &Request{Machine: "helium", PIDs: []int{42, 1}}
+	if a, ok := w.s.identify(ctx, q); !ok || a.Name != "ada" {
+		t.Fatal(a, ok)
+	}
+	w.list[1].AppServerPID = 42
+	if _, ok := w.s.identify(ctx, q); ok {
+		t.Fatal("ambiguous app-server")
+	}
+	q.SID = "sid-bob"
+	if a, ok := w.s.identify(ctx, q); !ok || a.Name != "bob" {
+		t.Fatal(a, ok)
+	}
+	q.SID = "stale"
+	w.list[1].AppServerPID = 0
+	if _, ok := w.s.identify(ctx, q); ok {
+		t.Fatal("stale thread")
+	}
+}

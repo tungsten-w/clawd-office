@@ -25,8 +25,8 @@ import (
 //	GET  /talk/{sid}/commands        skills and custom commands of the session
 //	GET  /talk/{sid}/files?q=        project files, for @mentions
 //	POST /talk/{sid}/upload?name=    keep an attachment here -> {"path"}
-//	GET  /talk/new                   {"dirs"} folders Claude Code was used in
-//	POST /talk/new                   {"cwd","prompt"} -> {"session_id","tmux"}
+//	GET  /talk/new                   {"dirs","waiting"} folders Claude Code was used in
+//	POST /talk/new                   {"cwd","prompt"} -> {"session_id","tmux"}, then see launch.go
 
 const (
 	maxUpload  = 20 << 20
@@ -322,7 +322,7 @@ func (s *Service) setMode(ctx context.Context, socket, pane, want string) error 
 }
 
 func (s *Service) newDirs(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"dirs": recentDirs(s.Opts.ClaudeHome(), 30)})
+	writeJSON(w, map[string]any{"dirs": recentDirs(s.Opts.ClaudeHome(), 30), "waiting": s.waiting(r.Context())})
 }
 
 // recentDirs lists the folders of past sessions, latest first.
@@ -402,7 +402,7 @@ func (s *Service) newSession(w http.ResponseWriter, r *http.Request) {
 	rand.Read(b)
 	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
 	sid := fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
-	name := "claude-" + sid[:4]
+	name := "claude-" + sid[:8]
 	// A login shell, for the user's PATH.
 	shell := os.Getenv("SHELL")
 	if shell == "" {

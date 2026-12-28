@@ -56,12 +56,14 @@ class Room {
     this.baseRW = B;
     this.boss = { x: bx, w: bossW, d: bossD };
     this.bossDoor = { x: bx + 8, w: 16, y: bossD };
-    // The studio: same size as the boss office, right below it, past a
+    // The studio reaches the council glazing, below the boss office and a
     // corridor seen through glass. Its glass door is on top, on the corridor.
-    const sy = bossD + 14, sD = bossD;
+    const sy = bossD + 14;
+    setGeometry(bx + bossW, Math.max(front + 44, sy + bossD + 2) + ex.d);
+    const sD = RD - sy;
     this.studio = { x: bx, y: sy, w: bossW, d: sD };
     this.studioDoor = { x: bx + 8, w: 16, y: sy };
-    setGeometry(bx + bossW, Math.max(front + 44, sy + sD + 2) + ex.d); // the map ends right under the studio
+    this.councilLayout();
     const treeY = 38;
     for (const c of [this.buf, this.bg]) if (c.width !== LW * RES || c.height !== LH * RES) { c.width = LW * RES; c.height = LH * RES; }
     this.door = { x: doorX, w: 22 };
@@ -94,11 +96,11 @@ class Room {
     this.items.push(
       // Studio walls: partition on the left (the corridor stays open), glass
       // with a door on the corridor side, low glass at the front so we see in.
-      { kind: 'partition', x: bx - 2, y: sy, w: 2, d: sD + 1, depth: 0, solid: true },
+      { kind: 'partition', x: bx - 2, y: sy, w: 2, d: sD, depth: 0, solid: true },
       { kind: 'glass', x: bx, y: sy, w: 8, d: 1, depth: 0, solid: true, zt: 44 },
       { kind: 'glassdoor', x: bx + 8, y: sy, w: 16, d: 1, depth: 0, solid: false, zr: 44, door: this.studioDoor },
       { kind: 'glass', x: bx + 24, y: sy, w: bossW - 24, d: 1, depth: 0, solid: true, zt: 44 },
-      { kind: 'glass', x: bx, y: sy + sD, w: bossW, d: 1, depth: 0, solid: true, zt: 30 },
+      { kind: 'glass', x: bx, y: RD, w: bossW, d: 1, depth: 0, solid: true, zt: 30 },
     );
     for (const d of this.desks) {
       this.items.push({ kind: 'chair', x: d.seat.x - 4, y: d.seat.y - 3, w: 8, d: 5, depth: d.seat.x + d.seat.y - 3, solid: false, desk: d });
@@ -186,6 +188,7 @@ class Room {
     window.Deco?.apply(this);
     // Grid of blocked cells.
     this.gw = Math.ceil(RW / CELL); this.gh = Math.ceil(RD / CELL);
+    this.councilGrid = null;
     this.block = new Uint8Array(this.gw * this.gh);
     for (const it of this.items) {
       if (!it.solid) continue;
@@ -249,7 +252,7 @@ class Room {
     head.querySelector('h2').textContent = machine.title || machine.name;
     head.querySelector('.meta').innerHTML = (machine.machines || []).map((m) => `<span class="mtag"><span class="sym" style="background:${colorOf(m.name)}">${esc(element(m.name).symbol)}</span>${esc(m.title || m.name)} <b>${m.agents.length}</b></span>`).join(' ');
     head.querySelector('.count').textContent = `${machine.agents.length} agent(s)`;
-    const agents = machine.online ? machine.agents : [];
+    const agents = machine.online ? machine.agents.filter((a) => !vg.gone.has(a.session_id)) : []; // the fired are at home
     this.ensureDesks(agents.length, machine.racks || machine.machines || [], agents.filter(isVideo).length);
     const seen = new Set();
     for (const a of agents) {
@@ -261,7 +264,10 @@ class Room {
       }
       b.setAgent(a);
     }
-    for (const [id, b] of this.bots) if (!seen.has(id)) b.leave();
+    for (const [id, b] of this.bots) if (!seen.has(id)) {
+      if (vg.gone.has(id)) { b.release(); this.bots.delete(id); this.deskOf.delete(id); } // the council plays its way out
+      else b.leave();
+    }
     if (machine.online) this.loaded = true;
   }
 
@@ -275,9 +281,39 @@ class Room {
     return { x: p.x, y: p.y };
   }
 
+  // Only trips to relocated furniture need the larger grid. Leave room
+  // around the oval, and cross the glazing through the sliding door.
+  councilWalkGrid() {
+    if (this.councilGrid) return this.councilGrid;
+    const W = this.gw, H = Math.floor((RD + this.councilH / K) / CELL);
+    const grid = new Uint8Array(W * H), door = this.councilDoor;
+    grid.set(this.block);
+    const { x, y, rx, ry } = vg.set;
+    for (let j = this.gh; j < H; j++) for (let i = 0; i < W; i++) {
+      const px = (i + 0.5) * CELL, py = ((j + 0.5) * CELL - RD) * K;
+      const glass = j === this.gh && (px < door.x + 3 || px > door.x + door.w - 3);
+      if (glass || ((px - x) / (rx + 16)) ** 2 + ((py - y - 5) / (ry + 16)) ** 2 < 1) grid[j * W + i] = 1;
+    }
+    const furniture = this.items.filter(it => it.solid && it.y >= RD && !it.lift);
+    for (const it of [...this.councilBoards, ...furniture]) {
+      for (let j = Math.floor(it.y / CELL); j < (it.y + it.d) / CELL && j < H; j++)
+        for (let i = Math.floor(it.x / CELL); i < (it.x + it.w) / CELL && i < W; i++)
+          if (i >= 0) grid[j * W + i] = 1;
+    }
+    // A seat inside a sofa or bench is reached from its front edge.
+    for (const p of Object.values(this.pois)) if (p.y >= RD && p.z) {
+      const seat = furniture.find(it => it.x <= p.x && it.x + it.w >= p.x && it.y <= p.y && it.y + it.d >= p.y);
+      if (seat) for (let j = Math.floor(p.y / CELL); j < (seat.y + seat.d) / CELL && j < H; j++)
+        grid[j * W + Math.floor(p.x / CELL)] = 0;
+    }
+    return this.councilGrid = grid;
+  }
+
   // ── path finding (A* on a 4-neighbour grid) ──
   findPath(from, to) {
-    const W = this.gw, H = this.gh;
+    const council = from.y >= RD || to.y >= RD;
+    const blocked = council ? this.councilWalkGrid() : this.block;
+    const W = this.gw, H = blocked.length / W;
     const c = (p) => [Math.max(0, Math.min(W - 1, Math.floor(p.x / CELL))), Math.max(0, Math.min(H - 1, Math.floor(p.y / CELL)))];
     const [sx, sy] = c(from), [tx, ty] = c(to);
     const start = sy * W + sx, goal = ty * W + tx;
@@ -286,7 +322,7 @@ class Room {
     const hf = (i) => Math.abs((i % W) - tx) + Math.abs(Math.floor(i / W) - ty);
     const inOpen = new Uint8Array(W * H); inOpen[start] = 1;
     let guard = 0;
-    while (open.length && guard++ < 6000) {
+    while (open.length && guard++ < W * H) {
       let bi = 0; for (let i = 1; i < open.length; i++) if (g[open[i]] + hf(open[i]) < g[open[bi]] + hf(open[bi])) bi = i;
       const cur = open.splice(bi, 1)[0]; inOpen[cur] = 0;
       if (cur === goal) break;
@@ -294,12 +330,12 @@ class Room {
       for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]]) {
         if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
         const n = ny * W + nx;
-        if (this.block[n] && n !== goal && n !== start) continue;
+        if (blocked[n] && n !== goal && n !== start) continue;
         const ng = g[cur] + 1 + (came[cur] >= 0 && (came[cur] % W === nx) !== (cx === nx) ? 0.3 : 0);
         if (ng < g[n]) { g[n] = ng; came[n] = cur; if (!inOpen[n]) { open.push(n); inOpen[n] = 1; } }
       }
     }
-    if (came[goal] < 0 && goal !== start) return [{ x: to.x, y: to.y }];
+    if (came[goal] < 0 && goal !== start) return council && to.y >= RD ? [] : [{ x: to.x, y: to.y }];
     const cells = []; for (let i = goal; i !== start && i >= 0; i = came[i]) cells.push(i);
     cells.reverse();
     // Keep only turning points, then snap the last one to the exact target.
@@ -337,8 +373,7 @@ class Room {
     wallY(g, 0, RW, 0, 4, wc.base);
     wallY(g, 0, RW, WALL, WALL + 3, wc.cap);
     // Side walls, seen from above as thick bands.
-    box(g, -8, 0, 0, 8, RD, WALL + 3, wc.cap, wc.side, wc.side2);
-    box(g, RW, 0, 0, 8, RD, WALL + 3, wc.cap, wc.side, wc.side2);
+    this.councilFloor(g, wc);
     // Windows with a skyline.
     const dx = this.door.x;
     const wins = [[6, 42], [dx + 30, dx + 66]];
@@ -1725,8 +1760,145 @@ class Room {
     for (const mk of this.marks) { const [sx, sy] = P(mk.x, 0, mk.z); px(g, sx, sy, mk.c); }
   }
 
+  // Council coordinates are projected pixels relative to the office floor edge.
+  // Keep the decor grid in world units so saved layouts stay in place.
+  councilLayout() {
+    this.councilY = Math.round(P(0, RD)[1]);
+    this.councilH = 178;
+    LH += this.councilH;
+    this.councilDoor = { x: RW / 2 - 11, w: 22, y: RD };
+    const board = (cx, w) => ({ x: Math.round(cx - w / 2), y: RD + 36 / K, w, d: 8 / K });
+    this.councilBoards = [board(RW / 4, 124), board((RW / 2 + 11 + this.studio.x) / 2, 82)];
+    if (vg.office) vgRoom(RW, this.councilH);
+  }
+
+  councilFloor(g, wc) {
+    const end = RD + this.councilH / K;
+    for (const x of [-8, RW]) box(g, x, 0, 0, 8, end, WALL + 3, wc.cap, wc.side, wc.side2);
+    g.save(); g.translate(OX, this.councilY);
+    rect(g, 0, this.councilH, RW, 5, '#2a2c3d');
+    vg.bg ||= vgBackdrop();
+    g.drawImage(vg.bg, 0, 0, RW, this.councilH);
+    window.Deco?.drawCouncilFloor?.(this, g);
+    g.restore();
+  }
+
+  // Follow the office grid to the threshold, then follow the oval to a seat.
+  councilRoute(b, start = (!vg.etat.fini && this.bots.get(b.key)) || this.pois.door) {
+    const project = p => [p.x, P(0, p.y)[1] - this.councilY];
+    const route = [project(start), ...this.findPath(start, { x: RW / 2, y: RD - 2 }).map(project)];
+    const { x, y, rx, ry } = vg.set;
+    route.push([x, 49]);
+    const angle = Math.atan2((b.seat[0] - x) / (rx + 13), (y + 5 - b.seat[1]) / (ry + 13));
+    const steps = Math.ceil(Math.abs(angle) * 10);
+    for (let i = 1; i < steps; i++) {
+      const a = angle * i / steps;
+      route.push([x + (rx + 20) * Math.sin(a), y + 5 - (ry + 21) * Math.cos(a)]);
+    }
+    route.push(b.seat);
+    return route;
+  }
+
+  councilTick(dt, t) {
+    if (!vg.office) return;
+    this.attending = new Set(vg.leavers.map((L) => L.key));
+    for (const b of vg.bots.values()) {
+      const live = !vg.etat.fini;
+      if (live) this.attending.add(b.key);
+      if (b.arrival === undefined) {
+        b.arrival = (live || !vg.live) && !vgCalm.matches ? t + (b.wait ?? b.i * Math.min(0.48, 10 / vg.bots.size)) : null;
+        if (b.arrival != null) {
+          b.route = this.councilRoute(b);
+          [b.x, b.y] = b.route.shift();
+        }
+      }
+      if (b.arrival == null || t < b.arrival) continue;
+      if (!b.started) {
+        b.started = true;
+        if (vg.etat.fini || !this.bots.has(b.key)) this.openDoor(t);
+      }
+      const [x, y] = b.route[0], dx = x - b.x, dy = y - b.y;
+      const step = Math.min(1, dt * 48 / (Math.hypot(dx, dy / K) || 1));
+      b.x += dx * step; b.y += dy * step; b.face = Math.sign(dx);
+      if (Math.abs(b.y) < 14 && Math.abs(b.x - RW / 2) < 13) this.nudgeDoor(this.councilDoor, t);
+      if (step === 1) {
+        b.route.shift();
+        if (!b.route.length) b.arrival = null;
+      }
+    }
+  }
+
+  drawCouncilBoard(g, board, monitor, t) {
+    const cx = board.x + board.w / 2, half = board.w / 2;
+    const ink = '#201c2b', brass = '#c7924b', glint = '#ffe3a1';
+    g.translate(cx, 0);
+    // The feet rest entirely on the parquet, clear of the glass and door.
+    for (const x of [12 - half, half - 12]) {
+      vgOval(g, x, 43, 10, 2, '#593e32');
+      rect(g, x - 2, 26, 5, 16, ink);
+      rect(g, x - 1, 26, 2, 14, monitor ? '#647182' : '#985a36');
+      rect(g, x - 2, 37, 5, 2, brass);
+      rect(g, x - 7, 41, 15, 3, ink);
+      rect(g, x - 6, 41, 13, 1, brass);
+      rect(g, x - 5, 41, 4, 1, glint);
+    }
+    const top = monitor ? 2 : 9;
+    rect(g, -half, top, board.w, 34 - top, ink);
+    rect(g, 1 - half, top + 1, board.w - 2, 1, monitor ? '#79869b' : brass);
+    if (monitor) {
+      g.translate(-vg.set.x, 2);
+      vgScreen(g, t);
+      return;
+    }
+    rect(g, -40, 11, 80, 21, '#835036');
+    rect(g, -38, 12, 76, 19, brass);
+    rect(g, -37, 13, 74, 17, '#173439');
+    text(g, 'COUNCIL ROOM', -textW('COUNCIL ROOM') / 2, 19, glint);
+    for (const x of [-33, 33]) {
+      rect(g, x - 1, 21, 3, 1, brass);
+      rect(g, x, 20, 1, 3, glint);
+    }
+  }
+
+  councilScene(g, list, t) {
+    const door = this.councilDoor, now = performance.now();
+    const layer = (y, draw) => list.push({ depth: (this.councilY + y - OY) / K, draw: () => {
+      g.save(); g.translate(OX, this.councilY); draw(); g.restore();
+    } });
+    list.push({ depth: door.y, draw: () => {
+      // The studio front is already the last pane of this wall.
+      for (const [left, right] of [[0, door.x], [door.x + door.w, this.studio.x]]) {
+        const n = Math.ceil((right - left) / 62), w = (right - left) / n;
+        for (let i = 0; i < n; i++) this.drawItem(g, { kind: 'glass', x: left + i * w, y: door.y, w, zt: 36 }, t);
+      }
+      this.drawItem(g, { kind: 'glassdoor', ...door, zr: 36, door }, t);
+    } });
+    this.councilBoards.forEach((board, i) => layer(44, () => this.drawCouncilBoard(g, board, i === 0, t)));
+    // Keep the chairs in place while members walk in.
+    const seats = vg.bots.size ? Array.from(vg.bots.values(), b => b.seat) : vg.set.emptySeats;
+    for (const seat of seats) layer(seat[1], () => vgChair(g, seat));
+    for (const L of vg.leavers) layer(L.y, () => vgDrawLeaver(g, L, t));
+    for (const b of vg.bots.values()) {
+      if (b.arrival != null && t < b.arrival && (!this.attending.has(b.key) || !this.bots.has(b.key))) continue;
+      layer(b.y, () => {
+        if (b.arrival == null || t < b.arrival) vgBot(g, b, t, now);
+        else drawClawd(g, b.x, b.y, { pose: 'walk', t, face: b.face, tie: b.color });
+      });
+    }
+    layer(vg.set.y + 5, () => vgTable(g, t));
+    layer(this.councilH, () => { vgSlamArms(g); vgBolt(g, t); vgBits(g, Math.min(0.1, t - (this.fxTime || t))); this.fxTime = t; });
+  }
+
   // ── simulation + drawing ──
-  tick(dt, t) { this.updateCamera(dt); for (const b of this.bots.values()) b.tick(dt, t); for (const [id, b] of this.bots) if (b.gone) { this.bots.delete(id); this.deskOf.delete(id); if (DEBUG) console.info(`[clawd] ${id} left ${this.name} (${this.bots.size} left in the room)`); } }
+  tick(dt, t) {
+    this.updateCamera(dt);
+    this.councilTick(dt, t);
+    for (const b of this.bots.values()) if (!this.attending?.has(b.id) || b.leaving) b.tick(dt, t);
+    for (const [id, b] of this.bots) if (b.gone) {
+      this.bots.delete(id); this.deskOf.delete(id);
+      if (DEBUG) console.info(`[clawd] ${id} left ${this.name} (${this.bots.size} left in the room)`);
+    }
+  }
 
   render(t, now, showNames) {
     this.renderBackground(now);
@@ -1746,7 +1918,8 @@ class Room {
     // Depth-sorted furniture and Claudes.
     const list = [];
     for (const it of this.items) if (!it.flat) list.push({ depth: it.lift ? 1e6 : it.kind === 'chair' ? it.desk.seat.y - 1 : it.kind === 'bosschair' ? it.y : it.y + it.d, draw: () => (it.lift && deco ? deco.drawLifted(this, g, it, t) : this.drawItem(g, it, t)) });
-    for (const b of this.bots.values()) list.push({ depth: b.depth(), draw: () => b.draw(g, t) });
+    this.councilScene(g, list, t);
+    for (const b of this.bots.values()) if (!this.attending?.has(b.id)) list.push({ depth: b.depth(), draw: () => b.draw(g, t) });
     list.sort((a, b) => a.depth - b.depth);
     for (const e of list) e.draw();
     this.drawLamps(g);
@@ -1754,12 +1927,19 @@ class Room {
     // Night: dim everything, then let screens and lamps glow.
     const day = this.day;
     if (day.night > 0) {
+      // Keep the conference lights on while the table is occupied.
+      g.save();
+      g.beginPath(); g.rect(0, 0, LW, this.councilY); g.clip();
       // The painting keeps its lights on: the dark thins out towards it.
       if (this.emperor) {
         const rings = [[0, 0, LW, LH], this.emperorRect(8), this.emperorRect(4), this.emperorRect(0)], fade = [1, 0.75, 0.5, 0.15];
         g.fillStyle = '#0a0d24';
         rings.forEach((r, i) => { g.globalAlpha = day.night * fade[i]; g.beginPath(); g.rect(...r); if (rings[i + 1]) g.rect(...rings[i + 1]); g.fill('evenodd'); });
       } else { g.globalAlpha = day.night; rect(g, 0, 0, LW, LH, '#0a0d24'); }
+      g.globalAlpha = 1;
+      g.restore();
+      g.globalAlpha = day.night * (vg.bots.size ? 0.28 : 0.65);
+      rect(g, 0, this.councilY, LW, LH - this.councilY, '#0a0d24');
       g.globalAlpha = 1;
       if (!day.off) this.drawLampGlow(g);
       g.globalCompositeOperation = 'lighter';
@@ -1783,7 +1963,7 @@ class Room {
     if (this.showK > 0 && this.emperor) this.drawShowcase(g);
     if (deco) { deco.overlay(this, g, t); this.present(); return; }
     // Overlays (bubbles, names) always on top.
-    for (const b of [...this.bots.values()].sort((a, c) => a.depth() - c.depth())) b.drawOverlay(g, t, showNames);
+    for (const b of [...this.bots.values()].sort((a, c) => a.depth() - c.depth())) if (!this.attending?.has(b.id)) b.drawOverlay(g, t, showNames);
     document.body.classList.toggle('red-alert', alert);
     if (!this.machine.online) {
       g.globalAlpha = 0.6; rect(g, 0, 0, LW, LH, '#0b0c14'); g.globalAlpha = 1;
@@ -1801,7 +1981,7 @@ class Room {
       ? Math.max(LW, Math.floor(Math.min(window.innerWidth, window.innerHeight * LW / LH)))
       : Math.max(LW, this.el.clientWidth - 2);
     const k = RES * Math.max(1, Math.ceil(cssW * dpr / (LW * RES)));
-    if (this.canvas.width !== LW * k) { this.canvas.width = LW * k; this.canvas.height = LH * k; }
+    if (this.canvas.width !== LW * k || this.canvas.height !== LH * k) { this.canvas.width = LW * k; this.canvas.height = LH * k; }
     const w = cssW + 'px';
     if (this.canvas.style.width !== w) this.canvas.style.width = w;
     const c = this.canvas.getContext('2d');
@@ -1809,6 +1989,7 @@ class Room {
     const v = this.view();
     c.drawImage(this.buf, v.x0 * RES, v.y0 * RES, v.w * RES, v.h * RES, 0, 0, LW * k, LH * k);
     this.k = k;
+    councilEl?.classList.toggle('zoomed', v.w < LW - 0.1);
     this.drawZoomLabel(c, this.canvas.width / cssW);
     this.drawLore();
   }
@@ -1934,7 +2115,7 @@ class Room {
     const [x, y] = this.toLogical(e);
     let best = null;
     for (const b of this.bots.values()) {
-      const bb = b.bbox; if (!bb) continue;
+      const bb = b.bbox; if (!bb || this.attending?.has(b.id)) continue;
       if (x >= bb.x - 2 && x <= bb.x + bb.w + 2 && y >= bb.y - 2 && y <= bb.y + bb.h + 2) best = b;
     }
     return best;
@@ -2274,6 +2455,7 @@ class Bot {
 
   goTo(p, act) {
     this.path = this.room.findPath({ x: this.x, y: this.y }, p);
+    if (!this.path.length) { this.release(); this.act = { kind: 'stretch', t0: this.t, until: this.t + 2 }; return; }
     this.act = { ...act, pending: true };
   }
 
@@ -2436,7 +2618,7 @@ class Bot {
         if (!this.path.length && this.act?.kind === 'panic') { this.act = null; this.decide(t); }
       }
       else { this.x += dx / dist * sp; this.y += dy / dist * sp; }
-      for (const bd of [room.bossDoor, room.studioDoor]) if (bd && Math.abs(this.y - bd.y) < 12 && this.x > bd.x - 4 && this.x < bd.x + bd.w + 4) room.nudgeDoor(bd, t);
+      for (const bd of [room.bossDoor, room.studioDoor, room.councilDoor]) if (bd && Math.abs(this.y - bd.y) < 12 && this.x > bd.x - 4 && this.x < bd.x + bd.w + 4) room.nudgeDoor(bd, t);
       this.seated = false; this.z = 0;
       return;
     }
@@ -3204,9 +3386,20 @@ let councilEl = null;
 function openCouncil(room) {
   councilEl = document.createElement('section'); councilEl.className = 'council'; councilEl.setAttribute('aria-label', 'Council room');
   room.canvas.after(councilEl); vgMount(councilEl, true); vg.S = vgFresh();
-  const fit = () => { vgRoom(LW, 152); $('vg-stage').style.height = Math.round(room.canvas.clientWidth * 152 / LW) + 'px'; };
+  // The fired walk back through the office, and out by the front door.
+  vg.depth = K; vg.wayOut = (L) => room.councilRoute(L, room.pois.door).reverse();
+  vg.atDoor = (t) => room.openDoor(t);
+  vg.onWay = (L, t) => { if (Math.abs(L.y) < 14 && Math.abs(L.x - RW / 2) < 13) room.nudgeDoor(room.councilDoor, t); };
+  councilEl.prepend(councilEl.querySelector('.vg-main'));
+  const fit = () => {
+    vgRoom(RW, room.councilH);
+    const scale = room.canvas.clientWidth / LW;
+    const stage = $('vg-stage');
+    stage.style.height = room.councilH * scale + 'px';
+    stage.style.bottom = (LH - room.councilY - room.councilH) * scale + 'px';
+    stage.style.insetInline = OX * scale + 'px';
+  };
   fit(); new ResizeObserver(fit).observe(room.canvas); vg.raf = requestAnimationFrame(vgFrame);
-  $('vg-pause').hidden = $('vg-stop').hidden = true;
   const look = async () => {
     if (!document.hidden) try {
       fit(); const r = await api('office', 'GET'); if (r.ok) {

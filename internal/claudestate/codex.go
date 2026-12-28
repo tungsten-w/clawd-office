@@ -163,7 +163,7 @@ type codexRecord struct {
 
 func codexAgent(o Options, s Session, now time.Time) Agent {
 	project := filepath.Base(s.Cwd)
-	a := Agent{SessionID: s.SessionID, Name: "Codex-" + s.SessionID[len(s.SessionID)-6:], Project: project, Cwd: s.Cwd, PID: s.PID, Version: s.Version, Provider: "codex", AgentType: "codex", State: Idle}
+	a := Agent{SessionID: s.SessionID, Name: "Codex-" + s.SessionID[len(s.SessionID)-6:], Project: project, Cwd: s.Cwd, PID: s.PID, AppServerPID: s.appServerPID, Version: s.Version, Provider: "codex", AgentType: "codex", State: Idle}
 	f, err := os.Open(s.Transcript)
 	if err != nil {
 		return a

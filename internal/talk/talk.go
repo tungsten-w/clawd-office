@@ -133,6 +133,8 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.Handle("POST /talk/{sid}/upload", s.guard(s.upload))
 	mux.Handle("GET /talk/new", s.guard(s.newDirs))
 	mux.Handle("POST /talk/new", s.guard(s.newSession))
+	mux.Handle("GET /talk/new/{name}/start", s.guard(s.startState))
+	mux.Handle("POST /talk/new/{name}/start", s.guard(s.startAnswer))
 	mux.Handle("GET /talk/{sid}/term", s.guard(s.term))
 	mux.Handle("POST /talk/{sid}/input", s.guard(s.input))
 }

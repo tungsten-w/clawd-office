@@ -44,6 +44,16 @@ type Request struct {
 	Tone    string    `json:"ton"`
 	About   string    `json:"envers"`
 	Mood    string    `json:"humeur"`
+	// The debate of a launched swarm (CONTRAT.md).
+	Understood string   `json:"compris"`   // the goal, as the member understood it
+	Criteria   []string `json:"criteres"`  // of success
+	Title      string   `json:"titre"`     // of a track
+	Track      int      `json:"piste"`     // aimed at, or carried by a plan
+	Criterion  int      `json:"critere"`   // 1 to n
+	Objection  int      `json:"objection"` // answered
+	Position   string   `json:"position"`
+	Change     string   `json:"change"` // what a concession changes
+	Report     []Check  `json:"bilan"`  // of the end, one for each criterion
 }
 
 const (
@@ -149,6 +159,8 @@ func (s *Service) Register(mux *http.ServeMux, gate talk.Gate) {
 func (s *Service) identify(ctx context.Context, q *Request) (Agent, bool) {
 	for i := 0; ; i++ {
 		var bySID *Agent
+		var serverAgent Agent
+		serverMatches := 0
 		best := len(q.PIDs) // the closest process: a session may start another
 		var near Agent
 		s.mu.Lock()
@@ -161,7 +173,13 @@ func (s *Service) identify(ctx context.Context, q *Request) (Agent, bool) {
 			if n := slices.Index(q.PIDs, a.pid); a.pid != 0 && n >= 0 && n < best {
 				best, near = n, a
 			}
-			if a.sid == q.SID {
+			// Codex starts MCP under its shared app-server, outside the
+			// terminal process tree. Only accept a direct, unambiguous parent.
+			if q.SID == "" && len(q.PIDs) > 0 && a.appServerPID > 0 && a.appServerPID == q.PIDs[0] {
+				serverAgent = a
+				serverMatches++
+			}
+			if q.SID != "" && a.sid == q.SID {
 				bySID = &a
 			}
 		}
@@ -170,6 +188,9 @@ func (s *Service) identify(ctx context.Context, q *Request) (Agent, bool) {
 		}
 		if bySID != nil {
 			return *bySID, true
+		}
+		if serverMatches == 1 {
+			return serverAgent, true
 		}
 		if i == 8 {
 			return Agent{}, false
@@ -191,7 +212,7 @@ func (s *Service) who(_ context.Context, me Agent, _ *Request) (string, error) {
 			out += "\n" + w.describe()
 		}
 	}
-	if n := len(s.unread(me.Key)); n > 0 {
+	if n := len(s.readable(me.Key)); n > 0 {
 		out += fmt.Sprintf("\nYou have %d unread message(s): use the lire tool.\n", n)
 	}
 	return out, nil
@@ -225,7 +246,7 @@ func (s *Service) announce(_ context.Context, me Agent, r *Request) (string, err
 func (s *Service) clashes(me Agent, w *Work) string {
 	out := ""
 	for _, a := range s.agents() {
-		if a.Key == me.Key {
+		if a.Key == me.Key || a.swarm != "" && s.sealedFor(a.Key) {
 			continue
 		}
 		o := s.st.Works[a.Key]
@@ -241,6 +262,23 @@ func (s *Service) clashes(me Agent, w *Work) string {
 }
 
 func (s *Service) say(_ context.Context, me Agent, r *Request) (string, error) {
+	about := short(r.About, 40)
+	if w := s.launchedOf(me.Key); w != nil {
+		if w.sealed() {
+			return "", errors.New("the tracks are still sealed: nobody can read you yet. Write yours (essaim_piste); the debate starts when they open")
+		}
+		switch strings.ToLower(about) {
+		case "user", "the user", "utilisateur", "l'utilisateur", "l’utilisateur":
+			r.About, about = "", "the user"
+		}
+		if r.About != "" && about != "" { // a real member, or the answer reaches nobody
+			key, err := w.resolve(r.About)
+			if err != nil {
+				return "", fmt.Errorf("envers: %w", err)
+			}
+			about = w.Members[key]
+		}
+	}
 	m, err := s.post(me, r.To, r.Text)
 	if err != nil {
 		return "", err
@@ -248,17 +286,21 @@ func (s *Service) say(_ context.Context, me Agent, r *Request) (string, error) {
 	if slices.Contains(tones, r.Tone) {
 		m.Tone = r.Tone
 	}
-	m.About = short(r.About, 40)
+	m.About = about
 	s.save()
-	if len(m.For) == 1 {
-		return "Sent to " + m.ToName + ". The answer will arrive in your session; to wait for it now: lire with attendre.", nil
+	hint := ""
+	if me.swarm != "" && m.Tone == "objection" {
+		hint = " It is a plain message: to give them the right (and the duty) to answer, use essaim_objecter."
 	}
-	return fmt.Sprintf("Sent to %s (%d agents).", m.ToName, len(m.For)), nil
+	if len(m.For) == 1 {
+		return "Sent to " + m.ToName + ". The answer will arrive in your session; to wait for it now: lire with attendre." + hint, nil
+	}
+	return fmt.Sprintf("Sent to %s (%d agents).", m.ToName, len(m.For)) + hint, nil
 }
 
 var (
 	tones = []string{"accord", "objection", "question", "idee", "info"}
-	moods = []string{"calme", "content", "curieux", "inquiet", "agace", "fier", "perplexe", "enthousiaste"}
+	moods = []string{"calme", "content", "curieux", "inquiet", "agace", "fier", "perplexe", "enthousiaste", "triste", "furieux"}
 )
 
 // think shows on the village page. It wakes nobody and costs the others nothing.
@@ -337,7 +379,7 @@ func (s *Service) post(me Agent, to, text string) (*Message, error) {
 	if me.Key != "" {
 		all, pair := 0, 0
 		for _, o := range s.st.Messages {
-			if o.From == me.Key && s.now().Sub(o.Created) < time.Hour {
+			if o.From == me.Key && o.Objection == 0 && s.now().Sub(o.Created) < time.Hour {
 				all++
 				if o.To == m.To {
 					pair++
@@ -403,6 +445,31 @@ func (s *Service) unread(key string) []*Message {
 	return out
 }
 
+// launchedOf is the running launched swarm of a member, nil for the others.
+func (s *Service) launchedOf(key string) *Swarm {
+	for _, w := range s.st.Swarms {
+		if w.Closed.IsZero() && w.peer(key) != nil {
+			return w
+		}
+	}
+	return nil
+}
+
+func (s *Service) sealedFor(key string) bool {
+	w := s.launchedOf(key)
+	return w != nil && w.sealed()
+}
+
+// readable is what an agent may read now: while the tracks of its swarm are
+// sealed, only the words of the user. The rest stays unread until they open.
+func (s *Service) readable(key string) []*Message {
+	list := s.unread(key)
+	if s.sealedFor(key) {
+		list = slices.DeleteFunc(list, func(m *Message) bool { return m.From != "" })
+	}
+	return list
+}
+
 // wait sleeps until the board changes; false once the time is up.
 func (s *Service) wait(ctx context.Context, until time.Time) bool {
 	ch := s.changed
@@ -427,12 +494,15 @@ func (s *Service) read(ctx context.Context, me Agent, r *Request) (string, error
 	end := deadline(r.Wait)
 	s.waiting[me.Key]++
 	defer func() { s.waiting[me.Key]-- }()
-	list := s.unread(me.Key)
+	list := s.readable(me.Key)
 	for len(list) == 0 && s.wait(ctx, end) {
-		list = s.unread(me.Key)
+		list = s.readable(me.Key)
 	}
 	delete(s.noticed, me.Key)
 	if len(list) == 0 {
+		if s.sealedFor(me.Key) {
+			return "No message from the user. The others' words stay sealed until all the tracks are written.", nil
+		}
 		return "No new messages.", nil
 	}
 	if ctx.Err() != nil { // nobody would get the answer
@@ -453,10 +523,30 @@ func (s *Service) deliver(me Agent, list []*Message) string {
 		if m.To != me.Key {
 			to = ", to " + m.ToName
 		}
-		fmt.Fprintf(&b, "\n--- %s%s, %s\n%s\n", from, to, m.Created.Local().Format("15:04"), m.Text)
+		fmt.Fprintf(&b, "\n--- %s%s, %s%s\n%s\n", from, to, m.Created.Local().Format("15:04"), m.tags(me.Name), m.Text)
 		m.Read = append(m.Read, me.Key)
 	}
 	return b.String()
+}
+
+// tags says what a message is and whom it is aimed at, for the reader called me.
+func (m *Message) tags(me string) string {
+	var list []string
+	if m.Objection > 0 {
+		list = append(list, fmt.Sprintf("objection %d", m.Objection))
+	}
+	if m.Tone != "" {
+		list = append(list, "tone: "+m.Tone)
+	}
+	if strings.EqualFold(m.About, me) && me != "" {
+		list = append(list, "to you")
+	} else if m.About != "" {
+		list = append(list, "to "+m.About)
+	}
+	if len(list) == 0 {
+		return ""
+	}
+	return " [" + strings.Join(list, ", ") + "]"
 }
 
 // --- swarms
@@ -489,9 +579,13 @@ func (w *Swarm) push(r *Request) error {
 	n := len(w.Tasks)
 	var out []*Task
 	for i, t := range r.Tasks {
-		text := short(t.Text, maxLine)
+		text := strings.Join(strings.Fields(t.Text), " ")
 		if text == "" {
 			return errors.New("a task is empty")
+		}
+		// Refused, never cut. A plan already voted (Auto) goes in as it was voted.
+		if w.Auto == nil && len(text) > maxPiece {
+			return fmt.Errorf("task %d is too long (%d bytes, %d at most): write the essentials, and give the path of a file for the rest", n+i+1, len(text), maxPiece)
 		}
 		for _, a := range t.After { // only earlier ones: no circle
 			if a < 1 || a > n+i {
@@ -559,7 +653,7 @@ func (s *Service) show(_ context.Context, me Agent, r *Request) (string, error) 
 			return "", err
 		}
 	}
-	return w.describe(), nil
+	return w.describe() + w.debateView(me.Key), nil
 }
 
 func (s *Service) add(_ context.Context, me Agent, r *Request) (string, error) {
@@ -697,7 +791,7 @@ func (s *Service) finish(_ context.Context, me Agent, r *Request) (string, error
 		return "Well done. Go on with essaim_prendre if a task is still free.\n" + w.describe(), s.save()
 	}
 	if w.Auto != nil {
-		return "All tasks are done. Read the whole through: if something is missing, propose new tasks; otherwise propose the end (essaim_proposer).\n" + w.describe(), s.save()
+		return "All tasks are done. The result is now examined against the criteria (essaim_objecter on a task that fails one). After that: a corrective plan, or propose the end (essaim_proposer).\n" + w.describe(), s.save()
 	}
 	if w.Lead == me.Key {
 		return "Everything is done. Check the whole, then close the swarm with essaim_fermer.\n" + w.describe(), s.save()
@@ -756,7 +850,7 @@ func (s *Service) asked(r *Request) string {
 		if old := s.st.Works[me.Key]; old != nil {
 			w.Shown, w.Mind = old.Shown, old.Mind
 			// It said better itself, as long as this is not another subject.
-			if old.Text != "" && (strings.HasPrefix(old.Text, "essaim ") || len(words(text)) < 4) {
+			if old.Text != "" && (strings.HasPrefix(old.Text, "swarm ") || strings.HasPrefix(old.Text, "essaim ") || len(words(text)) < 4) {
 				w.Text, w.Files, w.Since = old.Text, old.Files, old.Since
 			}
 		}
@@ -767,7 +861,7 @@ func (s *Service) asked(r *Request) string {
 		w.Shown = c
 		s.st.Works[me.Key], dirty = w, true
 	}
-	if list := s.unread(me.Key); len(list) > 0 {
+	if list := s.readable(me.Key); len(list) > 0 {
 		out += "[clawd-office] " + s.deliver(me, list)
 		delete(s.noticed, me.Key)
 		dirty = true

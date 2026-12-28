@@ -144,7 +144,7 @@ func TestCodexTerminalExit(t *testing.T) {
 		for _, pid := range want {
 			ok := false
 			for _, a := range snap.Agents {
-				if a.PID == pid {
+				if a.PID == pid && a.AppServerPID == 50 {
 					ok = true
 				}
 			}

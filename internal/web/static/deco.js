@@ -138,9 +138,24 @@
   // Office size added in the Map tab (read by Room.layout()).
   D.extra = (room) => { const m = conf(room.name).map; return { w: clampN(num(m.w, 0), 0, 400), d: clampN(num(m.d, 0), 0, 200) }; };
 
+  // Keep the council relative to the glass and the nearest side wall as
+  // extra desks change the office dimensions. Old office saves stay absolute.
+  const floorEnd = room => RD + room.councilH / K;
+  function position(it) {
+    if (it.y < RD) return { x: it.x, y: it.y };
+    const right = it.x + it.w / 2 > RW / 2;
+    return { council: right ? 'right' : 'left', x: right ? RW - it.x - it.w : it.x, y: it.y - RD };
+  }
+  function restorePosition(it, saved) {
+    it.x = saved.council === 'right' ? RW - saved.x - it.w : saved.x;
+    it.y = saved.council ? RD + saved.y : saved.y;
+  }
+
   // Called at the end of Room.layout(): ids, then the saved changes.
   D.apply = function (room) {
     const c = conf(room.name), n = {};
+    // Use real animated plants so both corners can be rearranged or cleared.
+    for (const x of [12, RW - 22]) room.items.push(makeItem({ ...specOf('plant'), x, y: RD + 36 }));
     for (const it of room.items) { const k = n[it.kind] || 0; n[it.kind] = k + 1; it.id = it.kind + '#' + k; it.x0 = it.x; it.y0 = it.y; }
     room.decoStored = [];
     room.items = room.items.filter((it) => {
@@ -149,15 +164,26 @@
       if (c.removed.includes(it.id)) { room.decoStored.push(it); for (const p of links) delete room.pois[p]; return false; }
       const m = c.moves[it.id];
       if (m && Number.isFinite(m.x) && Number.isFinite(m.y)) {
-        const dx = m.x - it.x, dy = m.y - it.y;
-        it.x = m.x; it.y = m.y;
-        for (const p of links) if (room.pois[p]) room.pois[p] = { ...room.pois[p], x: room.pois[p].x + dx, y: room.pois[p].y + dy };
+        restorePosition(it, m);
+        for (const p of links) if (room.pois[p]) {
+          const spot = room.pois[p];
+          spot.x += it.x - it.x0;
+          spot.y += it.y - it.y0;
+          if (m.council) {
+            spot.x = clampN(spot.x, 3, RW - 3);
+            spot.y = clampN(spot.y, RD + 5, floorEnd(room) - 5);
+          }
+        }
       }
       return true;
     });
     for (const a of c.added) {
       const spec = a && a.uid && typeof a.kind === 'string' && specOf(a.kind, a.color, a.w, a.d, a.rot);
-      if (spec) room.items.push(makeItem({ ...spec, x: a.x, y: a.y }, 'add:' + a.uid));
+      if (spec && Number.isFinite(a.x) && Number.isFinite(a.y)) {
+        const it = makeItem(spec, 'add:' + a.uid);
+        restorePosition(it, a);
+        room.items.push(it);
+      }
     }
     if (!room.decoBound) bind(room);
   };
@@ -543,6 +569,24 @@
     return true;
   };
 
+  // The council has its own tile origin so resizing the desk area never
+  // shifts painted rows. Preserve the oval rug on top of the parquet.
+  D.drawCouncilFloor = function (room, g) {
+    const { paint } = conf(room.name).map;
+    if (!Object.keys(paint).length) return;
+    const { x, y, rx, ry } = vg.set;
+    g.save();
+    g.beginPath(); g.rect(0, 0, RW, room.councilH);
+    g.ellipse(x, y + 5, rx + 30, ry + 25, 0, 0, Math.PI * 2);
+    g.clip('evenodd');
+    g.translate(-OX, -room.councilY);
+    for (let i = 0; i * TILE < RW; i++) for (let j = 0; j * TILE < floorEnd(room) - RD; j++) {
+      const f = FLOORS[paint['c:' + i + ',' + j]];
+      if (f) drawTile(g, room, i * TILE, RD + j * TILE, (i + 1) * TILE, RD + (j + 1) * TILE, f, (i + j) % 2 === 0, i, j);
+    }
+    g.restore();
+  };
+
   // ── geometry ──
   const floorAt = (sx, sy) => [sx - OX, (sy - OY) / K];
   const snap = (v) => Math.round(v / SNAP) * SNAP;
@@ -567,7 +611,21 @@
   // Does the piece fit here? Inside the room, not on another piece, and not
   // on a spot a Claude needs (a seat, the door, the coffee…).
   function fits(room, it) {
-    if (it.x < 0 || it.y < 2 || it.x + it.w > RW || it.y + it.d > RD) return false;
+    if (it.x < 0 || it.y < 2 || it.x + it.w > RW || it.y + it.d > floorEnd(room)) return false;
+    if (it.y < RD && it.y + it.d > RD) return false;
+    const door = room.councilDoor;
+    if (!it.flat && overlap(it, { x: door.x - 4, y: RD - 12, w: door.w + 8, d: 74 / K })) return false;
+    if (it.y >= RD) {
+      // Keep the entire walk around the oval clear, even between sessions.
+      const { x, y, rx, ry } = vg.set;
+      const back = it.y - (it.flat ? 0 : heightOf(it) / K);
+      const dx = x - clampN(x, it.x, it.x + it.w);
+      const dy = y + 5 - clampN(y + 5, (back - RD) * K, (it.y + it.d - RD) * K);
+      if ((dx / (rx + 30)) ** 2 + (dy / (ry + 25)) ** 2 < 1) return false;
+      if (!it.flat) for (const board of room.councilBoards) {
+        if (it.x < board.x + board.w + 2 && it.x + it.w > board.x - 2 && back < board.y + board.d + 2) return false;
+      }
+    }
     if (it.flat) return true;
     for (const o of room.items) if (o !== it && !o.flat && overlap(it, o)) return false;
     const mine = new Set(LINKS[it.id] || []);
@@ -623,7 +681,7 @@
     h.ok = fits(room, it);
     if (!h.ok) { h.shake = performance.now(); SFX.nope(); return; }
     if (h.isNew === 'catalog' || h.isNew === 'stash') {
-      c.added.push({ uid: c.uid++, ...entryOf(it), x: it.x, y: it.y });
+      c.added.push({ uid: c.uid++, ...entryOf(it), ...position(it) });
       if (h.isNew === 'stash') c.stash.splice(h.stashIdx, 1);
     } else if (h.isNew === 'stored') {
       c.removed = c.removed.filter((id) => id !== it.id);
@@ -631,7 +689,7 @@
     } else if (it.id.startsWith('add:')) {
       const a = c.added.find((k) => 'add:' + k.uid === it.id);
       if (a) {
-        a.x = it.x; a.y = it.y;
+        delete a.council; Object.assign(a, position(it));
         if (it.obj === 'seg') { a.w = it.w; a.d = it.d; } else if (it.rot) a.rot = it.rot; else delete a.rot;
       }
     } else setMove(c, it);
@@ -661,7 +719,7 @@
   }
   function setMove(c, it) {
     if (it.x === it.x0 && it.y === it.y0) delete c.moves[it.id];
-    else c.moves[it.id] = { x: it.x, y: it.y };
+    else c.moves[it.id] = position(it);
   }
   // Into the storage box: default pieces are hidden, added ones go to the stash.
   function store(room, it) {
@@ -692,7 +750,7 @@
   function freeSpot(room, it, x, y) {
     let best = null, bestD = Infinity;
     const ox = it.x, oy = it.y;
-    for (let cx = 0; cx + it.w <= RW; cx += 4) for (let cy = 2; cy + it.d <= RD; cy += 4) {
+    for (let cx = 0; cx + it.w <= RW; cx += 4) for (let cy = 2; cy + it.d <= floorEnd(room); cy += 4) {
       const d = (cx - x) ** 2 + (cy - y) ** 2;
       if (d >= bestD) continue;
       it.x = cx; it.y = cy;
@@ -718,7 +776,7 @@
     setTool('move');
     const v = room.view();
     const [fx, fy] = room.lastFloor || floorAt(v.x0 + v.w / 2, v.y0 + v.h / 2);
-    it.x = snap(clampN(fx - it.w / 2, 0, RW - it.w)); it.y = snap(clampN(fy - it.d / 2, 2, RD - it.d));
+    it.x = snap(clampN(fx - it.w / 2, 0, RW - it.w)); it.y = snap(clampN(fy - it.d / 2, 2, floorEnd(room) - it.d));
     room.items.push(it);
     const spot = freeSpot(room, it, it.x, it.y);
     if (spot) [it.x, it.y] = spot;
@@ -747,10 +805,19 @@
 
   // ── map tools ──
   function setTool(t) { D.tool = t; D.seg = null; D.painting = false; D.paintHover = null; renderPanel(); }
+  function tileAt(room, [x, y]) {
+    const end = floorEnd(room);
+    if (x < 0 || x >= RW || y < 0 || y >= end) return null;
+    const offset = y >= RD ? RD : 0;
+    const i = Math.floor(x / TILE), j = Math.floor((y - offset) / TILE);
+    const top = offset + j * TILE;
+    return { room, key: (offset ? 'c:' : '') + i + ',' + j, x: i * TILE, y: top,
+      w: Math.min(TILE, RW - i * TILE), d: Math.min(TILE, (offset ? end : RD) - top) };
+  }
   function paintAt(room, f) {
-    const i = Math.floor(f[0] / TILE), j = Math.floor(f[1] / TILE);
-    if (i < 0 || j < 0 || i * TILE >= RW || j * TILE >= RD) return;
-    const m = conf(room.name).map, k = i + ',' + j, cur = m.paint[k];
+    const tile = tileAt(room, f);
+    if (!tile) return;
+    const m = conf(room.name).map, k = tile.key, cur = m.paint[k];
     if (D.brush === 'erase') { if (cur === undefined) return; delete m.paint[k]; }
     else { if (cur === D.brush) return; m.paint[k] = D.brush; }
     D.bgVer++; room.bgKey = '';
@@ -772,7 +839,7 @@
       const { sx, sy, f } = where(e);
       room.lastFloor = f;
       if (D.tool === 'paint') {
-        D.paintHover = { room, i: Math.floor(f[0] / TILE), j: Math.floor(f[1] / TILE) };
+        D.paintHover = tileAt(room, f);
         if (D.painting) paintAt(room, f);
         cv.style.cursor = 'crosshair';
         return;
@@ -822,7 +889,7 @@
         if (len < 4) return;
         if (!s.ok) { SFX.nope(); return; }
         const c = conf(room.name), it = s.it;
-        c.added.push({ uid: c.uid++, kind: 'seg', x: it.x, y: it.y, w: it.w, d: it.d });
+        c.added.push({ uid: c.uid++, kind: 'seg', ...position(it), w: it.w, d: it.d });
         sparkleAt(room, it.x + it.w / 2, it.y + it.d / 2, SEG_H);
         SFX.place(); relayout(room); save();
         return;
@@ -864,11 +931,14 @@
     const paint = D.tool === 'paint', step = paint ? TILE : GRID, y0 = paint ? 0 : 2;
     g.globalAlpha = paint ? 0.25 : 0.16; g.strokeStyle = '#fff7d6'; g.lineWidth = 0.5;
     g.beginPath();
-    for (let x = 0; x <= RW; x += step) { const a = P(x, y0), b = P(x, RD); g.moveTo(...a); g.lineTo(...b); }
-    for (let y = y0; y <= RD; y += step) { const a = P(0, y), b = P(RW, y); g.moveTo(...a); g.lineTo(...b); }
+    const end = floorEnd(room);
+    for (let x = 0; x <= RW; x += step) { g.moveTo(...P(x, y0)); g.lineTo(...P(x, end)); }
+    for (const [start, stop] of [[y0, RD], [RD, end]]) {
+      for (let y = start; y < stop; y += step) { g.moveTo(...P(0, y)); g.lineTo(...P(RW, y)); }
+    }
     g.stroke(); g.globalAlpha = 1;
     if (paint && D.paintHover && D.paintHover.room === room) {
-      const { i, j } = D.paintHover, tile = { x: i * TILE, y: j * TILE, w: TILE, d: TILE }, f = FLOORS[D.brush];
+      const tile = D.paintHover, f = FLOORS[D.brush];
       footprint(g, tile, f ? f.a : '#ff6b6b', 0.6); outline(g, tile, '#fff7d6');
     }
     if (D.tool === 'seg' && D.seg && D.seg.room === room) { const c2 = D.seg.ok ? '#7be38a' : '#ff6b6b'; footprint(g, D.seg.it, c2, 0.45); outline(g, D.seg.it, c2); }
@@ -1079,6 +1149,7 @@
       const hv = D.hover ? itemName(D.hover) : D.hoverWall ? wallName(D.hoverWall) : '';
       html = `<div class="deco-help"><p><b>Click</b> a piece of furniture (or a wall decoration) to pick it up, then click where you want it (or drag it).
         The spot is <span class="ok">green</span> when it fits, <span class="ko">red</span> when it does not.</p>
+        <p>Decorate the council room below the glass. Leave the boards, aisle and oval rug clear.</p>
         <p><kbd>T</kbd>, the wheel or ⟳: turn the item you are holding (Shift+T for the other way). <b>Right-click</b> ou <kbd>R</kbd> : store what is under the pointer. The Claudes follow: coffee, couch and ping-pong go with their furniture.</p>
         ${hv ? `<p class="deco-hover">👆 ${esc(hv)}</p>` : ''}
         <div class="deco-actions"><button data-act="reset">♻ Reset everything</button></div></div>`;
@@ -1090,7 +1161,7 @@
     } else if (D.tab === 'map') {
       const m = c.map, ex = room ? D.extra(room) : { w: 0, d: 0 };
       html = `<div class="deco-map">
-        <h4>Floor of the whole office</h4><div class="deco-sws">${Object.entries(FLOORS).map(([k, f]) => swatch('floor', k, f.name, f.a, f.line || f.grout || f.b, (m.floor || 'carpet') === k)).join('')}</div>
+        <h4>Office floor</h4><div class="deco-sws">${Object.entries(FLOORS).map(([k, f]) => swatch('floor', k, f.name, f.a, f.line || f.grout || f.b, (m.floor || 'carpet') === k)).join('')}</div>
         <h4>Wall color</h4><div class="deco-sws">${Object.entries(WALLS).map(([k, w]) => swatch('wallc', k, w.name, w.wall, w.base, (m.wall || 'lavender') === k)).join('')}</div>
         <h4>Office size</h4>
         <div class="deco-size"><label>Width <input type="range" min="0" max="240" step="8" value="${ex.w}" data-size="w"> <output id="deco-size-w">+${ex.w}</output></label>
@@ -1099,7 +1170,7 @@
         <div class="deco-actions"><button data-act="tool" data-v="paint" class="${D.tool === 'paint' ? 'on' : ''}">🖌 Paint tiles</button>
           <button data-act="tool" data-v="seg" class="${D.tool === 'seg' ? 'on' : ''}">🧱 Draw a wall</button>
           <button data-act="unpaint">🧽 Erase the paint</button></div>
-        ${D.tool === 'paint' ? `<p class="deco-tip">Pick a floor, then click or drag over the tiles. The eraser brings back the base floor.</p><div class="deco-sws">${Object.entries(FLOORS).map(([k, f]) => swatch('brush', k, f.name, f.a, f.line || f.grout || f.b, D.brush === k)).join('')}${swatch('brush', 'erase', 'Eraser', '#fbf6e4', '#e6d9b0', D.brush === 'erase')}</div>` : ''}
+        ${D.tool === 'paint' ? `<p class="deco-tip">Pick a floor, then click or drag over office or council tiles. The eraser brings back the base floor.</p><div class="deco-sws">${Object.entries(FLOORS).map(([k, f]) => swatch('brush', k, f.name, f.a, f.line || f.grout || f.b, D.brush === k)).join('')}${swatch('brush', 'erase', 'Eraser', '#fbf6e4', '#e6d9b0', D.brush === 'erase')}</div>` : ''}
         ${D.tool === 'seg' ? '<p class="deco-tip">Press, drag and release on the floor to draw a straight low wall. The Claudes walk around it. To remove it: Move tab, right-click it.</p>' : ''}
       </div>`;
     } else {

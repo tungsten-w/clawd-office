@@ -54,17 +54,17 @@ function teamSwarm(w) {
 function teamEngine(w) {
   const a = w.auto, lost = !a.paused && !w.closed && Date.now() - Date.parse(a.beat) > 60e3, on = a.peers.filter((p) => p.running).length;
   const ended = (w.proposals || []).find((p) => p.end && p.status === 'adoptée');
-  const st = w.closed ? (ended ? '✓ Finished, everyone agrees' : 'Stopped by you') : a.paused ? 'Paused' : lost ? 'Engine stopped' : !a.planned ? 'Debating' : 'At work';
+  const st = w.closed ? (ended ? '✓ Finished, the end was voted' : 'Stopped by you') : a.paused ? 'Paused' : lost ? 'Engine stopped' : !a.planned ? 'Debating' : 'At work';
   const btn = (what, label) => `<button type="button" data-swarm="${esc(w.name)}" data-do="${what}">${label}</button>`;
   return `<p><b>${st}</b> <span class="t-dim">${w.closed ? '' : on + ' speaking · '}${a.turns}/${a.max} turns · ≈ ${a.cost.toFixed(2)} $ at API prices · ${esc(a.model)}</span></p>
     ${a.why && !w.closed ? `<p class="t-clash">${esc(a.why)}</p>` : ''}${ended ? `<p class="t-end">${esc(ended.text)}</p>` : ''}
     ${a.dir ? `<p class="t-dim">Folder: <code>${esc(a.dir)}</code></p>` : ''}
     <p class="t-btns"><a class="t-launch" href="#village:${encodeURIComponent(w.name)}">🧠 ${w.closed ? 'Replay, with the map' : 'Watch live, with the map'}</a></p>
-    ${w.closed ? '' : `<p class="t-btns">${a.paused || lost ? btn('reprendre', 'Resume') : btn('pause', 'Pause')}${btn('arreter', 'Stop')}</p>`}`;
+    ${w.closed ? '' : `<p class="t-btns">${btn('effectif', '👋 Hire · 📦 Fire')}${a.paused || lost ? btn('reprendre', 'Resume') : btn('pause', 'Pause')}${btn('arreter', 'Stop')}</p>`}`;
 }
 function teamProposal(w, p) {
-  const v = Object.values(p.votes), yes = v.filter((x) => x.yes).length, n = Object.keys(w.members).length;
-  const head = `<b>${p.end ? 'End proposed' : 'Plan proposed'} by ${esc(p.by_name)}</b> <span class="t-dim">${STATUS[p.status] || esc(p.status || 'being voted')} · ${yes} for, ${v.length - yes} against, needs all ${n}</span>`;
+  const v = Object.values(p.votes), yes = v.filter((x) => x.yes).length, n = Object.keys(w.members).length; // how many are needed depends on the silent ones: the engine knows, the live page shows it
+  const head = `<b>${p.end ? 'End proposed' : 'Plan proposed'} by ${esc(p.by_name)}</b> <span class="t-dim">${STATUS[p.status] || esc(p.status || 'being voted')} · ${yes} for, ${v.length - yes} against, ${n} members</span>`;
   const body = `<p>${esc(p.text)}</p>${v.filter((x) => !x.yes && x.why).map((x) => `<p class="t-dim">✗ ${esc(x.name)} : ${esc(x.why)}</p>`).join('')}`;
   return p.status ? `<details class="t-vote" data-id="${esc(w.name + '#' + p.id)}"><summary>${head}</summary>${body}</details>` : `<div class="t-vote">${head}${body}</div>`;
 }
@@ -85,7 +85,7 @@ function renderTeam() {
     const auto = d.swarms.filter((w) => w.auto), talk = d.messages.filter((m) => !auto.some((w) => m.to === 'essaim:' + w.name || w.members[m.from]));
     const swarms = [...d.swarms].sort((a, b) => !!a.closed - !!b.closed || Date.parse(b.created) - Date.parse(a.created));
     html += `<h2>Who does what</h2><div class="t-grid">${teamWho(d)}</div>
-      <h2>Swarms <button type="button" id="l-open" class="t-launch">🐝 Launch a swarm</button></h2>${swarms.length ? swarms.map(teamSwarm).join('') : '<p class="none">No swarm. Launch one with your idea.</p>'}
+      <h2>Swarms <button type="button" id="l-open" class="t-launch">🐝 Launch a swarm</button></h2>${swarms.length ? swarms.map(teamSwarm).join('') : '<p class="none">No swarm. Launch one with your goal.</p>'}
       <h2>Messages</h2>${talk.length ? `<div class="t-msgs">${talk.reverse().map(teamMessage).join('')}</div>` : '<p class="none">No messages yet.</p>'}`;
     const to = $('team-to'), opts = [['tous', 'Everyone'], ...d.swarms.filter((w) => !w.closed).map((w) => ['essaim:' + w.name, 'Swarm ' + w.name]), ...[...new Set(d.agents.map((a) => a.project))].map((p) => ['projet:' + p, 'Project ' + p]), ...d.agents.map((a) => [a.key, a.name])];
     const o = opts.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('');
@@ -115,6 +115,7 @@ $('team-body').addEventListener('click', async (e) => {
   if (e.target.id === 'l-open') { openLaunch(); return; }
   const b = e.target.closest('[data-do]'); if (!b) return;
   const { swarm, do: what } = b.dataset;
+  if (what === 'effectif') return manageStaff(swarm, pollTeam);
   if (what === 'arreter' && !confirm(`Stop the swarm “ ${swarm} ” for good? The files already made stay.`)) return;
   b.disabled = true;
   try {
@@ -126,7 +127,9 @@ $('team-body').addEventListener('click', async (e) => {
 function openLaunch() { $('lancer').hidden = false; $('l-err').textContent = ''; launchNote(); $('l-goal').focus(); }
 function launchNote() {
   const n = +$('l-count').value || 0;
-  $('l-note').textContent = `${n} agents, each with its own memory; ${$('l-once').value || 1} speak at the same time to spare the machine. At ${$('l-max').value || 0} turns, the swarm pauses and asks you whether to go on. It uses your Claude plan: start small to see.`;
+  $('l-max').min = Math.max(2, n * 4); // minTurns in swarm.go
+  // Half: debateShare in internal/office/swarm.go.
+  $('l-note').textContent = `${n} agents, each with its own memory; ${$('l-once').value || 1} speak at the same time to spare the machine. A turn is one agent called once. At most half of the turns go to the debate, the rest is kept to vote and to build. At ${$('l-max').value || 0} turns, the swarm pauses and asks you whether to go on. More turns, more loops, and more of your Claude plan used: start small to see.${n > 6 || $('l-model').value === 'opus' ? ' ⚠ This many agents, or Opus, can use up the 5-hour limit of a Pro plan in minutes; the swarm and your other Claudes then wait for the reset.' : ''}`;
 }
 let nameTouched = false;
 $('l-name').addEventListener('input', () => { nameTouched = !!$('l-name').value; });
@@ -135,14 +138,14 @@ $('l-goal').addEventListener('input', () => {
   const skip = new Set('une des les pour avec dans sur concevoir créer faire construire imaginer the and for with that this design create make build imagine'.split(' '));
   $('l-name').value = ($('l-goal').value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]{3,}/g) || []).filter((x) => !skip.has(x)).slice(0, 3).join('-').slice(0, 40);
 });
-$('l-count').addEventListener('input', () => { $('l-max').value = Math.max(2, (+$('l-count').value || 0) * 15); });
+$('l-count').addEventListener('input', () => { const n = +$('l-count').value || 2; $('l-max').value = Math.min(n * 30, Math.max(n * 15, 150)); }); // 15 each leaves a small swarm unfinished (MESURES.md)
 $('lancer').addEventListener('input', launchNote);
 $('l-no').addEventListener('click', () => { $('lancer').hidden = true; });
 $('lancer').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('lancer').hidden = true; });
 $('lancer').addEventListener('submit', async (e) => {
   e.preventDefault(); $('l-go').disabled = true; $('l-err').textContent = '';
   try {
-    const r = await api('../office/essaims', 'POST', { but: $('l-goal').value, essaim: $('l-name').value, nombre: +$('l-count').value, ensemble: +$('l-once').value, tours: +$('l-max').value, modele: $('l-model').value, droits: $('l-rights').value });
-    if (r.ok) { $('lancer').hidden = true; location.hash = 'village:' + encodeURIComponent($('l-name').value); $('l-goal').value = $('l-name').value = ''; nameTouched = false; } else $('l-err').textContent = (await r.text()).trim();
+    const r = await api('../office/essaims', 'POST', { but: $('l-goal').value, criteres: $('l-criteria').value, essaim: $('l-name').value, nombre: +$('l-count').value, ensemble: +$('l-once').value, tours: +$('l-max').value, modele: $('l-model').value, droits: $('l-rights').value });
+    if (r.ok) { $('lancer').hidden = true; location.hash = 'village:' + encodeURIComponent($('l-name').value); $('l-goal').value = $('l-criteria').value = $('l-name').value = ''; nameTouched = false; } else $('l-err').textContent = (await r.text()).trim();
   } catch (_) { $('l-err').textContent = 'The server is not answering.'; } finally { $('l-go').disabled = false; }
 });

@@ -4,14 +4,32 @@
 // (#village:NAME) adds the map of all that was thought and said. The server
 // sends what happened (internal/office/live.go); each event is applied to a
 // state (vgApply), then acted on stage (vgAct), one after the other.
-const MOODS = { calme: '😌', content: '😊', curieux: '🧐', inquiet: '😟', agace: '😠', fier: '😎', perplexe: '🤔', enthousiaste: '🤩' };
-const MOOD_NAMES = { calme: 'calm', content: 'pleased', curieux: 'curious', inquiet: 'worried', agace: 'annoyed', fier: 'proud', perplexe: 'puzzled', enthousiaste: 'excited' };
+const MOODS = { calme: '😌', content: '😊', curieux: '🧐', inquiet: '😟', agace: '😠', fier: '😎', perplexe: '🤔', enthousiaste: '🤩', triste: '😢', furieux: '😡' };
+const MOOD_NAMES = { calme: 'calm', content: 'pleased', curieux: 'curious', inquiet: 'worried', agace: 'annoyed', fier: 'proud', perplexe: 'puzzled', enthousiaste: 'excited', triste: 'sad', furieux: 'furious' };
 const TONES = { accord: ['Agrees', '#a3be8c'], objection: ['Objection', '#e06c75'], question: ['Question', '#88c0d0'], idee: ['Idea', '#ebcb8b'], info: ['', '#c9c6d6'] };
+// A duel: an objection of the register, its answers and how it ends.
+const MOVES = { refute: ['🛡️', 'Refutes', '#e0a458'], contre: ['↪️', 'Counter-proposal', '#ebcb8b'], concede: ['🤝', 'Concedes', '#a3be8c'], accepte: ['🤝', 'Is convinced', '#a3be8c'], maintient: ['✊', 'Stands firm', '#e06c75'], esquive: ['👀', '“You dodged”', '#e06c75'], replique: ['⚔️', 'Strikes back', '#e06c75'] };
+for (const [k, [, label, color]] of Object.entries(MOVES)) TONES[k] = [label, color];
+const ENDS = { ouverte: 'waiting for an answer', repliquee: 'waiting for an answer', repondue: 'answered', concedee: 'conceded', retiree: 'withdrawn', maintenue: 'still contested', sans_reponse: 'left unanswered', hors_temps: 'out of time' };
+const CHECKS = { atteint: ['✓', 'Met'], partiel: ['◐', 'Partly'], non: ['✗', 'Not met'] };
+const PHASES = { goal: ['Goal', 'framing the goal'], seal: ['Tracks', 'sealed tracks'], debate: ['Debate', 'they debate'], vote: ['Vote', 'voting'], work: ['Work', 'at work'], review: ['Review', 'goal reached?'], done: ['Done', 'finished'] };
+const vgFair = (e) => e.position === 'concede' || e.position === 'accepte'; // changing one's mind, with what it changes
 const vgCalm = matchMedia('(prefers-reduced-motion: reduce)');
-const vg = { name: '', office: false, set: null, stream: null, etat: null, events: [], ids: new Set(), at: 0, S: null, bots: new Map(), bits: [], bubbles: new Map(), play: true, live: true, speed: 1, until: 0, pick: '', dirty: true, raf: 0 };
+const vg = { name: '', office: false, set: null, stream: null, etat: null, events: [], ids: new Set(), at: 0, S: null, bots: new Map(), bits: [], leavers: [], hues: new Map(), gone: new Set(), bubbles: new Map(), play: true, live: true, speed: 1, until: 0, pick: '', dirty: true, raf: 0 };
 
 // ─── what is known at a moment of the story ─────────────────────────────
-const vgFresh = () => ({ who: new Map(), props: new Map(), tasks: new Map(), count: 0, rel: new Map(), log: [], closed: null, t: 0 });
+const vgFresh = () => ({ who: new Map(), props: new Map(), tasks: new Map(), count: 0, rel: new Map(), log: [], closed: null, t: 0, frame: null, tracks: new Map(), opened: false, backs: new Map(), duels: new Map(), minds: [], flip: '', fired: new Map(), hired: new Set(), dents: new Map() });
+const vgDent = (S, name) => S.dents.set(name, (S.dents.get(name) || 0) + 1); // a blow on the table
+const vgStaffed = (e) => e.k === 'vire' || e.k === 'embauche';
+// The entry of a duel. One born from a vote has no attack of its own: the
+// vote against says it.
+function vgDuelOf(S, e) {
+  if (!S.duels.has(e.n)) {
+    const target = ['refute', 'concede', 'contre'].includes(e.position), by = target ? e.a : e.q, to = target ? e.q : e.a;
+    S.duels.set(e.n, { n: e.n, by, to, text: S.props.get(e.plan)?.against.get(by) || '', critere: e.critere, piste: e.piste, tache: e.tache, plan: e.plan, replies: [], end: '' });
+  }
+  return S.duels.get(e.n);
+}
 function vgWho(S, name) {
   if (!S.who.has(name)) S.who.set(name, { name, mood: '', awake: false, brain: 0, thoughts: [], act: null, acts: [], notes: [], votes: [], turns: 0 });
   return S.who.get(name);
@@ -23,7 +41,7 @@ function vgRel(S, a, b, good) {
   if (good) r.plus++; else r.minus++;
   S.rel.set(k, r);
 }
-const vgKnown = (name) => vg.etat?.membres.find((m) => m.nom.toLowerCase() === String(name || '').trim().toLowerCase())?.nom || '';
+const vgKnown = (name) => [...(vg.etat?.membres || []), ...(vg.etat?.anciens || [])].find((m) => m.nom.toLowerCase() === String(name || '').trim().toLowerCase())?.nom || '';
 function vgApply(S, e) {
   S.t = e.t;
   const m = e.q ? vgWho(S, e.q) : null;
@@ -32,34 +50,62 @@ function vgApply(S, e) {
   switch (e.k) {
     case 'reveil': m.turns++; m.act = null; break;
     case 'reflechit': m.brain = e.t; if (e.x) { m.thoughts.push({ t: e.t, text: e.x, deep: true }); log('🧠', e.x); } break;
-    case 'pense': m.thoughts.push({ t: e.t, text: e.x, mood: e.ton }); if (e.ton) m.mood = e.ton; log('💭', e.x); break;
+    case 'embauche': S.hired.add(e.q); m.awake = false; S.log.push({ t: e.t, who: e.q, icon: '👋', text: 'is hired' }); break;
+    case 'vire': S.fired.set(e.q, e.o ? e.t : 0); m.awake = false; m.act = null; S.log.push({ t: e.t, who: e.q, icon: '📦', text: 'is fired, and goes home in tears', tone: 'objection' }); break;
+    case 'pense': m.thoughts.push({ t: e.t, text: e.x, mood: e.ton }); if (e.ton) m.mood = e.ton; if (e.ton === 'agace' || e.ton === 'furieux') vgDent(S, e.q); log('💭', e.x); break;
     case 'note': m.notes.push({ t: e.t, text: e.x }); log('📝', e.x); m.act = null; m.awake = false; break;
     case 'outil': m.act = { kind: e.ton, text: e.x, t: e.t }; m.acts.push(m.act); break;
     case 'dit': {
       const to = vgKnown(e.a || e.envers);
-      if (m) { m.act = null; if (e.ton === 'objection') vgRel(S, e.q, to, false); if (e.ton === 'accord') vgRel(S, e.q, to, true); }
+      if (m) { m.act = null; if (e.ton === 'objection') { vgRel(S, e.q, to, false); vgDent(S, e.q); } if (e.ton === 'accord') vgRel(S, e.q, to, true); }
       log(e.ton === 'objection' ? '⚡' : m ? '💬' : '📣', (to ? '→ ' + to + ' : ' : '') + e.x, e.ton); break;
     }
-    case 'propose': m.act = null; S.props.set(e.n, { n: e.n, by: e.q, text: e.x, end: e.fin, tasks: e.taches || [], votes: new Map([[e.q, { yes: true }]]), status: '' }); log('📜', (e.fin ? 'proposes to finish: ' : 'proposes a plan: ') + e.x); break;
+    case 'cadre': S.frame = { by: e.q, text: e.x, criteria: e.criteres || [] }; S.log.push({ t: e.t, who: e.q || '', icon: '🎯', text: 'frames the goal: ' + e.x }); break;
+    case 'piste':
+      if (e.scelle) { if (!S.tracks.has(e.n)) S.tracks.set(e.n, { n: e.n, by: e.q, sealed: true }); log('✉️', 'seals a track'); break; }
+      S.tracks.set(e.n, { n: e.n, by: e.q, title: e.titre, text: e.x }); if (!S.backs.has(e.q)) S.backs.set(e.q, e.n); log('🧭', `track ${e.n}: ${e.titre}`); break;
+    case 'ouvre': S.opened = true; S.log.push({ t: e.t, who: '', icon: '🔓', text: `The ${e.n} tracks are opened` }); break;
+    case 'objecte': m.act = null; vgDent(S, e.q); vgDuelOf(S, e).text = e.x; vgRel(S, e.q, e.a, false); S.log.push({ t: e.t, who: e.q, icon: '⚡', text: `objects to ${e.a} (duel ${e.n}): ${e.x}`, tone: 'objection', duel: true }); break;
+    case 'replique': {
+      const d = vgDuelOf(S, e), mv = MOVES[e.position] || MOVES.refute; d.end = ''; d.replies.push(e); m.act = null;
+      if (vgFair(e)) { vgRel(S, e.q, e.a, true); S.minds.push({ who: e.q, to: e.a, n: e.n, change: e.change }); }
+      S.log.push({ t: e.t, who: e.q, icon: mv[0], text: `${mv[1]} (duel ${e.n}): ${e.x}${e.change ? ' What changes: ' + e.change : ''}`, tone: vgFair(e) ? 'accord' : '', duel: true }); break;
+    }
+    case 'clos': vgDuelOf(S, e).end = e.x; S.log.push({ t: e.t, who: '', icon: '🔔', text: `Duel ${e.n}, ${e.q} against ${e.a}: ${ENDS[e.x] || e.x}` }); break;
+    case 'propose': m.act = null; if (e.piste) S.backs.set(e.q, e.piste); S.props.set(e.n, { n: e.n, by: e.q, text: e.x, end: e.fin, track: e.piste, against: new Map(), tasks: e.taches || [], votes: new Map([[e.q, { yes: true }]]), status: '' }); log('📜', (e.fin ? 'proposes to finish: ' : 'proposes a plan: ') + e.x); break;
     case 'vote': {
       const p = S.props.get(e.n); m.act = null; if (!p) break;
-      p.votes.set(e.q, { yes: !!e.o, why: e.x }); vgRel(S, e.q, p.by, !!e.o);
+      S.flip = e.o && p.votes.get(e.q)?.yes === false ? e.q : ''; // against, then for
+      if (!e.o) p.against.set(e.q, e.x || ''); else if (p.track) S.backs.set(e.q, p.track);
+      p.votes.set(e.q, { yes: !!e.o, why: e.x }); if (!e.o && e.x) vgDent(S, e.q); vgRel(S, e.q, p.by, !!e.o);
       m.votes.push({ n: e.n, yes: !!e.o, why: e.x }); log(e.o ? '✅' : '❌', `votes ${e.o ? 'for' : 'against'} proposal ${e.n}${e.x ? ': ' + e.x : ''}`, e.o ? '' : 'objection'); break;
     }
     case 'issue': { const p = S.props.get(e.n); if (!p) break; p.status = e.x; if (e.o && !p.end) S.count += p.tasks.length; S.log.push({ t: e.t, who: '', icon: '⚖️', text: `Proposal ${e.n} ${STATUS[e.x] || e.x}` }); break; }
     case 'prend': m.act = null; S.tasks.set(e.n, { by: e.q, text: e.x }); log('🔨', 'takes task ' + e.n + ': ' + e.x); break;
     case 'finit': m.act = null; S.tasks.set(e.n, { ...S.tasks.get(e.n), by: e.q, done: true, result: e.x }); log('🎉', 'finishes task ' + e.n + (e.x ? ': ' + e.x : '')); break;
-    case 'ferme': S.closed = { ok: !!e.o }; S.log.push({ t: e.t, who: '', icon: '🏁', text: e.o ? 'Finished, everyone agrees' : 'Stopped by you' }); break;
+    case 'ferme': S.closed = { ok: !!e.o }; S.log.push({ t: e.t, who: '', icon: '🏁', text: e.o ? 'Finished: the end is adopted' : 'Stopped by you' }); break;
   }
 }
 const vgOpen = (S) => [...S.props.values()].find((p) => !p.status);
-const vgLoop = (S) => 1 + [...S.props.values()].filter((p) => p.status === 'rejetée').length; // every refusal starts it again
+const vgLoop = (S) => 1 + [...S.props.values()].filter((p) => p.status === 'rejetée' || p.status === 'adoptée' && !p.end).length; // each vote settled ends a loop
 const vgDone = (S) => [...S.tasks.values()].filter((t) => t.done).length;
 function vgPhase(S) {
-  if (S.closed) return 4;
+  if (S.closed) return 'done';
   const p = vgOpen(S);
-  if (p) return p.end ? 3 : 1;
-  return !S.count ? 0 : vgDone(S) < S.count ? 2 : 3;
+  if (p) return p.end ? 'review' : 'vote';
+  if (vg.etat?.debat && !S.count) { if (!S.frame) return 'goal'; if (!S.opened) return 'seal'; }
+  return !S.count ? 'debate' : vgDone(S) < S.count ? 'work' : 'review';
+}
+const vgCrit = (S, n) => (n ? `criterion ${n}${S.frame?.criteria[n - 1] ? ': ' + S.frame.criteria[n - 1] : ''}` : '');
+const vgAim = (S, d) => (d.piste ? `track ${d.piste}${S.tracks.get(d.piste)?.title ? ' “' + S.tracks.get(d.piste).title + '”' : ''}` : d.tache ? 'task ' + d.tache : d.plan ? 'proposal ' + d.plan : 'what ' + d.to + ' says');
+const vgBackers = (S, n) => [...S.backs].filter(([, k]) => k === n).map(([who]) => who);
+// What is being argued about, and the two camps.
+function vgCamps(S) {
+  const d = [...S.duels.values()].reverse().find((x) => !x.end);
+  if (d) return { title: `⚔️ Duel n° ${d.n}`, on: [vgAim(S, d), vgCrit(S, d.critere)].filter(Boolean).join(' · '), q: d.text, sides: [[d.by, 'attacks', [d.by]], [d.to, 'defends', [d.to]]] };
+  const l = [...S.tracks.values()].filter((k) => !k.sealed).map((k) => ({ ...k, who: vgBackers(S, k.n), hits: [...S.duels.values()].filter((x) => x.piste === k.n).length })).sort((a, b) => b.who.length - a.who.length || b.hits - a.hits || a.n - b.n);
+  if (l.length > 1) return { title: '🧭 Two leading tracks', on: '', q: 'Which way reaches the goal best?', sides: l.slice(0, 2).map((k) => [k.title, `track ${k.n}, by ${k.by}`, k.who]) };
+  return null;
 }
 
 // ─── opening, the stream, the time ──────────────────────────────────────
@@ -68,7 +114,9 @@ function showCouncil(name) {
   if (name === vg.name) return;
   document.querySelector('.vg-main').classList.remove('picked');
   vg.stream?.close(); cancelAnimationFrame(vg.raf); clearTimeout(vg.wait);
-  Object.assign(vg, { name, stream: null, etat: null, events: [], ids: new Set(), at: 0, S: vgFresh(), bots: new Map(), bits: [], play: true, live: true, until: 0, pick: '', dirty: true, votes: 0, speaker: '', duel: null, first: true, started: false, stamp: null });
+  Object.assign(vg, { name, stream: null, etat: null, events: [], ids: new Set(), at: 0, S: vgFresh(), bots: new Map(), bits: [], leavers: [], hues: new Map(), gone: new Set(), play: true, live: true, until: 0, pick: '', dirty: true, votes: 0, unfold: new Set(), speaker: '', duel: null, first: true, started: false, stamp: null });
+  if (vg.office) document.querySelector('.council .vg-time').hidden = true;
+  $('vg-staff').hidden = $('vg-vote').hidden = $('vg-pause').hidden = $('vg-stop').hidden = true;
   vgWipe(); vgClear(); $('vg-side').innerHTML = ''; $('vg-side').dataset.html = ''; $('vg-again').hidden = true;
   if (!name) return;
   $('vg-name').textContent = name; $('vg-state').textContent = 'Connecting…'; if ($('vg-text')) $('vg-text').value = '';
@@ -80,43 +128,79 @@ function showCouncil(name) {
 }
 function vgHear(ev, d) {
   vg.dirty = true;
-  if (ev === 'etat') { vg.etat = d; vgPeople(); return; }
+  if (ev === 'etat') {
+    vg.etat = d; vg.gone = new Set((d.anciens || []).filter((m) => m.vire).map((m) => d.machine + '/' + m.sid));
+    if (vg.first) vgPeople(); // then the events say who comes and goes
+    return;
+  }
   if (ev !== 'suite') return;
   const more = d.filter((e) => !vg.ids.has(e.id)); // all comes again after a cut
   for (const e of more) vg.ids.add(e.id);
   vg.events = [...vg.events.slice(0, vg.at), ...[...vg.events.slice(vg.at), ...more].sort((a, b) => a.t - b.t)];
   if (vg.first) { vg.first = false; vgSeek(vg.events.length); vg.play = !vg.etat?.fini; }
+  else if (vg.live && more.some(vgStaffed)) { // the user has just decided it: before the speeches in wait
+    const next = vg.events.slice(vg.at);
+    vg.events = [...vg.events.slice(0, vg.at), ...next.filter(vgStaffed), ...next.filter((e) => !vgStaffed(e))]; vg.until = 0;
+  }
 }
 function vgSeek(i) {
   vg.at = Math.max(0, Math.min(vg.events.length, i)); vg.S = vgFresh();
   for (const e of vg.events.slice(0, vg.at)) vgApply(vg.S, e);
   vg.live = vg.at === vg.events.length; vg.until = 0; vg.speaker = ''; vg.duel = null; vg.stamp = null; vg.bits = []; vg.dirty = true;
-  vgClear(); vgWipe();
-  for (const b of vg.bots.values()) { b.sign = null; b.mad = b.joy = 0; b.x = b.seat[0]; b.y = b.seat[1]; }
+  vgClear(); vgWipe(); vg.leavers = []; vg.quake = 0; if ($('vg-homecut')) $('vg-homecut').hidden = true;
+  if (vg.etat) { const had = new Set(vg.bots.values()); vgPeople(); for (const b of vg.bots.values()) if (!had.has(b)) b.arrival = null; }
+  for (const b of vg.bots.values()) {
+    vgWho(vg.S, b.name);
+    b.sign = b.feel = b.slam = b.trip = null; b.scroll = b.mad = b.joy = b.bye = b.hurt = 0; b.seat = b.goal;
+    if (b.arrival != null) continue;
+    [b.x, b.y] = b.seat;
+  }
 }
-function vgClear() { for (const b of vg.bubbles.values()) b.el.remove(); vg.bubbles.clear(); $('vg-cut').hidden = true; $('vg-cut').innerHTML = ''; }
+function vgClear() { for (const b of vg.bubbles.values()) b.el.remove(); vg.bubbles.clear(); $('vg-cut').hidden = true; $('vg-cut').innerHTML = ''; $('vg-duel').hidden = true; }
 function vgStep(now) {
   if (!vg.play) return;
+  // During an entrance the actor is drawn by the office as a walker.
+  // Wait for the participants before playing their speeches and votes.
+  if (vg.office && vg.at < vg.events.length && !vgStaffed(vg.events[vg.at])) {
+    for (const b of vg.bots.values()) if (b.arrival !== null) return;
+  }
   while (vg.at < vg.events.length && now >= vg.until) {
     const e = vg.events[vg.at++]; vgApply(vg.S, e); vg.dirty = true;
     const late = vg.live ? Math.max(1, (vg.events.length - vg.at) / 6) : 1; // live: never far behind
     vg.pace = vg.speed * late;
     vg.until = now + vgAct(e) / vg.pace;
   }
-  if (vg.at === vg.events.length) { if (vg.S.closed) { if (now >= vg.until) vg.play = false; } vg.live = true; }
+  if (vg.at === vg.events.length) {
+    vg.live = true;
+    if (vg.S.closed && now >= vg.until) {
+      vg.play = false; vg.dirty = true;
+      vg.speaker = ''; vg.duel = null; vgClear();
+    }
+  }
 }
 
 // ─── the actors ─────────────────────────────────────────────────────────
 const vgHue = (i) => { // far apart, so that neighbours differ
-  const h = ((i * 7) % 20) * 18 + 8, f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (0.56 - 0.3 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  const h = ((i * 7) % 20) * 18 + 8 + Math.floor(i / 20) * 6, light = [0.56, 0.42, 0.68][Math.floor(i / 20) % 3], f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (light - 0.3 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
   return '#' + [f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, '0')).join('');
 };
 // The room, as wide as its host wants: a table that seats everybody.
 function vgRoom(w, h) {
   if (vg.set?.w === w && vg.set.h === h) return;
-  vg.set = { w, h, x: w / 2, y: h * 0.6, rx: Math.min(w / 2 - 38, h * 1.15), ry: h * 0.2 }; vg.bg = null;
-  for (const b of vg.bots.values()) { b.seat = vgSeat(b.i, vg.bots.size); b.x = b.seat[0]; b.y = b.seat[1]; }
+  // Reserve space for the freestanding boards without enlarging the table.
+  const inset = vg.office ? 16 : 0, floor = h - inset;
+  vg.set = { w, h, x: w / 2, y: inset + floor * (vg.office ? 0.61 : 0.6), rx: Math.min(w / 2 - 38, floor * 1.15), ry: floor * (vg.office ? 0.185 : 0.2) }; vg.bg = null;
+  if (vg.office) vg.set.emptySeats = Array.from({ length: 8 }, (_, i) => vgSeat(i, 8));
+  for (const b of vg.bots.values()) { b.seat = b.goal = vgSeat(b.i, vg.bots.size); b.arrival = b.trip = null; b.x = b.seat[0]; b.y = b.seat[1]; }
 }
+// A big team sits closer: chairs, people and laptops shrink together.
+function vgCrowd() {
+  if (!vg.set || vg.bots.size < 22) return 1;
+  const X = vg.set.rx + 13, Y = vg.set.ry + 13; // Ramanujan, near enough
+  const round = Math.PI * (3 * (X + Y) - Math.sqrt((3 * X + Y) * (X + 3 * Y)));
+  return Math.max(0.5, Math.min(1, round / vg.bots.size / 23));
+}
+function vgShrink(g, x, y, k = vgCrowd()) { g.save(); g.translate(Math.round(x), Math.round(y)); g.scale(k, k); g.translate(-Math.round(x), -Math.round(y)); }
 function vgSeat(i, n) { // evenly along the edge, not by angle: an oval would crowd its ends
   const { x, y, rx, ry } = vg.set, X = rx + 13, Y = ry + 13, at = (a) => [Math.cos(a) * X, Math.sin(a) * Y], len = [0];
   for (let k = 1; k <= 360; k++) { const p = at((k - 1) * Math.PI / 180), q = at(k * Math.PI / 180); len.push(len[k - 1] + Math.hypot(p[0] - q[0], p[1] - q[1])); }
@@ -124,11 +208,29 @@ function vgSeat(i, n) { // evenly along the edge, not by angle: an oval would cr
   const p = at(k * Math.PI / 180); return [x + p[0], y + p[1] + 5];
 }
 function vgPeople() {
-  const l = vg.etat.membres;
+  // Who sits there at this moment of the story: a member fired later is
+  // still here, one hired later is not yet.
+  const S = vg.S, here = vg.first ? vg.etat.membres : [...vg.etat.membres, ...(vg.etat.anciens || []).filter((m) => m.vire && !S.fired.has(m.nom))].filter((m) => !m.embauche || S.hired.has(m.nom));
+  if (here.length === vg.bots.size && here.every((m) => vg.bots.has(m.nom))) return;
+  const l = [...[...vg.bots.keys()].map((k) => here.find((m) => m.nom === k)).filter(Boolean), ...here.filter((m) => !vg.bots.has(m.nom))]; // nobody changes place
+  vgWipe();
+  for (const name of vg.bots.keys()) if (!l.some(m => m.nom === name)) {
+    vg.bots.delete(name);
+    if (vg.pick === name) vgChoose('');
+    for (const [id, bubble] of vg.bubbles) if (bubble.bot?.name === name) {
+      bubble.el.remove(); vg.bubbles.delete(id);
+    }
+  }
   l.forEach((m, i) => {
-    if (vg.bots.has(m.nom)) return;
-    const seat = vgSeat(i, l.length); vgWho(vg.S, m.nom);
-    vg.bots.set(m.nom, { name: m.nom, i, color: vgHue(i), seat, x: seat[0], y: seat[1], mad: 0, joy: 0, sign: null });
+    const seat = vgSeat(i, l.length), b = vg.bots.get(m.nom);
+    if (b) {
+      b.i = i; b.goal = seat; // the chair slides there (vgFeelTick)
+      if (b.route?.length) { b.route[b.route.length - 1] = seat; b.seat = seat; }
+      return;
+    }
+    vgWho(vg.S, m.nom);
+    if (!vg.hues.has(m.nom)) vg.hues.set(m.nom, vgHue(vg.hues.size));
+    vg.bots.set(m.nom, { name: m.nom, key: vg.etat.machine + '/' + m.sid, i, color: vg.hues.get(m.nom), seat, goal: seat, x: seat[0], y: seat[1], mad: 0, joy: 0, sign: null });
   });
 }
 // At the end of the story the server knows better who is in a turn.
@@ -138,29 +240,48 @@ const vgAwake = (m) => (vg.live && vg.at === vg.events.length ? !!vg.etat?.membr
 const vgRead = (s, min = 1500) => Math.max(min, Math.min(7000, 900 + String(s || '').length * 26));
 function vgAct(e) {
   const b = vg.bots.get(e.q), quick = 1 / vg.pace;
+  if (e.q && !b && e.k !== 'embauche') return 0; // Former members remain in the history.
   if (['vote', 'issue', 'prend', 'finit', 'ferme'].includes(e.k)) { vg.speaker = ''; vg.duel = null; }
   switch (e.k) {
     case 'reflechit': if (!e.x) return 120; vgBubble(b, 'think', '🧠 ' + e.x, vgRead(e.x, 2600) * quick * 1.3); return 900;
     case 'outil': return e.ton === 'ecoute' ? 60 : 350;
-    case 'pense': if (e.ton === 'agace') b.mad = 3; if (['content', 'fier', 'enthousiaste'].includes(e.ton)) b.joy = 2; vgBubble(b, 'think', (MOODS[e.ton] || '💭') + ' ' + e.x, vgRead(e.x, 2600) * quick * 1.3); return 1300;
+    case 'pense': vgFeel(b, e.ton); vgBubble(b, 'think', (MOODS[e.ton] || '💭') + ' ' + e.x, vgRead(e.x, 2600) * quick * 1.3); return e.ton === 'furieux' ? 4200 : e.ton === 'agace' ? 2200 : 1300;
+    case 'vire': { vgPeople(); const L = vgFire(b); vgBubble(L, 'say', pick(['😭 Fired?! But I have a family…', '😭 I gave everything for this team…', '😭 What will I tell the children?']), 5000, 'info', 1500); return 2600; }
+    case 'embauche': { vgPeople(); const x = vg.bots.get(e.q); if (x) { x.wait = 0; x.joy = 2.5; vgBubble(x, 'small', '👋 Hired!', 4000); } return 900; }
     case 'dit': {
       const ms = vgRead(e.x);
       if (!b) { vgBubble(null, 'you', 'You: ' + e.x, ms * quick); return ms * 0.8; }
       const to = vg.bots.get(vgKnown(e.a || e.envers));
       if (e.ton === 'objection') { vgClash(b, to, e.x, ms + 2100, 'OBJECTION!'); return ms + 2100; }
-      vgSpeak(b, e.x, e.ton, ms); if (to && e.ton === 'accord') { to.joy = 1.5; vgHearts(to); }
+      vgSpeak(b, e.x, e.ton, ms); if (to && e.ton === 'accord') { to.joy = 1.5; vgHearts(to); } if (e.ton === 'question') vgFeel(b, 'curieux');
       return ms;
     }
+    case 'cadre': { if (!b) return 300; const ms = vgRead(e.x, 2600); vgSpeak(b, '🎯 The goal, as I understand it: ' + e.x, 'info', ms); return ms; }
+    case 'piste':
+      if (e.scelle) { vg.bits.push({ kind: 'ballot', x: b.x, y: b.y - 10, x1: vg.set.x, y1: vg.set.y - 4, t: 0, d: 0.7, c: '#c9a227' }); vgBubble(b, 'small', '✉️ My track is sealed', 1800 * quick); return 700; }
+      vgBubble(b, 'small', `🧭 ${e.n}. ${e.titre}`, 3200 * quick); return 650;
+    case 'ouvre': vgConfetti(vg.set.x, vg.set.y - 20, 40); return 900;
+    case 'objecte': { const ms = vgRead(e.x) + 2100; vgClash(b, vg.bots.get(e.a), e.x, ms, 'OBJECTION!'); return ms; }
+    case 'replique': {
+      const o = vg.bots.get(e.a), ms = vgRead(e.x + (e.change || ''));
+      if (vgFair(e)) { if (e.plan && e.position === 'accepte') return 60; vgTurn(b, o, `${e.x} What changes: ${e.change}`, ms + 1500, e.position); return ms + 1500; } // the vote just showed it
+      vgSpeak(b, e.x, e.position, ms); if (o) vg.duel = { a: b.name, b: o.name };
+      if (['maintient', 'replique', 'esquive'].includes(e.position)) vgFeel(b, 'furieux', o); // it comes to blows
+      return ms;
+    }
+    case 'clos': return vgReplay(vg.S.duels.get(e.n));
     case 'propose': { const ms = vgRead(e.x, 2600); vgSpeak(b, (e.fin ? '🏁 I propose we finish. ' : '📜 I propose a plan. ') + e.x, 'idee', ms); b.scroll = performance.now() + ms * quick; return ms; }
     case 'vote': {
       b.sign = { yes: !!e.o, until: performance.now() + 3800 * quick };
       vg.bits.push({ kind: 'ballot', x: b.x, y: b.y - 10, x1: vg.set.x, y1: vg.set.y - 4, t: 0, d: 0.7, c: e.o ? '#a3be8c' : '#e06c75' });
+      if (vg.S.flip === e.q) { const ms = vgRead(e.x) + 1500; vgTurn(b, vg.bots.get(vg.S.props.get(e.n)?.by), e.x || 'I vote for it after all.', ms, 'accepte'); return ms; }
       if (e.o || !e.x) return 650;
       const by = vg.S.props.get(e.n)?.by, ms = vgRead(e.x); vgClash(b, vg.bots.get(by), e.x, ms + 2100, 'I VOTE AGAINST!'); return ms + 2100;
     }
     case 'issue': {
       const p = vg.S.props.get(e.n); vg.stamp = { n: e.n, until: performance.now() + 3400 * quick };
       if (e.o) { for (const x of vg.bots.values()) if (p?.votes.get(x.name)?.yes) x.joy = 2.2; vgConfetti(vg.set.x, vg.set.y - 30, 70); }
+      if (e.x !== 'remplacée') vgFeel(vg.bots.get(p?.by), e.o ? 'fier' : 'triste');
       return e.x === 'remplacée' ? 1200 : 3000;
     }
     case 'prend': vgBubble(b, 'small', '🔨 I\'m taking task ' + e.n, 2200 * quick); return 700;
@@ -173,20 +294,43 @@ function vgSpeak(b, text, tone, ms) {
   vg.speaker = b.name; vg.duel = null;
   vgBubble(b, 'say', text, ms / vg.pace, tone);
 }
+// Somebody changes their mind: a fine move, shown as such.
+function vgTurn(a, b, text, ms, tone) {
+  vgCut(a, b, 'FAIR POINT!', true); a.joy = 3; if (b) { b.joy = 2; vgHearts(b); }
+  vg.speaker = a.name; vg.duel = null;
+  vgBubble(a, 'say', text, ms / vg.pace, tone, 1500 / vg.pace > 500 ? 1500 / vg.pace : 0);
+}
+// A duel that ends is played again at once, attack to outcome.
+function vgReplay(d) {
+  const box = $('vg-duel'), stage = $('vg-stage'), small = stage.clientWidth < 560 || stage.clientHeight < 460, all = d.replies.length, said = d.replies.slice(small ? -2 : -6).map((x) => [x.q, x.position, x.x, x.change]), ms = 1600 + (said.length + 1) * 1100, hold = ms / vg.pace;
+  if (!said.length || hold < 1800) return 150; // too fast to be read
+  const line = (who, icon, label, text, i, cls = '') => `<li class="${cls}" style="--i:${i}">${vgDot(who)}<b>${esc(who)}</b> <em>${icon} ${label}</em> ${esc(vgShort(text, small ? 80 : 160))}</li>`;
+  box.innerHTML = `<b>↻ Replay of duel n° ${d.n}</b><small>${esc([vgAim(vg.S, d), vgCrit(vg.S, d.critere)].filter(Boolean).join(' · '))}</small><ol>${line(d.by, '⚡', 'Attacks', d.text, 0)}${all > said.length ? `<li class="t-dim" style="--i:0">… ${all - said.length} more</li>` : ''}${said.map(([who, k, x, c], i) => line(who, MOVES[k]?.[0] || '', MOVES[k]?.[1] || k, x + (c ? ' → ' + c : ''), i + 1, k === 'concede' || k === 'accepte' ? 'fair' : '')).join('')}</ol><p style="--i:${said.length + 1}">Outcome: ${ENDS[d.end] || esc(d.end)}</p>`;
+  box.style.setProperty('--step', 900 / vg.pace + 'ms'); box.hidden = false; vg.speaker = ''; vg.duel = null;
+  vg.bubbles.get('say')?.el.remove(); vg.bubbles.delete('say');
+  clearTimeout(vg.replay); vg.replay = setTimeout(() => { box.hidden = true; }, hold);
+  return ms;
+}
+const vgShort = (t, n = 160) => (String(t || '').length > n ? String(t).slice(0, n).replace(/\s+\S*$/, '') + '…' : String(t || ''));
 function vgClash(a, b, text, ms, word) {
-  vg.speaker = ''; vg.duel = { a: a.name, b: b?.name || '' }; a.mad = 4;
-  const cut = $('vg-cut'), hold = 2000 / vg.pace;
+  vg.speaker = ''; vg.duel = { a: a.name, b: b?.name || '' }; a.mad = 4; vgSlam(a, 3);
+  const hold = vgCut(a, b, word, false);
+  vgBubble(a, 'say', text, ms / vg.pace, 'objection', hold > 500 ? hold : 0);
+}
+function vgCut(a, b, word, fair) {
+  const cut = $('vg-cut'), hold = (fair ? 1500 : 2000) / vg.pace;
+  cut.classList.toggle('fair', fair);
   if (hold > 500) { // too fast to be seen otherwise
     cut.innerHTML = '<div class="vg-rays"></div><div class="vg-side-a"></div><div class="vg-side-b"></div><div class="vg-burst"><span></span></div><p></p>';
     cut.querySelector('.vg-burst span').textContent = word;
-    cut.querySelector('.vg-side-a').append(vgFace(a, { panic: true, face: 1, tint: '#d9583f', t: 0.1 }));
-    if (b) cut.querySelector('.vg-side-b').append(vgFace(b, { face: -1, eyes: 'x' }));
-    cut.querySelector('p').textContent = b ? `${a.name} contre ${b.name}` : a.name;
+    cut.querySelector('.vg-side-a').append(vgFace(a, fair ? { pose: 'hop', face: 1 } : { panic: true, face: 1, tint: '#d9583f', t: 0.1 }));
+    if (b) cut.querySelector('.vg-side-b').append(vgFace(b, fair ? { pose: 'hop', face: -1 } : { face: -1, eyes: 'x' }));
+    cut.querySelector('p').textContent = b ? (fair ? `${a.name} changes their mind, thanks to ${b.name}` : `${a.name} against ${b.name}`) : a.name;
     cut.style.setProperty('--ms', hold + 'ms'); cut.hidden = false;
     clearTimeout(vg.wait); vg.wait = setTimeout(() => { cut.hidden = true; }, hold);
-    $('vg-stage').animate?.(vgCalm.matches ? [] : [{ transform: 'none' }, { transform: 'translate(-6px,4px)' }, { transform: 'translate(6px,-4px)' }, { transform: 'translate(-3px,-3px)' }, { transform: 'none' }], { duration: 320 });
+    $('vg-stage').animate?.(fair || vgCalm.matches ? [] : [{ transform: 'none' }, { transform: 'translate(-6px,4px)' }, { transform: 'translate(6px,-4px)' }, { transform: 'translate(-3px,-3px)' }, { transform: 'none' }], { duration: 320 });
   }
-  vgBubble(a, 'say', text, ms / vg.pace, 'objection', hold > 500 ? hold : 0);
+  return hold;
 }
 function vgFace(b, o) {
   const c = document.createElement('canvas'); c.width = 40; c.height = 30;
@@ -204,17 +348,27 @@ function vgBubble(b, kind, text, ms, tone, wait = 0) {
   if (kind === 'say') { const h = document.createElement('b'); h.textContent = b.name + (TONES[tone]?.[0] ? ' · ' + TONES[tone][0] : ''); h.style.color = 'var(--tone, #26283a)'; el.append(h); }
   const p = document.createElement('span'), cut = kind === 'think' ? 150 : 260, full = text.length > cut ? text.slice(0, cut).replace(/\s+\S*$/, '') + '…' : text;
   p.textContent = full; el.append(p); $('vg-over').append(el);
-  vg.bubbles.set(key, { el, p, full, bot: b, from: now + wait, until: now + ms, typed: kind === 'say' && !vgCalm.matches, say: kind === 'say', w: el.offsetWidth, h: el.offsetHeight });
+  vg.bubbles.set(key, { el, p, full, bot: b, from: now + wait, until: now + ms, typed: kind === 'say' && !vgCalm.matches, say: kind === 'say' });
   el.style.visibility = 'hidden';
 }
 function vgBubbles(now, W, H, at) {
   for (const [k, b] of vg.bubbles) {
     if (now > b.until && vg.play) { b.el.remove(); vg.bubbles.delete(k); if (b.say) { vg.speaker = ''; vg.duel = null; } continue; }
-    if (now < b.from) continue;
+    if (now < b.from || !W || !H) continue;
+    if (b.width !== W) {
+      // Resize using the full message, even halfway through typing.
+      const current = b.p.textContent;
+      b.p.textContent = b.full;
+      b.w = b.el.offsetWidth; b.h = b.el.offsetHeight; b.width = W;
+      b.p.textContent = current;
+    }
     b.el.style.visibility = '';
     if (b.typed) { const n = Math.floor((now - b.from) / 1000 * 95 * vg.pace); if (n < b.full.length) b.p.textContent = b.full.slice(0, n) + '\u00a0'; else { b.p.textContent = b.full; b.typed = false; } }
-    const [x, y] = b.bot ? at(b.bot.x, b.bot.y - 15) : [W / 2, b.h + 18 + ($('vg-vote').hidden ? 0 : $('vg-vote').offsetHeight + 8)];
-    const left = Math.max(6, Math.min(W - b.w - 6, x - b.w / 2)), top = Math.max(6, Math.min(H - b.h - 6, y - b.h - 8));
+    // Keep the rear row's names and the freestanding boards visible.
+    const below = vg.office && b.bot && b.bot.y <= vg.set.y;
+    b.el.classList.toggle('below', !!below);
+    const [x, y] = b.bot ? at(b.bot.x, b.bot.y + (below ? 5 : -23)) : [W / 2, b.h + 18 + (vg.office || $('vg-vote').hidden ? 0 : $('vg-vote').offsetHeight + 8)];
+    const left = Math.max(6, Math.min(W - b.w - 6, x - b.w / 2)), top = Math.max(6, Math.min(H - b.h - 6, below ? y + 10 : y - b.h - 8));
     b.el.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`; b.el.style.setProperty('--tip', Math.max(12, Math.min(b.w - 12, x - left)) + 'px');
   }
 }
@@ -222,12 +376,20 @@ function vgBubbles(now, W, H, at) {
 // ─── the back room ──────────────────────────────────────────────────────
 function vgOval(g, x, y, rx, ry, c) { g.fillStyle = c; for (let j = -Math.ceil(ry); j < ry; j++) { const w = rx * Math.sqrt(Math.max(0, 1 - ((j + 0.5) / ry) ** 2)); g.fillRect(Math.round(x - w), Math.round(y + j), Math.round(2 * w), 1); } }
 function vgBackdrop() {
-  const { w, h, x, y, rx, ry } = vg.set, c = document.createElement('canvas'), wall = Math.round(h * 0.3); c.width = w * RES; c.height = h * RES;
+  const { w, h, x, y, rx, ry } = vg.set, c = document.createElement('canvas'), wall = vg.office ? 0 : Math.round(h * 0.3); c.width = w * RES; c.height = h * RES;
   const g = c.getContext('2d'); g.scale(RES, RES);
+  if (!vg.office) {
   rect(g, 0, 0, w, wall, '#3a3552'); for (let i = 0; i < w; i += 16) rect(g, i, 0, 1, wall, '#332e49'); rect(g, 0, wall - 9, w, 9, '#6e4c33'); rect(g, 0, wall - 9, w, 1, '#8d6544'); rect(g, 0, wall - 1, w, 1, '#3c2919');
+  }
   for (let j = wall, r = 0; j < h; j += 7, r++) { rect(g, 0, j, w, 7, r % 2 ? '#7a5a42' : '#80604a'); rect(g, 0, j, w, 1, '#684b36'); for (let i = (r * 37) % 60; i < w; i += 60) rect(g, i, j, 1, 7, '#684b36'); }
   vgOval(g, x, y + 5, rx + 30, ry + 25, '#4a2130'); vgOval(g, x, y + 4, rx + 28, ry + 23, '#c9a227'); vgOval(g, x, y + 4, rx + 26, ry + 21, '#7a2c3d'); vgOval(g, x, y + 4, rx + 20, ry + 16, '#8a3547');
-  for (const px0 of [10, w - 24]) { rect(g, px0 + 2, wall - 2, 10, 10, '#c46f4a'); rect(g, px0 + 2, wall - 2, 10, 2, '#db8a62'); for (const [a, b] of [[0, -13], [5, -19], [10, -13], [2, -8], [8, -8], [5, -12]]) { rect(g, px0 + a, wall + b, 5, 6, '#3f8a4c'); rect(g, px0 + a + 1, wall + b, 2, 3, '#5fb06c'); } }
+  if (vg.office) {
+    for (let i = 0; i < 64; i++) {
+      const a = i * Math.PI / 32, dx = x + (rx + 23) * Math.cos(a), dy = y + 4 + (ry + 18) * Math.sin(a);
+      rect(g, dx - 1, dy, 3, 1, '#d99454'); rect(g, dx, dy - 1, 1, 3, '#d99454');
+    }
+  }
+  if (!vg.office) for (const px0 of [10, w - 24]) { rect(g, px0 + 2, wall - 2, 10, 10, '#c46f4a'); rect(g, px0 + 2, wall - 2, 10, 2, '#db8a62'); for (const [a, b] of [[0, -13], [5, -19], [10, -13], [2, -8], [8, -8], [5, -12]]) { rect(g, px0 + a, wall + b, 5, 6, '#3f8a4c'); rect(g, px0 + a + 1, wall + b, 2, 3, '#5fb06c'); } }
   return c;
 }
 function vgWindow(g, x, y, day, t) {
@@ -240,22 +402,62 @@ function vgScreen(g, t) {
   const S = vg.S, w = 118, x = Math.round(vg.set.x - w / 2), p = vgOpen(S), n = vg.bots.size; rect(g, x - 2, 2, w + 4, 30, '#1b1d29'); rect(g, x, 4, w, 26, '#10202b');
   const line = (s, y, c) => text(g, s, vg.set.x - textW(s) / 2, y, c);
   if (!vg.etat) { line(vg.name ? 'connecting' : 'council room', 9, '#59ffda'); if (!vg.name) line('launch a swarm', 19, '#7f9fb0'); return; }
-  const ph = ['they debate', p?.end ? "is it perfect?" : 'voting', 'at work', p ? "is it perfect?" : 'review', S.closed?.ok ? "all agree" : 'stopped'][vgPhase(S)];
+  const ph = S.closed && !S.closed.ok ? 'stopped' : PHASES[vgPhase(S)][1];
   line(trunc(vg.etat.nom, 16) + ' - loop ' + vgLoop(S), 7, '#7f9fb0'); line(ph, 14, '#59ffda');
   const all = p ? [...vg.bots.keys()].map((k) => p.votes.get(k)) : Array.from({ length: S.count }, (_, i) => S.tasks.get(i + 1));
   const cw = Math.min(8, Math.floor((w - 8) / Math.max(1, all.length))); let cx = vg.set.x - all.length * cw / 2;
   for (const v of all) { rect(g, cx, 22, cw - 1, 5, !v ? '#2c4250' : p ? (v.yes ? '#7bc47f' : '#e0525c') : v.done ? '#7bc47f' : Math.floor(t * 2) % 2 ? '#ebcb8b' : '#a68a4d'); cx += cw; }
   if (!all.length && n) for (let i = 0; i < 3; i++) rect(g, vg.set.x - 7 + i * 6, 23 - (Math.floor(t * 3) % 3 === i ? 1 : 0), 2, 2, '#59ffda');
 }
+// A participant at work types between turns at the microphone. Keep the
+// book, globe and listening poses for tools that don't use the keyboard.
+function vgTyping(b, m, awake) {
+  if (!awake || b.arrival != null || vg.S.closed || b.mad > 0 || b.joy > 0 || b.feel || b.slam || b.trip) return false;
+  if (vg.speaker === b.name || vg.duel?.a === b.name || vg.duel?.b === b.name) return false;
+  if (vg.live && (vg.etat?.pause || vg.etat?.perdu || vg.etat?.fini)) return false;
+  return !m.act || ['ecrit', 'commande', 'outil'].includes(m.act.kind);
+}
+// One clock for the arms, key presses and the little terminal on the table.
+// Stagger the strokes so neighbours don't type in unison.
+function vgStroke(b, t) {
+  return Math.floor((vg.play && !vgCalm.matches ? t : 0) * 8 + b.i * 3.37);
+}
+function vgKeyboard(g, x, y, beat) {
+  rect(g, x - 7, y - 1, 15, 4, '#242535');
+  rect(g, x - 6, y - 1, 13, 3, '#c6cada');
+  for (let k = -5; k <= 5; k += 2) fine(g, x + k, y - 0.5, 1, 1, '#666d85');
+  fine(g, x - 2, y + 1, 5, 0.5, '#666d85');
+  for (const side of [-1, 1]) {
+    const down = beat % 2 === (side + 1) / 2;
+    const u = x + side * (3 + 2 * (Math.floor(beat / 2) % 2));
+    const v = y - (down ? 2 : 4);
+    rect(g, x + (side < 0 ? -7 : 5), y - 5, 3, v - y + 6, BODY_LO);
+    rect(g, Math.min(u, x + side * 6), v, Math.abs(u - x - side * 6) + 1, 2, BODY);
+    rect(g, u - 1, v, 3, 1, BODY_HI);
+    if (down) rect(g, u, y, 2, 1, '#59ffda');
+  }
+}
 function vgTable(g, t) {
   const { x, y, rx, ry } = vg.set; g.globalAlpha = 0.3; vgOval(g, x, y + 11, rx + 2, ry + 2, '#000'); g.globalAlpha = 1;
   vgOval(g, x, y + 6, rx, ry, '#4b2f1c'); vgOval(g, x, y + 3, rx, ry, '#6b4526'); vgOval(g, x, y, rx, ry, '#a8713f'); vgOval(g, x, y, rx - 2, ry - 1.5, '#bb8150'); vgOval(g, x, y, rx - 9, ry - 6, '#b0764a'); vgOval(g, x, y, rx - 10, ry - 7, '#c48c5a');
   g.globalAlpha = 0.16; for (let i = 0; i < 4; i++) rect(g, x - rx * 0.6 + i * 9, y - ry * 0.5 + i * 3, rx * 0.5, 1, '#fff'); g.globalAlpha = 1;
+  vgCraters(g);
   for (const b of vg.bots.values()) { // at each place: what its owner is doing
-    const m = vgWho(vg.S, b.name), px0 = x + (b.seat[0] - x) * 0.83, py = y + (b.seat[1] - 5 - y) * 0.66, k = vgAwake(m) ? m.act?.kind : '';
-    if (k === 'ecrit' || k === 'commande') { rect(g, px0 - 4, py - 5, 9, 5, '#2b2e3f'); rect(g, px0 - 3, py - 4, 7, 3, Math.floor(t * 6 + b.i) % 2 ? '#59ffda' : '#8ff5e2'); rect(g, px0 - 5, py, 11, 2, '#9aa0b4'); }
+    const m = vgWho(vg.S, b.name), px0 = x + (b.seat[0] - x) * 0.83, py = y + (b.seat[1] - 5 - y) * 0.66, awake = vgAwake(m), k = awake ? m.act?.kind : '';
+    vgShrink(g, px0, py);
+    if (vgTyping(b, m, awake)) {
+      const beat = vgStroke(b, t);
+      rect(g, px0 - 6, py - 7, 13, 8, '#252839');
+      rect(g, px0 - 5, py - 6, 11, 6, '#142438');
+      rect(g, px0 - 7, py + 1, 15, 1, '#c6cada');
+      for (let i = 0; i < 3; i++) {
+        const n = Math.floor(beat / 6) + i;
+        rect(g, px0 - 4, py - 5 + i * 2, i === 2 ? 1 + beat % 6 : 4 + n % 5, 1, ['#93b7ff', '#dab0ee', '#59ffda'][n % 3]);
+      }
+    }
     else if (k === 'web') { vgOval(g, px0, py - 2, 4, 4, '#4f7bd9'); rect(g, px0 - 2 + Math.floor(t * 3) % 4, py - 4, 2, 3, '#5fb06c'); }
     else { rect(g, px0 - 3, py - 1, 6, 3, '#f7f2df'); rect(g, px0 - 2, py, 4, 0.5, '#9aa0b4'); if (k === 'lit' || k === 'cherche') { rect(g, px0 - 5, py - 2, 5, 4, '#fff'); rect(g, px0 + 1, py - 2, 5, 4, '#fff'); } }
+    g.restore();
   }
   g.save(); g.translate(x, y + 7); g.scale(0.62, 0.62); vgModel(g, vg.S, t); g.restore(); // the model of what they make
 }
@@ -274,23 +476,78 @@ function vgModel(g, S, t) {
   if (lv >= 6) { rect(g, x - 1, y - 50, 1, 15, '#8d6238'); const w = Math.floor(t * 4) % 2; rect(g, x, y - 50 + w, 9, 5, BODY); rect(g, x + 2, y - 49 + w, 1, 2, EYE); rect(g, x + 6, y - 49 + w, 1, 2, EYE); }
   if (busy && lv < 6) { const h = 14 + lv * 7; for (const k of [-33, -12, 10, 31]) rect(g, x + k, y - h, 1, h, '#c98f3d'); for (let k = 8; k <= h; k += 9) rect(g, x - 33, y - k, 65, 1, '#dba552'); }
 }
+// A high leather back, with walnut arms and brass trim.
+function vgChair(g, seat) {
+  vgShrink(g, seat[0], seat[1]); vgArmchair(g, seat); g.restore();
+}
+function vgArmchair(g, seat) {
+  const x = Math.round(seat[0]), y = Math.round(seat[1]);
+  const ink = '#211923', wood = '#663825', brass = '#d59a47', light = '#ffe199';
+  const panel = (dx, dy, w, h, c) => rect(g, x + dx, y + dy, w, h, c);
+  vgOval(g, x, y + 3, 13, 3, '#4b232e');
+  panel(-9, -19, 19, 21, ink);
+  panel(-7, -21, 15, 2, ink);
+  panel(-7, -20, 15, 2, brass);
+  panel(-5, -20, 11, 1, light);
+  panel(-8, -18, 17, 18, '#103339');
+  panel(-7, -18, 15, 11, '#22605b');
+  panel(-6, -18, 13, 1, '#569788');
+  for (let i = -5; i <= 5; i += 5) {
+    panel(i - 1, -16, 3, 2, '#174343');
+    panel(i, -16, 1, 1, brass);
+  }
+  panel(-8, -4, 17, 4, '#32756b');
+  panel(-8, 0, 17, 1, wood);
+  for (const side of [-1, 1]) {
+    const arm = side * 9;
+    panel(arm - 1, -17, 3, 16, ink);
+    panel(arm, -16, 1, 9, brass);
+    panel(arm - 2, -8, 5, 9, ink);
+    panel(arm - 1, -7, 3, 7, wood);
+    panel(arm - 1, -7, 3, 2, brass);
+    panel(arm - 1, -7, 2, 1, light);
+    panel(arm - side - 1, 1, 3, 3, ink);
+    panel(arm - side, 2, 1, 2, brass);
+  }
+}
+
 function vgBot(g, b, t, now) {
   const S = vg.S, m = vgWho(S, b.name), awake = vgAwake(m), foe = vg.duel && (vg.duel.a === b.name || vg.duel.b === b.name), x = Math.round(b.x), says = [...vg.bubbles.values()];
   const talk = says.some((k) => k.typed && k.bot === b && now > k.from), won = S.closed?.ok && vg.play, mad = b.mad > 0;
   const star = vg.duel ? { x: vg.bots.get(vg.duel.a === b.name ? vg.duel.b : vg.duel.a)?.x } : vg.bots.get(vg.speaker), stand = vg.speaker === b.name || foe;
-  const pose = b.joy > 0 || won ? 'hop' : foe && vg.duel.b === b.name ? 'shake' : talk ? 'wave' : awake && ['ecrit', 'commande'].includes(m.act?.kind) ? 'type' : stand ? 'stand' : 'sit';
-  const up = stand ? 4 : 0, front = b.seat[1] > vg.set.y;
-  rect(g, x - 7, b.y - 13, 15, 13, '#2b2136'); rect(g, x - 6, b.y - 12, 13, 11, shade(b.color, -0.35)); // the chair
+  const pose = b.joy > 0 || won ? 'hop' : foe && vg.duel.b === b.name ? 'shake' : talk ? 'wave' : vgTyping(b, m, awake) ? 'type' : stand ? 'stand' : 'sit';
+  const calm = vgCalm.matches, act = b.trip ? vgTripPose(b, t) : calm ? null : vgFeelPose(b, t), hurt = now < b.hurt, bye = !act && now < b.bye;
+  const up = act ? act.up || 0 : stand ? 4 : 0, front = b.seat[1] > vg.set.y;
+  if (!vg.office) vgChair(g, b.seat);
+  const crowd = vgCrowd(); vgShrink(g, b.x, b.y, crowd);
   if (stand) { g.globalAlpha = 0.25; vgOval(g, x, b.y, 14, 5, '#fff3c4'); g.globalAlpha = 1; }
-  const bb = drawClawd(g, b.x, b.y - up, { pose, t: t + b.i, seed: b.i * 0.7, face: star?.x != null ? Math.sign(star.x - b.x) : Math.sign(Math.round((vg.set.x - b.x) / 40)), boss: false, tie: b.color, tint: mad ? '#cf4f38' : undefined, panic: mad, eyes: says.some((k) => !k.bot) ? 'up' : front && !stand && !awake ? 'closed' : undefined });
-  if (stand) { rect(g, x - 5, b.y - 5, 11, 5, shade(b.color, -0.5)); }
-  const top = bb.y;
-  if (b.sign && now < b.sign.until) { // a placard
+  const beat = pose === 'type' ? vgStroke(b, t) : null;
+  const big = !act || calm ? 1 : b.trip ? 1.3 : 1.5; // strong feelings come forward, out of the armchair
+  if (big > 1) { g.save(); g.translate(x, Math.round(b.y)); g.scale(big, big); g.translate(-x, -Math.round(b.y)); }
+  const bb = act || hurt || bye ? drawClawd(g, b.x + (act?.dx || 0) + (hurt ? rnd(-2, 2) : 0), b.y - up, { boss: false, t: t + b.i, seed: b.i * 0.7, tie: b.color, pose: bye ? 'wave' : 'shake', ...act, ...(hurt ? { eyes: 'x' } : {}) }) : drawClawd(g, b.x, b.y - up, { pose, t: beat == null ? t + b.i : beat / 8, seed: b.i * 0.7, face: star?.x != null ? Math.sign(star.x - b.x) : Math.sign(Math.round((vg.set.x - b.x) / 40)), boss: false, tie: b.color, tint: mad ? '#cf4f38' : undefined, panic: mad, eyes: says.some((k) => !k.bot) ? 'up' : front && !stand && !awake ? 'closed' : undefined });
+  if (beat != null) vgKeyboard(g, x, Math.round(b.y), beat);
+  const mood = b.feel?.mood || (!S.closed && !stand && !b.trip && (t + b.i * 1.7) % 12 < 4 ? m.mood : ''); // it comes back now and then
+  if (hurt) for (let i = 0; i < 3; i++) { const a = t * 9 + i * 2.1; rect(g, x + Math.cos(a) * 9, bb.y - 3 + Math.sin(a) * 3, 2, 2, '#ffd24a'); }
+  if (mood && !(b.sign && now < b.sign.until) && now >= b.scroll) vgFeelSigns(g, b, mood, bb, t, !b.feel || calm);
+  if (big > 1) g.restore();
+  const top = big > 1 ? Math.round(b.y - (b.y - bb.y) * big) : bb.y;
+  if (b.feel && !b.trip) vgBadge(g, x + 17, Math.round(b.y) - 31, b.feel.mood, t);
+  if (now < b.scroll) {
+    // The proposer holds up a rolled plan until the vote starts.
+    const y = top - 4 + Math.round(Math.sin(t * 5));
+    rect(g, x + 7, y, 8, 9, '#74462d');
+    rect(g, x + 8, y, 6, 8, '#f3e4bc');
+    for (const dy of [0, 7]) rect(g, x + 7, y + dy, 8, 1, '#d7a457');
+    for (const dy of [2, 4]) rect(g, x + 9, y + dy, 4, 1, '#896747');
+  } else if (b.sign && now < b.sign.until) { // a placard
     rect(g, x + 7, top - 3, 1, 7, '#8d6238'); rect(g, x + 1, top - 13, 13, 11, '#1b1d29'); rect(g, x + 2, top - 12, 11, 9, b.sign.yes ? '#4f9e5b' : '#cf4b52');
     for (const [i, j] of b.sign.yes ? [[2, 4], [3, 5], [4, 6], [5, 5], [6, 4], [7, 3], [8, 2]] : [[3, 2], [4, 3], [5, 4], [6, 5], [7, 6], [7, 2], [6, 3], [4, 5], [3, 6]]) rect(g, x + 2 + i, top - 12 + j, 1, 1, '#fff');
   } else if (mad) for (let k = 0; k < 4; k++) { const s = (t * 14 + k * 3) % 11; g.globalAlpha = 1 - s / 11; rect(g, x + (k % 2 ? 6 + s * 0.4 : -7 - s * 0.4), top - s * 0.7, 2, 2, '#fff'); g.globalAlpha = 1; }
-  else if (awake && !stand && !m.act && !S.closed) for (let i = 0; i < 3; i++) rect(g, x - 5 + i * 4, top - 4 - (Math.floor(t * 3) % 3 === i ? 1 : 0), 2, 2, '#c79bd8');
-  const l = vg.pick === b.name || vg.hover === b.name || stand; g.globalAlpha = l ? 1 : 0.85; nameTag(g, b.x, Math.round(b.y) + (front ? 2 : -22 - up), b.name, b.color); g.globalAlpha = 1;
+  else if (awake && !stand && !m.act && !S.closed && beat == null) for (let i = 0; i < 3; i++) rect(g, x - 5 + i * 4, top - 4 - (Math.floor(t * 3) % 3 === i ? 1 : 0), 2, 2, '#c79bd8');
+  g.restore();
+  const l = vg.pick === b.name || vg.hover === b.name || stand; g.globalAlpha = l ? 1 : 0.85;
+  if (crowd > 0.9 || l || b.trip) nameTag(g, b.x, Math.round(b.y) + (front ? 5 : (-29 - up) * crowd - (crowd < 1 ? 3 : 0)), b.name, b.color); // no room for sixty names
+  g.globalAlpha = 1;
   if (vg.pick === b.name) { rect(g, x - 9, b.y - 14, 1, 15, '#fff'); rect(g, x + 9, b.y - 14, 1, 15, '#fff'); }
 }
 function vgBolt(g, t) { // between two who disagree
@@ -305,6 +562,8 @@ function vgBits(g, dt) {
     if (p.kind === 'ballot') { const x = p.x + (p.x1 - p.x) * u, y = p.y + (p.y1 - p.y) * u - Math.sin(u * 3.14) * 26; rect(g, x - 2, y - 2, 5, 4, '#f4f1ea'); rect(g, x - 1, y - 1, 3, 2, p.c); }
     if (p.kind === 'heart') { g.globalAlpha = 1 - u; const x = p.x + Math.sin(u * 7) * 2, y = p.y - u * 14; for (const [i, j] of [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1], [1, 2]]) rect(g, x + i, y + j, 1, 1, '#e8506a'); }
     if (p.kind === 'conf') { g.globalAlpha = 1 - u * u; rect(g, p.x + p.vx * p.t, p.y + p.vy * p.t + 38 * p.t * p.t, 2, 1 + Math.floor(p.t * 6) % 2, p.c); }
+    if (p.kind === 'word') { const y = p.y - Math.min(1, u * 3) * 7, w = textW(p.text) * (p.big ? 2 : 1); g.globalAlpha = Math.min(1, (1 - u) * 4); if (p.big) { rect(g, p.x - w / 2 - 4, y - 3, w + 8, 16, '#1b1d29'); textBig(g, p.text, p.x - w / 2, y, 2, p.c); } else { rect(g, p.x - w / 2 - 2, y - 2, w + 4, 9, '#1b1d29'); text(g, p.text, p.x - w / 2, y, p.c); } }
+    if (p.kind === 'puddle') { g.globalAlpha = 0.6 * (1 - u); vgOval(g, p.x, p.y + 1, 3, 1, TEAR_LO); }
     if (p.kind === 'rocket') { const y = p.y + (p.y1 - p.y) * u; rect(g, p.x, y, 1, 4, '#fff3c4'); rect(g, p.x, y + 4, 1, 3, '#e8743b'); }
     return true;
   });
@@ -317,18 +576,23 @@ function vgFrame(now) {
   const dt = Math.min(0.1, (now - (vg.last || now)) / 1000), t = now / 1000; vg.last = now;
   if (vg.etat) vgStep(now);
   for (const b of vg.bots.values()) { b.mad = Math.max(0, b.mad - dt); b.joy = Math.max(0, b.joy - dt); }
+  if (vg.set) vgFeelTick(dt, now, t);
   const stage = $('vg-stage'), W = stage.clientWidth, H = stage.clientHeight, cv = $('vg-canvas');
-  if (W && H && vg.set) {
+  if (vg.office && vg.set) {
+    const k = W / vg.set.w;
+    vg.view = k ? { ox: 0, oy: 0, k } : null;
+    vgBubbles(now, W, H, (x, y) => [x * k, y * k]);
+  } else if (W && H && vg.set) {
     const s = Math.min(W / vg.set.w, H / vg.set.h), k = RES * Math.max(1, Math.ceil(s * (window.devicePixelRatio || 1) / RES)); // whole pixels
     if (cv.width !== vg.set.w * k || cv.height !== vg.set.h * k) { cv.width = vg.set.w * k; cv.height = vg.set.h * k; }
     cv.style.width = vg.set.w * s + 'px'; cv.style.height = vg.set.h * s + 'px'; const ox = (W - vg.set.w * s) / 2, oy = (H - vg.set.h * s) / 2; cv.style.left = ox + 'px'; cv.style.top = oy + 'px';
     const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.imageSmoothingEnabled = false;
     const day = daylight(new Date(vg.etat && vg.S.t || Date.now())); vg.bg ||= vgBackdrop(); g.drawImage(vg.bg, 0, 0, vg.set.w, vg.set.h);
     for (let x = 34; x + 30 < vg.set.x - 66; x += 42) { vgWindow(g, x, 6, day, t); vgWindow(g, vg.set.w - x - 30, 6, day, t); }
-    vgScreen(g, t);
-    const l = [...vg.bots.values()].sort((a, b) => a.y - b.y), back = l.filter((b) => b.seat[1] <= vg.set.y + 5);
-    for (const b of back) vgBot(g, b, t, now); vgTable(g, t); for (const b of l) if (!back.includes(b)) vgBot(g, b, t, now);
-    vgBolt(g, t); vgBits(g, dt);
+    vgScreen(g, t); if (now < vg.quake && !vgCalm.matches) g.translate(0, Math.floor(t * 30) % 2);
+    const l = [...vg.bots.values(), ...vg.leavers].sort((a, b) => a.y - b.y), back = l.filter((b) => b.y <= vg.set.y + 5), show = (b) => (vg.leavers.includes(b) ? vgDrawLeaver(g, b, t) : vgBot(g, b, t, now));
+    for (const b of back) show(b); vgTable(g, t); for (const b of l) if (!back.includes(b)) show(b);
+    vgSlamArms(g); vgBolt(g, t); vgBits(g, dt);
     vg.view = { ox: 0, oy: 0, k: s }; vgBubbles(now, W, H, (x, y) => [ox + x * s, oy + y * s]);
   }
   if (vg.stamp && now > vg.stamp.until) { vg.stamp = null; vg.dirty = true; }
@@ -337,47 +601,90 @@ function vgFrame(now) {
 
 // ─── the panels ─────────────────────────────────────────────────────────
 const vgHour = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const vgDot = (name) => `<i class="vg-dot" style="background:${vg.bots.get(name)?.color || '#d77757'}"></i>`;
+const vgDot = (name) => `<i class="vg-dot" style="background:${vg.hues.get(name) || '#d77757'}"></i>`;
 const vgName = (name) => `<button type="button" class="vg-who" data-who="${esc(name)}">${vgDot(name)}${esc(name)}</button>`;
 function vgPanels() {
   const e = vg.etat, S = vg.S, head = vg.at < vg.events.length && !vg.live;
   const st = vg.down ? 'Connection lost, retrying…' : e.fini ? 'Finished' : e.pause ? 'Paused' : e.perdu ? 'Engine stopped' : `${e.membres.filter((m) => m.eveille).length} awake of ${e.membres.length}`;
   $('vg-state').textContent = `${st} · ${e.tours}/${e.max} turns · ≈ ${e.cout.toFixed(2)} $ at API prices · ${e.modele}${e.attente && !e.fini ? ' · ' + e.attente : ''}`;
-  $('vg-pause').hidden = $('vg-stop').hidden = e.fini; $('vg-pause').textContent = e.pause || e.perdu ? 'Resume' : 'Pause'; if ($('vg-form')) $('vg-form').hidden = e.fini;
-  $('vg-play').textContent = vg.play && !(S.closed && vg.at === vg.events.length) ? '⏸' : '▶'; $('vg-play').setAttribute('aria-label', vg.play ? 'Pause playback' : 'Play');
+  $('vg-staff').hidden = $('vg-pause').hidden = $('vg-stop').hidden = e.fini; $('vg-pause').textContent = e.pause || e.perdu ? 'Resume' : 'Pause'; if ($('vg-form')) $('vg-form').hidden = e.fini;
+  if (vg.office) document.querySelector('.council .vg-time').hidden = !vg.events.length;
+  $('vg-play').textContent = vg.play ? '⏸' : '▶'; $('vg-play').setAttribute('aria-label', vg.play ? 'Pause playback' : 'Play');
   $('vg-seek').max = vg.events.length; $('vg-seek').value = vg.at; $('vg-clock').textContent = S.t ? vgHour(S.t) : '';
   $('vg-live').classList.toggle('on', !e.fini && !head && vg.play); $('vg-live').textContent = e.fini ? '⏭ End' : '● Live';
   $('vg-again').hidden = !(e.fini && vg.at === vg.events.length && !vg.play && vg.events.length);
+  if ($('vg-home')) { const h = vgHomes(S), el = $('vg-home'); el.hidden = !h; if (el.dataset.html !== h) { el.innerHTML = h; el.dataset.html = h; } }
   vgBallot(); vgDraw(); const html = vg.pick && S.who.has(vg.pick) ? vgSkull(S, S.who.get(vg.pick)) : vgWorld(S), side = $('vg-side');
   if (side.dataset.html !== html) { const y = side.dataset.of === vg.pick ? side.scrollTop : 0; side.innerHTML = html; side.dataset.html = html; side.dataset.of = vg.pick; side.scrollTop = y; }
 }
 function vgBallot() {
-  const S = vg.S, p = (vg.stamp && S.props.get(vg.stamp.n)) || vgOpen(S), box = $('vg-vote'); box.hidden = !p; if (!p) { box.innerHTML = box.dataset.html = ''; return; }
-  const all = [...vg.bots.keys()], v = [...p.votes.values()], yes = v.filter((x) => x.yes).length, no = v.length - yes, n = all.length, seen = new Map();
-  const html = `<b>${vgLoop(S) > 1 ? 'Loop ' + vgLoop(S) + ' · ' : ''}${p.end ? '🏁 Is it perfect?' : '🗳️ Plan by ' + esc(p.by)}</b> <span>${yes} for · ${no} against · needs all ${n}</span>
-    <div class="vg-bar"><i style="width:${yes / n * 100}%"></i><u style="width:${no / n * 100}%"></u></div>
+  const S = vg.S, p = (vg.stamp && S.props.get(vg.stamp.n)) || vgOpen(S), box = $('vg-vote'); box.classList.toggle('ask', !p); if (!p) { vgQuestion(box, S); return; } box.hidden = false;
+  const all = [...vg.bots.keys()], v = [...p.votes.values()], yes = v.filter((x) => x.yes).length, no = v.length - yes, n = all.length, seen = new Map(), need = vg.etat.besoins?.[p.n];
+  const html = `<b>Loop ${vgLoop(S) - (p.status === 'rejetée' || p.status === 'adoptée' && !p.end ? 1 : 0)} · ${p.end ? '🏁 Is the goal reached?' : '🗳️ Plan by ' + esc(p.by) + (p.track ? ', track ' + p.track : '')}</b> <span>${yes} for · ${no} against${need ? ` · ${need[0]} of ${need[1]} needed${need[1] < n ? `, ${n - need[1]} silent` : ''}` : ''}</span>
+    <div class="vg-bar"><i style="width:${yes / n * 100}%"></i><u style="width:${no / n * 100}%"></u>${need ? `<s style="left:${need[0] / n * 100}%"></s>` : ''}</div>
     <div class="vg-chips">${all.map((k) => { const x = p.votes.get(k); const was = vg.chips?.get(k), c = x ? (x.yes ? 'yes' : 'no') : ''; seen.set(k, p.n + c); return `<span class="${c}${c && was !== p.n + c ? ' new' : ''}">${x ? (x.yes ? '✓ ' : '✗ ') : ''}${esc(k)}</span>`; }).join('')}</div>${p.status ? `<em class="${p.status === 'adoptée' ? 'yes' : 'no'}">${STATUS[p.status] || esc(p.status)}</em>` : ''}`;
   const same = html.replaceAll(' new"', '"');
   if (box.dataset.html !== same) { box.innerHTML = html; box.dataset.html = same; vg.chips = seen; }
 }
+// Between two votes: the question on the table, and the two camps.
+function vgQuestion(box, S) {
+  let html = ''; const c = S.closed ? null : S.count && vgDone(S) < S.count && ![...S.duels.values()].some((d) => !d.end) ? null : vgCamps(S), sealed = [...S.tracks.values()].filter((k) => k.sealed).length;
+  if (c) html = `<b>${c.title}</b>${c.on ? ` <span>${esc(c.on)}</span>` : ''}<p>${esc(vgShort(c.q))}</p><div class="vg-vs">${c.sides.map(([name, role, who]) => `<div><b>${esc(name)}</b><small>${esc(role)}</small><span>${who.map(vgDot).join('')}${who.length > 1 ? ' ' + who.length : ''}</span></div>`).join('<i>VS</i>')}</div>`;
+  else if (!S.closed && !S.opened && vg.etat.debat) html = S.frame ? `<b>✉️ Sealed tracks: ${sealed} of ${vg.bots.size}</b><p>Everybody writes theirs before reading the others.</p>` : '<b>🎯 One member frames the goal</b><p>Then everybody writes a track.</p>';
+  box.hidden = !html; if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+}
 const vgRels = (S, name) => [...S.rel].filter(([k]) => k.split('|').includes(name)).map(([k, r]) => ({ to: k.split('|').find((x) => x !== name), ...r })).sort((a, b) => (b.plus - b.minus) - (a.plus - a.minus));
 function vgGraph(S) {
   const l = [...vg.bots.values()], at = (i) => { const a = i / l.length * 6.283 - 1.571; return [150 + Math.cos(a) * 118, 100 + Math.sin(a) * 78]; };
-  return `<svg viewBox="0 0 300 200" role="img" aria-label="Who agrees with whom">${[...S.rel].map(([k, r]) => { const [a, b] = k.split('|').map((x) => at(vg.bots.get(x)?.i || 0)), d = r.plus - r.minus; return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${d > 0 ? '#a3be8c' : d < 0 ? '#e06c75' : '#ebcb8b'}" stroke-width="${Math.min(6, 1 + Math.abs(d))}" stroke-opacity=".7"/>`; }).join('')}
-    ${l.map((b) => { const [x, y] = at(b.i); return `<g data-who="${esc(b.name)}"><circle cx="${x}" cy="${y}" r="11" fill="${b.color}"/><text x="${150 + (x - 150) * 1.17}" y="${100 + (y - 100) * 1.24 + 3.5}">${esc(b.name)}</text></g>`; }).join('')}</svg>`;
+  return `<svg viewBox="0 0 300 200" role="img" aria-label="Who agrees with whom">${[...S.rel].filter(([k]) => k.split('|').every(n => vg.bots.has(n))).map(([k, r]) => { const [a, b] = k.split('|').map((x) => at(vg.bots.get(x)?.i || 0)), d = r.plus - r.minus; return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${d > 0 ? '#a3be8c' : d < 0 ? '#e06c75' : '#ebcb8b'}" stroke-width="${Math.min(6, 1 + Math.abs(d))}" stroke-opacity=".7"/>`; }).join('')}
+    ${l.map((b) => { const [x, y] = at(b.i); return `<g data-who="${esc(b.name)}"><circle cx="${x}" cy="${y}" r="${l.length > 24 ? 5 : 11}" fill="${b.color}"/><text x="${150 + (x - 150) * 1.17}" y="${100 + (y - 100) * 1.24 + 3.5}">${l.length > 24 ? '' : esc(b.name)}</text><title>${esc(b.name)}</title></g>`; }).join('')}</svg>`;
+}
+function vgSpent(e) {
+  const d = e.depense; if (!d) return '';
+  const all = Math.max(1, e.max), bar = [['debat', 'Debate'], ['vote', 'Vote'], ['travail', 'Work']];
+  return `<h3>Turns spent${vg.live ? '' : ' in the end'}: ${e.tours} of ${e.max}</h3><div class="vg-spent" role="img" aria-label="${bar.map(([k, l]) => l + ' ' + d[k]).join(', ')}">${bar.map(([k]) => `<i class="${k}" style="width:${d[k] / all * 100}%"></i>`).join('')}</div>
+    <p class="vg-legend">${bar.map(([k, l]) => `<span><i class="${k}"></i>${l} <b>${d[k]}</b>${k === 'debat' ? ` (ceiling ${e.plafond_debat})` : ''}</span>`).join('')}</p>`;
+}
+const vgFold = (k, head, body) => `<details data-k="${k}"${vg.unfold.has(k) ? ' open' : ''}><summary>${head}</summary>${body}</details>`;
+function vgTracks(S) {
+  const l = [...S.tracks.values()]; if (!l.length) return '';
+  if (!S.opened) return `<h3>Tracks: ${l.length} of ${vg.bots.size} sealed</h3><p class="t-dim">Nobody reads the others before writing theirs.</p>`;
+  const best = vg.etat.verdict && S.closed?.ok ? vg.etat.verdict.piste : 0;
+  return `<h3>Tracks and who backs them</h3>${l.map((k) => ({ ...k, who: vgBackers(S, k.n) })).sort((a, b) => b.who.length - a.who.length || a.n - b.n).map((k) => vgFold('t' + k.n, `<span class="vg-sum">${k.n === best ? '🏆 ' : ''}<b>${k.n}. ${esc(k.title)}</b> <span class="t-dim">by ${esc(k.by)}</span><span class="vg-back">${k.who.map(vgDot).join('')}${k.who.length}</span></span>`, `<p class="vg-pre">${esc(k.text)}</p><p class="t-dim">Backed by ${k.who.length ? k.who.map(esc).join(', ') : 'nobody any more'}</p>`)).join('')}`;
+}
+function vgDuels(S) {
+  if (!S.duels.size) return '';
+  const state = (d) => (d.end ? d.end : ['refute', 'contre', 'concede'].includes(d.replies.at(-1)?.position) ? 'repondue' : 'ouverte');
+  return `<h3>Duels: ${S.duels.size}</h3>${[...S.duels.values()].reverse().map((d) => vgFold('d' + d.n, `<span class="vg-sum">${d.n}. ${vgDot(d.by)}${esc(d.by)} → ${vgDot(d.to)}${esc(d.to)} <span class="vg-tag ${state(d)}">${ENDS[state(d)]}</span></span>`, `<p class="t-dim">${esc([vgAim(S, d), vgCrit(S, d.critere)].filter(Boolean).join(' · '))}</p><p>⚡ <b>${esc(d.by)}</b> ${esc(d.text)}</p>${d.replies.map((x) => `<p class="${vgFair(x) ? 'vg-fair' : ''}">${MOVES[x.position]?.[0] || ''} <b>${esc(x.q)}</b> <em>${MOVES[x.position]?.[1] || ''}</em> ${esc(x.x)}${x.change ? `<br>What changes: <b>${esc(x.change)}</b>` : ''}</p>`).join('')}`)).join('')}`;
+}
+const vgMinds = (l) => l.map((x) => `<div class="vg-l vg-fair">🤝 ${vgName(x.who || x.q)} <span class="t-dim">duel ${x.n}</span><br>${esc(x.change)}</div>`).join('');
+// The verdict: the answer first, the story after.
+function vgVerdict(S) {
+  const v = vg.etat.verdict; if (!v) return '';
+  const at = v.reponse.search(/[.!?](\s|$)/) + 1 || v.reponse.length, more = v.reponse.slice(at).trim(), k = S.tracks.get(v.piste) || (vg.etat.pistes || []).map((x) => ({ n: x.n, by: x.q, title: x.titre })).find((x) => x.n === v.piste);
+  return `<section class="vg-verdict"><h2>Verdict</h2><p class="vg-answer">${esc(v.reponse.slice(0, at))}</p>${more ? `<p class="vg-pre">${esc(more)}</p>` : ''}
+    ${v.bilan?.length ? `<h3>Is the goal reached?</h3><ul class="vg-checks">${v.bilan.map((c) => `<li class="${c.etat}"><span>${(CHECKS[c.etat] || ['', c.etat]).map(esc).join(' ')}</span><p><b>${esc(S.frame?.criteria[c.critere - 1] || vg.etat.criteres?.[c.critere - 1] || 'Criterion ' + c.critere)}</b><br>${esc(c.preuve)}</p></li>`).join('')}</ul>` : ''}
+    ${k ? `<h3>Why this track won</h3><p>🏆 <b>${esc(k.title)}</b>, by ${esc(k.by)}. Backed by ${v.avant} at the start, ${v.apres} at the vote.</p><p class="vg-pre">${esc(v.pourquoi)}</p>` : ''}
+    ${v.correctifs?.length ? `<h3>Corrected since</h3>${v.correctifs.map((c) => `<p class="vg-pre">Plan ${+c.n}: ${esc(c.x)}</p>`).join('')}` : ''}
+    ${v.bascules.length ? `<h3>Who changed their mind</h3>${vgMinds(v.bascules)}` : ''}
+    <h3>Still contested</h3>${v.conteste.length ? v.conteste.map((c) => `<div class="vg-l">${vgName(c.q)} → ${vgName(c.a)} <span class="vg-tag ${c.etat}">${ENDS[c.etat] || esc(c.etat)}</span><br>${esc(c.x)}</div>`).join('') : '<p class="t-dim">Nothing: every objection was settled.</p>'}</section>`;
 }
 function vgWorld(S) {
-  const ph = vgPhase(S), texts = new Map((vg.etat.taches || []).map((x) => [x.n, x.texte])), tasks = Array.from({ length: S.count }, (_, i) => [i + 1, S.tasks.get(i + 1)]);
+  const ph = vgPhase(S), steps = Object.keys(PHASES).filter((k) => vg.etat.debat || k !== 'goal' && k !== 'seal'), now = steps.indexOf(ph), crit = S.frame?.criteria || [], barren = vg.live && !S.closed && vg.etat.sterile, won = S.closed?.ok ? vgVerdict(S) : '', texts = new Map((vg.etat.taches || []).map((x) => [x.n, x.texte])), tasks = Array.from({ length: S.count }, (_, i) => [i + 1, S.tasks.get(i + 1)]);
   const end = S.closed?.ok && [...S.props.values()].find((p) => p.end && p.status === 'adoptée');
-  return `<p class="vg-goal">${esc(vg.etat.but)}</p><ol class="vg-steps">${['Debate', 'Vote', 'Work', 'Review', 'Done'].map((x, i) => `<li class="${i < ph ? 'past' : i === ph ? 'now' : ''}">${x}</li>`).join('')}</ol>
-    <p class="t-dim">${S.closed ? '' : `Loop ${vgLoop(S)} : we start again until everyone agrees.`}</p>
-    ${end ? `<p class="t-end">${esc(end.text)}</p>` : ''}${vg.etat.dossier ? `<p class="t-dim">Folder: <code>${esc(vg.etat.dossier)}</code></p>` : ''}
+  return `${won}<h3>The goal</h3><p class="vg-goal">${esc(vg.etat.but)}</p>${S.frame && S.frame.text !== vg.etat.but ? `<p class="t-dim">Understood as: ${esc(S.frame.text)}</p>` : ''}${crit.length && !won ? `<ol class="vg-crit">${crit.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
+    <ol class="vg-steps">${steps.map((k, i) => `<li class="${i < now ? 'past' : i === now ? 'now' : ''}"${i === now ? ' aria-current="step"' : ''}>${PHASES[k][0]}</li>`).join('')}</ol>
+    <p><b>Loop ${vgLoop(S)}</b>${barren ? ` <span class="t-dim">${barren} in a row without any change</span>` : ''}</p>
+    ${end && !won ? `<p class="t-end">${esc(end.text)}</p>` : ''}${vgSpent(vg.etat)}${vg.etat.dossier ? `<p class="t-dim">Folder: <code>${esc(vg.etat.dossier)}</code></p>` : ''}
+    ${vgTracks(S)}${vgDuels(S)}${S.minds.length && !won ? `<h3>Changed their mind</h3>${vgMinds(S.minds.slice().reverse())}` : ''}
     ${tasks.length ? `<h3>Tasks ${vgDone(S)}/${S.count}</h3><ul class="vg-tasks">${tasks.map(([n, k]) => `<li class="${k?.done ? 'done' : k ? 'now' : ''}" title="${esc(texts.get(n) || '')}"><span>${k?.done ? '✓' : k ? '🔨' : '·'}</span><p>${esc(k?.text || texts.get(n) || '')}</p>${k ? vgName(k.by) : ''}</li>`).join('')}</ul>` : ''}
+    ${vg.office ? '' : vgHomes(S)}
     <h3>Agreements and tensions</h3>${S.rel.size ? vgGraph(S) + '<p class="t-dim">Green: mostly agree. Red: mostly in conflict. Based on their votes and messages.</p>' : '<p class="t-dim">Nothing yet.</p>'}
     <h3>Right now</h3><div class="vg-now">${[...S.who.values()].map((m) => `<div>${vgName(m.name)}<span>${esc(vgDoing(m))}</span></div>`).join('')}</div>
     <h3>The feed</h3>${S.log.slice(-70).reverse().map((l) => `<div class="vg-l ${l.tone || ''}"><time>${vgHour(l.t).slice(0, 5)}</time> ${l.icon} ${l.who ? vgName(l.who) : l.icon === '📣' ? '<b>You</b>' : ''} ${esc(l.text)}</div>`).join('') || '<p class="t-dim">Nobody has spoken yet.</p>'}`;
 }
 function vgDoing(m) {
+  if (vg.S.fired.has(m.name)) return 'unemployed, at home with the family';
   if (vg.S.closed) return 'finished';
   if (!vgAwake(m)) return 'waiting for its turn';
   if (vg.speaker === m.name) return 'speaking to everyone';
@@ -385,10 +692,11 @@ function vgDoing(m) {
 }
 // Inside the head of one of them.
 function vgSkull(S, m) {
-  const b = vg.bots.get(m.name), p = vg.etat.membres.find((x) => x.nom === m.name), rel = vgRels(S, m.name), key = `${vg.etat.machine}/${p?.sid}`, said = S.log.filter((l) => l.who === m.name && ['💬', '⚡', '📜'].includes(l.icon)), mine = [...S.tasks].filter(([, k]) => k.by === m.name);
+  const b = vg.bots.get(m.name), p = vg.etat.membres.find((x) => x.nom === m.name), rel = vgRels(S, m.name), key = `${vg.etat.machine}/${p?.sid}`, said = S.log.filter((l) => l.who === m.name && (l.duel || ['💬', '⚡', '📜'].includes(l.icon))), track = [...S.tracks.values()].find((k) => k.by === m.name && !k.sealed), mine = [...S.tasks].filter(([, k]) => k.by === m.name);
   return `<button type="button" class="vg-all" data-who="">‹ Whole swarm</button>
     <div class="vg-id" style="--c:${b?.color}"><b>${esc(m.name)}</b><span>${MOODS[m.mood] ? MOODS[m.mood] + ' ' + esc(m.mood) : ''}</span><p>Watches over ${esc(p?.angle || '')}</p></div>
     <p><b>Now:</b> ${esc(vgDoing(m))}</p>
+    ${track ? `<h3>Its track</h3><p><b>${track.n}. ${esc(track.title)}</b></p><p class="vg-pre">${esc(track.text)}</p>` : ''}
     <h3>Inside its head</h3>${m.thoughts.slice().reverse().map((x) => `<div class="vg-th"><time>${vgHour(x.t).slice(0, 5)}</time> ${x.deep ? '🧠' : MOODS[x.mood] || '💭'} ${esc(x.text)}</div>`).join('') || '<p class="t-dim">Has not shared any thoughts yet.</p>'}
     ${m.notes.length ? `<h3>Work notes</h3>${m.notes.slice().reverse().map((x) => `<div class="vg-l"><time>${vgHour(x.t).slice(0, 5)}</time> ${esc(x.text)}</div>`).join('')}` : ''}
     <h3>Relations</h3>${rel.map((r) => `<div class="vg-rel">${vgName(r.to)}<span class="vg-bar"><i style="width:${r.plus / (r.plus + r.minus) * 100}%"></i><u style="width:${r.minus / (r.plus + r.minus) * 100}%"></u></span><span class="t-dim">${r.plus} 👍 ${r.minus} ⚡</span></div>`).join('') || '<p class="t-dim">No ally or opponent yet.</p>'}
@@ -401,7 +709,7 @@ function vgSkull(S, m) {
 
 // ─── the map: one line per agent, time to the right, arrows for who answers whom ───
 const MAP_W = 230, MAP_H = 132, MAP_X = 120;
-const MAP_KINDS = { reflechit: ['🧠', 'Reasoning'], pense: ['💭', 'Thoughts'], dit: ['💬', 'Speech'], vote: ['🗳️', 'Votes'], prend: ['🔨', 'Tasks'], note: ['📝', 'Notes'], outil: ['⚙️', 'Actions'] };
+const MAP_KINDS = { reflechit: ['🧠', 'Reasoning'], pense: ['💭', 'Thoughts'], dit: ['💬', 'Speech'], objecte: ['⚔️', 'Duels'], vote: ['🗳️', 'Votes'], prend: ['🔨', 'Tasks'], note: ['📝', 'Notes'], outil: ['⚙️', 'Actions'] };
 const vgHide = new Set(['outil']);
 function vgWipe() { const m = $('vg-map'); if (!m) return; vg.map = null; m.querySelector('.vg-cards').innerHTML = ''; m.querySelector('svg').innerHTML = ''; m.querySelector('.vg-lanes').innerHTML = ''; }
 function vgDraw() {
@@ -409,7 +717,7 @@ function vgDraw() {
   const names = ['', ...vg.bots.keys()], cards = box.querySelector('.vg-cards'), svg = box.querySelector('svg'), lanes = box.querySelector('.vg-lanes');
   if (vg.map && vg.map.at > vg.at) vgWipe();
   if (!vg.map) {
-    vg.map = { at: 0, col: 0, last: new Map(), said: new Map(), props: new Map(), tasks: new Map(), loop: 1 };
+    vg.map = { at: 0, col: 0, last: new Map(), said: new Map(), props: new Map(), tasks: new Map(), tracks: new Map(), duels: new Map(), loop: 1 };
     lanes.innerHTML = names.map((n) => (n ? `<button type="button" data-who="${esc(n)}" style="--c:${vg.bots.get(n).color}"></button>` : '<div><b>The table</b><small>proposals, decisions and you</small></div>')).join('');
     for (const b of lanes.querySelectorAll('button')) { b.append(vgFace(vg.bots.get(b.dataset.who), {})); const l = document.createElement('b'), s = document.createElement('small'); l.textContent = b.dataset.who; b.append(l, s); }
   }
@@ -430,11 +738,20 @@ function vgDraw() {
     else if (e.k === 'dit') {
       const to = vgKnown(e.a || e.envers); if (!show && lane) continue;
       const n = put(e, lane, 'say ' + (e.ton || ''), lane ? '💬' : '📣', (lane ? TONES[e.ton]?.[0] || 'Says' : 'You') + (to ? ' → ' + to : ''), x, to ? M.said.get(to) : null, TONES[e.ton]?.[1]); M.said.set(e.q || '', n);
+    } else if (vgStaffed(e)) { put(e, 0, e.k === 'vire' ? 'no' : 'yes', e.k === 'vire' ? '📦' : '👋', `${e.q} is ${e.k === 'vire' ? 'fired' : 'hired'}`, '');
+    } else if (e.k === 'cadre') { M.said.set('', put(e, 0, 'prop', '🎯', 'The goal' + (e.q ? ', framed by ' + e.q : ''), x + (e.criteres || []).map((c, i) => `<i>${i + 1}. ${esc(c)}</i>`).join('')));
+    } else if (e.k === 'piste') {
+      if (!e.scelle) M.tracks.set(e.n, put(e, lane, 'prop', '🧭', `Track ${e.n}: ${e.titre}`, x, M.said.get(''), '#ebcb8b'));
+    } else if (e.k === 'objecte' || e.k === 'replique' || e.k === 'clos') {
+      if (vgHide.has('objecte')) continue;
+      const mv = MOVES[e.position], from = M.duels.get(e.n) || M.tracks.get(e.piste) || M.tasks.get(e.tache) || M.props.get(e.plan) || M.said.get(e.a), fair = vgFair(e);
+      if (e.k === 'clos') { put(e, 0, ['concedee', 'retiree'].includes(e.x) ? 'yes' : 'no', '🔔', `Duel ${e.n}: ${ENDS[e.x] || e.x}`, `${esc(e.q)} against ${esc(e.a)}`, from); continue; }
+      M.duels.set(e.n, put(e, lane, fair ? 'yes' : e.k === 'objecte' ? 'objection' : 'say', mv ? mv[0] : '⚡', `${mv ? mv[1] : 'Objects'} → ${e.a} (${e.n})`, x + (e.change ? `<i>What changes: ${esc(e.change)}</i>` : ''), from, fair ? '#a3be8c' : mv?.[2] || '#e06c75'));
     } else if (e.k === 'propose') {
       const n = put(e, 0, 'prop', e.fin ? '🏁' : '📜', `${e.fin ? 'End' : 'Plan'} ${e.n}, by ${e.q}`, x + (e.taches || []).map((k, i) => `<i>${i + 1}. ${esc(k.texte)}</i>`).join(''), M.said.get(e.q), '#ebcb8b'); M.props.set(e.n, n);
     } else if (e.k === 'vote') { if (show) put(e, lane, e.o ? 'yes' : 'no', e.o ? '✅' : '❌', `${e.o ? 'For' : 'Against'} proposal ${e.n}`, x, M.props.get(e.n), e.o ? '#a3be8c' : '#e06c75'); } else if (e.k === 'issue') {
-      const again = e.x === 'rejetée'; if (again) M.loop++;
-      M.props.set(e.n, put(e, 0, e.o ? 'yes' : 'no', '⚖️', `Proposal ${e.n} ${STATUS[e.x] || e.x}`, e.o ? (e.fin ? 'Everyone agrees: it is finished.' : 'Everyone agrees: to work.') : again ? `Not everyone agrees: loop ${M.loop}, we start again.` : '', M.props.get(e.n), e.o ? '#a3be8c' : '#e06c75'));
+      const again = e.x === 'rejetée'; if (again || e.o && !e.fin) M.loop++;
+      M.props.set(e.n, put(e, 0, e.o ? 'yes' : 'no', '⚖️', `Proposal ${e.n} ${STATUS[e.x] || e.x}`, e.o ? (e.fin ? 'Enough votes: it is finished.' : 'Enough votes: to work.') : again ? `Not enough votes: loop ${M.loop}, we start again.` : '', M.props.get(e.n), e.o ? '#a3be8c' : '#e06c75'));
       if (e.o) M.go = M.props.get(e.n);
     } else if (e.k === 'prend') { const n = show && put(e, lane, 'task', '🔨', 'Takes task ' + e.n, x, M.go, '#f0a35e'); M.tasks.set(e.n, n || null); } else if (e.k === 'finit') { if (!vgHide.has('prend')) put(e, lane, 'task yes', '🎉', 'Finishes task ' + e.n, x, M.tasks.get(e.n), '#a3be8c'); } else if (e.k === 'outil' && show && e.ton !== 'ecoute') put(e, lane, 'tool', '⚙️', 'Action', x);
   }
@@ -450,7 +767,14 @@ function vgUnder(e) {
   if (!vg.view) return ''; const r = $('vg-canvas').getBoundingClientRect(), x = (e.clientX - r.left) / vg.view.k + vg.view.ox, y = (e.clientY - r.top) / vg.view.k + vg.view.oy;
   let best = '', d = 13; for (const b of vg.bots.values()) for (const [bx, by] of [[b.x, b.y - 5]]) { const k = Math.hypot(bx - x, by - y); if (k < d) { d = k; best = b.name; } } return best;
 }
-function vgAgain() { vgSeek(0); vg.live = false; vg.play = true; vg.bits = []; }
+function vgAgain() {
+  vgSeek(0);
+  if (vg.office) for (const b of vg.bots.values()) {
+    b.arrival = undefined;
+    b.started = false;
+  }
+  vg.live = false; vg.play = true; vg.bits = [];
+}
 async function vgDo(what) {
   try { const r = await api(`${vg.office ? '' : '../'}office/essaims/${encodeURIComponent(vg.name)}/${what}`, 'POST'); if (!r.ok) flash((await r.text()).trim(), 9e3); } catch (_) { flash('The server is not answering.', 9e3); }
 }
@@ -462,24 +786,43 @@ function vgMount(host, office) {
     : `<header class="head"><button id="vg-back" class="back" aria-label="Back to the team">‹</button><div class="who"><b id="vg-name"></b><span id="vg-state"></span></div>
       <div class="vg-tabs" role="tablist"><button type="button" role="tab" data-view="map" aria-selected="true">Map</button><button type="button" role="tab" data-view="table" aria-selected="false">Table</button></div><button id="vg-pause" type="button" hidden></button><button id="vg-stop" type="button" class="stop" hidden>Stop</button></header>`;
   host.innerHTML = `${head}<div class="vg-main${office ? ' office' : ''}">
-    <div id="vg-stage" class="vg-stage"><canvas id="vg-canvas" aria-label="The agents around the table"></canvas><div id="vg-over" class="vg-over" aria-live="polite"></div><div id="vg-vote" class="vg-vote" hidden></div><div id="vg-cut" class="vg-cut" aria-hidden="true" hidden></div><button id="vg-again" type="button" class="vg-again" hidden>▶ Replay from the start</button></div>
+    <div id="vg-stage" class="vg-stage"><canvas id="vg-canvas" aria-label="The agents around the table"></canvas><div id="vg-over" class="vg-over" aria-live="polite"></div><div id="vg-vote" class="vg-vote" hidden></div><div id="vg-duel" class="vg-duel" hidden></div><div id="vg-homecut" class="vg-homecut" aria-hidden="true" hidden></div><div id="vg-cut" class="vg-cut" aria-hidden="true" hidden></div><button id="vg-again" type="button" class="vg-again" hidden>▶ Replay from the start</button></div>
     ${office ? '' : `<div id="vg-map" class="vg-map" tabindex="0" aria-label="Map of their thoughts"><div class="vg-lanes"></div><svg aria-hidden="true"></svg><div class="vg-cards"></div></div>
     <div id="vg-kinds" class="vg-kinds">${Object.entries(MAP_KINDS).map(([k, [i, l]]) => `<button type="button" data-kind="${k}" aria-pressed="${!vgHide.has(k)}">${i} ${l}</button>`).join('')}</div>`}
     <aside id="vg-side" class="vg-side" tabindex="0" aria-label="What is happening"></aside>
     <div class="vg-time"><button id="vg-play" type="button" aria-label="Play"></button><input id="vg-seek" type="range" min="0" value="0" aria-label="Point in the swarm's timeline"><span id="vg-clock"></span><button id="vg-speed" type="button" title="Speed">×1</button><button id="vg-live" type="button">● Live</button></div>
     ${office ? '' : `<div class="vg-say"><form id="vg-form" class="composer"><textarea id="vg-text" rows="1" aria-label="Message to the swarm" placeholder="Talk to the whole swarm" data-voice="the whole swarm"></textarea>${mic}<button type="submit">Send</button></form></div>`}</div>`;
-  $('vg-canvas').addEventListener('click', (e) => { const who = vgUnder(e); if (office && !who) location.href = $('vg-full').href; else vgChoose(who); }); // the table itself opens the map
+  if (office) {
+    // The zero-height .vg-main anchors the overlay to the office canvas.
+    // Keep playback controls and vote totals below it, clear of the actors.
+    const time = host.querySelector('.vg-time');
+    time.hidden = true;
+    const home = document.createElement('div'); home.id = 'vg-home'; home.className = 'vg-home'; home.hidden = true;
+    host.append(time, $('vg-vote'), home);
+  }
+  $('vg-canvas').addEventListener('click', (e) => {
+    const who = vgUnder(e);
+    if (office && !who && !vg.pick) location.href = $('vg-full').href;
+    else vgChoose(office && who === vg.pick ? '' : who);
+  }); // the table itself opens the map
   if (office) $('vg-canvas').title = 'Click an agent for its card, or the table for all their thoughts';
   $('vg-canvas').addEventListener('pointermove', (e) => { vg.hover = vgUnder(e); $('vg-canvas').style.cursor = vg.hover || office ? 'pointer' : ''; });
+  $('vg-canvas').addEventListener('pointerleave', () => { vg.hover = ''; });
   $('vg-side').addEventListener('click', (e) => { const b = e.target.closest('[data-who]'); if (b) vgChoose(b.dataset.who); });
+  $('vg-side').addEventListener('toggle', (e) => { const k = e.target.dataset.k; if (!k || !e.target.isConnected) return; if (e.target.open) vg.unfold.add(k); else vg.unfold.delete(k); vg.dirty = true; }, true);
   $('vg-back')?.addEventListener('click', () => { location.hash = 'equipe'; });
   $('vg-again').addEventListener('click', vgAgain);
-  $('vg-play').addEventListener('click', () => { if (vg.at === vg.events.length && vg.S.closed) vgAgain(); else { vg.play = !vg.play; vg.until = 0; if (!vg.play) vg.live = false; } vg.dirty = true; });
+  $('vg-play').addEventListener('click', () => { if (!vg.play && vg.at === vg.events.length && vg.S.closed) vgAgain(); else { vg.play = !vg.play; vg.until = 0; if (!vg.play) vg.live = false; } vg.dirty = true; });
   $('vg-seek').addEventListener('input', () => { vg.play = false; vgSeek(+$('vg-seek').value); vg.live = false; });
   $('vg-seek').addEventListener('change', () => { vg.play = vg.at < vg.events.length || !vg.etat?.fini; if (vg.at === vg.events.length) vg.live = true; vg.dirty = true; });
   $('vg-live').addEventListener('click', () => { vgSeek(vg.events.length); vg.play = !vg.etat?.fini; });
   $('vg-speed').addEventListener('click', () => { vg.speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[vg.speed]; $('vg-speed').textContent = '×' + vg.speed; });
   $('vg-pause').addEventListener('click', () => vgDo(vg.etat?.pause || vg.etat?.perdu ? 'reprendre' : 'pause'));
+  const staff = document.createElement('button');
+  staff.type = 'button'; staff.id = 'vg-staff'; staff.hidden = true;
+  staff.className = 'chip'; staff.textContent = '👋 Hire · 📦 Fire';
+  staff.onclick = () => manageStaff(vg.name);
+  $('vg-pause').before(staff);
   $('vg-stop').addEventListener('click', () => { if (confirm(`Stop the swarm “ ${vg.name} ” for good? The files already made stay.`)) vgDo('arreter'); });
   if ($('vg-form')) {
     $('vg-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !coarse) { e.preventDefault(); $('vg-form').requestSubmit(); } });
@@ -497,3 +840,78 @@ function vgMount(host, office) {
   map.addEventListener('click', (e) => { const c = e.target.closest('[data-who]'); if (!c) return; if (c.dataset.id) { const open = c.classList.toggle('open'); if (open) return; } vgChoose(c.dataset.who); });
 }
 if (document.getElementById('village')) vgMount(document.getElementById('village'), false); // the dialogue page; the office mounts its own
+
+// Shared by the office, the team list and the live council.
+async function manageStaff(name, refreshed) {
+  const url = (vg.office ? '' : '../') + 'office/essaims/' + encodeURIComponent(name) + '/effectif';
+  const dialog = document.createElement('dialog');
+  dialog.className = 'staff';
+  dialog.setAttribute('aria-labelledby', 'staff-title');
+  dialog.innerHTML = `<form>
+    <h2 id="staff-title">Hire or fire · ${esc(name)}</h2>
+    <p class="staff-summary" aria-live="polite">Loading…</p>
+    <fieldset disabled>
+      <label>Action<select name="actionType"><option value="hire">Hire</option><option value="remove">Fire</option></select></label>
+      <label>Agents<input type="number" name="count" min="1" step="1" required value="1"></label>
+    </fieldset>
+    <div class="staff-details"></div>
+    <p class="staff-error" role="alert"></p>
+    <footer><button type="button">Cancel</button><button type="submit" disabled>Confirm</button></footer>
+  </form>`;
+  document.body.append(dialog);
+  const el = s => dialog.querySelector(s), form = el('form'), action = el('select'), count = el('input');
+  const submit = el('[type=submit]'), cancel = el('[type=button]'), error = el('.staff-error');
+  let view, payload, pending = false;
+  cancel.onclick = () => dialog.close();
+  dialog.oncancel = e => { if (pending) e.preventDefault(); };
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+  function preview() {
+    const removing = action.value === 'remove', max = view[action.value], n = count.valueAsNumber;
+    count.max = max;
+    count.disabled = !max;
+    const valid = max > 0 && count.checkValidity();
+    const total = view.roster.length, next = total + (removing ? -n : n);
+    el('.staff-summary').textContent = (valid ? total + ' → ' + next : total) + ' agents · ' + max + (removing ? ' can be fired' : ' can be hired');
+    submit.disabled = !valid;
+    submit.textContent = valid ? (removing ? 'Fire ' : 'Hire ') + n : 'Confirm';
+    submit.classList.toggle('remove', removing);
+    const selected = removing && valid ? view.ranked.slice(0, n).map(p => p.key) : [];
+    payload = { roster: view.roster, selected, [action.value]: n };
+    el('.staff-details').innerHTML = removing ? `
+      <p>Lowest points per turn first. Ties go to the agent with more turns, then by name. At least two agents stay. Those who are working now cannot be fired.</p>
+      <details><summary>How points are counted</summary><p>Completed task +5 · adopted proposal +4 · conceded objection raised +3 · published track +2 · vote on another proposal +1. This estimates contribution from recorded actions.</p></details>
+      <ol>${view.ranked.map(p => `<li class="${selected.includes(p.key) ? 'leaving' : ''}">
+       <div><b>${esc(p.name)}</b> ${selected.includes(p.key) ? ' · 📦 Fired' : ''}<small>${esc(p.protected || (p.points / p.turns).toFixed(2) + ' pts/turn')}</small></div>
+       <span>${p.turns} turns · ${p.tasks} tasks · ${p.plans} adopted · ${p.fixes} objections conceded · ${p.tracks} tracks · ${p.votes} votes</span>
+      </li>`).join('')}</ol>` : `<p>${max ? 'New agents join this swarm with fresh sessions. The model, permissions, turn limit and parallelism stay the same.' : 'The team is full: ${view.roster.length} agents.'}</p>`;
+  }
+  async function load() {
+    el('fieldset').disabled = submit.disabled = true;
+    try {
+      const r = await api(url, 'GET');
+      if (!r.ok) throw new Error((await r.text()).trim());
+      view = await r.json();
+      if (!view.hire) action.value = 'remove';
+      el('fieldset').disabled = false;
+      preview();
+    } catch (e) { error.textContent = e.message; }
+  }
+  action.onchange = () => { count.value = 1; preview(); };
+  count.oninput = preview;
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (pending || submit.disabled) return;
+    pending = cancel.disabled = submit.disabled = el('fieldset').disabled = true;
+    try {
+      const r = await api(url, 'POST', payload);
+      if (!r.ok) throw new Error((await r.text()).trim());
+      dialog.close();
+      refreshed?.();
+    } catch (e) {
+      error.textContent = e.message;
+      await load();
+    } finally { pending = cancel.disabled = false; }
+  };
+  await load();
+}

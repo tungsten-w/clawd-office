@@ -128,6 +128,9 @@ a { color: var(--delegating); }
 .talk-body .md th, .talk-body .md td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; }
 .talk-body .md hr { border: 0; border-top: 1px solid var(--line); }
 #nouveau label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--dim); }
+.new-ask { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid var(--waiting); border-radius: 8px; font-size: 13px; }
+.new-ask p { flex: 1 0 100%; margin: 0; overflow-wrap: anywhere; }
+.new-ask pre { flex: 1 0 100%; margin: 0; max-height: 200px; overflow: auto; font: 11px/1.3 var(--mono); }
 #nouveau select, #nouveau input, #nouveau textarea { padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
 
 .term { flex: 1; min-height: 0; overflow: auto; padding: 6px; background: #0b0c12; }

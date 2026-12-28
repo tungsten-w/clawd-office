@@ -17,14 +17,15 @@ import (
 
 // Session is one live Claude Code session, as needed to talk to it.
 type Session struct {
-	attached   time.Time
-	codexTUI   bool
-	NoTerminal bool
-	Version    string
-	SessionID  string
-	PID        int
-	Cwd        string
-	Transcript string // path of the .jsonl, "" if not found
+	attached     time.Time
+	codexTUI     bool
+	appServerPID int
+	NoTerminal   bool
+	Version      string
+	SessionID    string
+	PID          int
+	Cwd          string
+	Transcript   string // path of the .jsonl, "" if not found
 }
 
 // FindSession returns the live session with this id.

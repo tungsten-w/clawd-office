@@ -60,17 +60,18 @@ type Thought struct {
 // Message goes from an agent (or the user, From "") to an agent, a swarm, a
 // project or everybody.
 type Message struct {
-	ID       string    `json:"id"`
-	From     string    `json:"from,omitempty"` // machine/session
-	FromName string    `json:"from_name"`
-	To       string    `json:"to"` // machine/session, "essaim:x", "projet:x" or "tous"
-	ToName   string    `json:"to_name"`
-	Text     string    `json:"text"`
-	Tone     string    `json:"tone,omitempty"`  // accord, objection, question, idee
-	About    string    `json:"about,omitempty"` // the name of whoever it answers
-	Created  time.Time `json:"created"`
-	For      []string  `json:"for"` // who gets it, fixed when it is sent
-	Read     []string  `json:"read,omitempty"`
+	ID        string    `json:"id"`
+	From      string    `json:"from,omitempty"` // machine/session
+	FromName  string    `json:"from_name"`
+	To        string    `json:"to"` // machine/session, "essaim:x", "projet:x" or "tous"
+	ToName    string    `json:"to_name"`
+	Text      string    `json:"text"`
+	Tone      string    `json:"tone,omitempty"`  // accord, objection, question, idee
+	About     string    `json:"about,omitempty"` // the name of whoever it answers
+	Created   time.Time `json:"created"`
+	For       []string  `json:"for"` // who gets it, fixed when it is sent
+	Read      []string  `json:"read,omitempty"`
+	Objection int       `json:"objection,omitempty"` // copy of an entry of the register: wakes nobody
 }
 
 // Task of a swarm. It is free, taken by one agent, or done.
@@ -83,6 +84,8 @@ type Task struct {
 	Taken  time.Time `json:"taken,omitzero"`
 	Done   time.Time `json:"done,omitzero"`
 	Result string    `json:"result,omitempty"`
+	Tries  int       `json:"tries,omitempty"` // turns given to who holds it
+	Plan   int       `json:"plan,omitempty"`  // the proposal it comes from
 }
 
 // Swarm is a group of agents with a goal.
@@ -167,17 +170,18 @@ func (s *Service) save() error {
 
 // Agent is a live session as the others see it.
 type Agent struct {
-	Key     string            `json:"key"`
-	Name    string            `json:"name"`
-	Machine string            `json:"machine"`
-	Project string            `json:"project"`
-	State   claudestate.State `json:"state"`
-	Tool    string            `json:"tool,omitempty"`
-	File    string            `json:"file,omitempty"`
-	pid     int
-	sid     string
-	swarm   string // it is a member of this launched swarm
-	away    bool   // between two turns: no process
+	Key          string            `json:"key"`
+	Name         string            `json:"name"`
+	Machine      string            `json:"machine"`
+	Project      string            `json:"project"`
+	State        claudestate.State `json:"state"`
+	Tool         string            `json:"tool,omitempty"`
+	File         string            `json:"file,omitempty"`
+	pid          int
+	appServerPID int
+	sid          string
+	swarm        string // it is a member of this launched swarm
+	away         bool   // between two turns: no process
 }
 
 // agents lists the live sessions, and the members of the launched swarms
@@ -212,7 +216,7 @@ func (s *Service) agents() []Agent {
 				out = append(out, p)
 				continue
 			}
-			out = append(out, Agent{Key: m.Name + "/" + a.SessionID, Name: n, Machine: m.Name, Project: a.Project, State: a.State, Tool: a.Tool, File: a.File, pid: a.PID, sid: a.SessionID})
+			out = append(out, Agent{Key: m.Name + "/" + a.SessionID, Name: n, Machine: m.Name, Project: a.Project, State: a.State, Tool: a.Tool, File: a.File, pid: a.PID, appServerPID: a.AppServerPID, sid: a.SessionID})
 			seen[strings.ToLower(n)]++
 		}
 	}
@@ -322,7 +326,7 @@ func (s *Service) whoLines(me string, list []Agent) string {
 		if a.Key == me {
 			b.WriteString(", that is you")
 		}
-		if w := s.st.Works[a.Key]; w.line() != "" {
+		if w := s.st.Works[a.Key]; w.line() != "" && (a.Key == me || a.swarm == "" || !s.sealedFor(a.Key)) {
 			fmt.Fprintf(&b, " — %s", w.line())
 			if len(w.Files) > 0 {
 				fmt.Fprintf(&b, " [%s]", strings.Join(w.Files, ", "))

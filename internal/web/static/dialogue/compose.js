@@ -196,13 +196,55 @@ for (const ev of ['dragenter', 'dragover', 'dragleave', 'drop']) $('thread').add
 });
 
 // ─── new session ────────────────────────────────────────────────────────
+// Claude Code asks whether a folder it does not know can be trusted, and shows
+// up nowhere until someone answers. The question is asked here instead.
+let starting = '';
+const startUrl = (m, tmux) => `../mesh/talk/${encodeURIComponent(m)}/new/${encodeURIComponent(tmux)}/start`;
+const askTrust = (m, w) => `<div class="new-ask"><p><b>Trust this folder?</b><br><code>${esc(w.cwd)}</code><br>Its files can make Claude run code without asking. Say yes only if you know where it comes from.</p>
+  <button type="button" data-start="${esc(w.tmux)}" data-on="${esc(m)}" data-trust="1">Trust and start</button><button type="button" class="plain" data-start="${esc(w.tmux)}" data-on="${esc(m)}">Do not start</button></div>`;
+$('new-wait').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-start]'); if (!b) return;
+  const box = b.closest('.new-ask'), trust = !!b.dataset.trust, { start: tmux, on: m } = b.dataset;
+  for (const x of box.querySelectorAll('button')) x.disabled = true;
+  try {
+    const r = await api(startUrl(m, tmux), 'POST', { trust });
+    if (!r.ok) throw new Error((await r.text()).trim());
+    box.remove();
+    if (trust && starting !== tmux) flash('Claude is starting: it will appear in the list.', 6e3);
+  } catch (err) {
+    $('new-err').textContent = err.name === 'Error' ? err.message : `${m} is not answering.`;
+    for (const x of box.querySelectorAll('button')) x.disabled = false;
+  }
+});
+// follow waits until the new session is there, and shows what holds it.
+async function follow(m, key, tmux) {
+  let shown = '', since = Date.now();
+  while (!agents.has(key)) {
+    await new Promise((ok) => setTimeout(ok, 700));
+    if (starting !== tmux) return false; // the box was closed
+    let w;
+    try { const r = await api(startUrl(m, tmux), 'GET'); if (r.ok) w = await r.json(); else if (r.status === 401) return false; } catch (_) { /* again */ }
+    if (starting !== tmux || agents.has(key)) continue;
+    if (w?.state === 'gone') throw new Error(shown === 'trust' ? 'Not started.' : 'Claude stopped as soon as it started. Check that it works in a terminal on ' + m + '.');
+    const slow = Date.now() - since > 15e3, now = w?.state === 'trust' ? 'trust' : slow ? 'slow' : '';
+    if (w?.state === 'ready') since = Math.max(since, Date.now() - 14e3);
+    if (now === shown && now !== 'slow') continue;
+    if (now === 'trust') $('new-wait').innerHTML = askTrust(m, w);
+    else if (now === 'slow') $('new-wait').innerHTML = `<div class="new-ask"><p>Claude is taking its time. Its screen on ${esc(m)} (<code>tmux attach -t ${esc(tmux)}</code>):</p><pre>${esc(w?.screen || '…')}</pre></div>`;
+    else { $('new-wait').innerHTML = ''; since = Date.now(); }
+    shown = now;
+    $('new-go').textContent = now === 'trust' ? 'Waiting for your answer…' : 'Starting…';
+  }
+  return true;
+}
 async function newDirs() {
-  const m = $('new-machine').value; $('new-err').textContent = ''; $('new-dirs').innerHTML = ''; $('new-go').disabled = true;
+  const m = $('new-machine').value; $('new-err').textContent = ''; $('new-dirs').innerHTML = ''; if (!starting) $('new-wait').innerHTML = ''; $('new-go').disabled = true;
   try {
     const r = await api(`../mesh/talk/${encodeURIComponent(m)}/new`, 'GET');
     if (m !== $('new-machine').value) return;
     if (!r.ok) { if (r.status !== 401) $('new-err').textContent = r.status === 404 ? `clawd-office is too old on ${m} : update it to start a session there.` : (await r.text()).trim(); return; }
-    const { dirs } = await r.json();
+    const { dirs, waiting } = await r.json();
+    if (!starting) $('new-wait').innerHTML = (waiting || []).map((w) => askTrust(m, w)).join('');
     $('new-dirs').innerHTML = dirs.map((d) => `<option value="${esc(d)}">`).join('');
     $('new-dir').value = dirs[0] || '~'; $('new-go').disabled = false;
   } catch (_) { $('new-err').textContent = `${m} is not answering.`; }
@@ -214,8 +256,9 @@ $('new').addEventListener('click', () => {
   $('nouveau').hidden = false; $('new-prompt').value = ''; newDirs(); $('new-dir').focus();
 });
 $('new-machine').addEventListener('change', newDirs);
-$('new-no').addEventListener('click', () => { $('nouveau').hidden = true; });
-$('nouveau').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('nouveau').hidden = true; });
+const closeNew = () => { starting = ''; $('nouveau').hidden = true; };
+$('new-no').addEventListener('click', closeNew);
+$('nouveau').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNew(); });
 $('nouveau').addEventListener('submit', async (e) => {
   e.preventDefault();
   const m = $('new-machine').value; $('new-go').disabled = true; $('new-err').textContent = '';
@@ -224,9 +267,9 @@ $('nouveau').addEventListener('submit', async (e) => {
     if (!r.ok) throw new Error((await r.text()).trim());
     const { session_id: sid, tmux } = await r.json(), key = m + '/' + sid;
     $('new-go').textContent = 'Starting…';
-    for (let i = 0; i < 240 && !agents.has(key); i++) await new Promise((ok) => setTimeout(ok, 250));
-    if (!agents.has(key)) throw new Error(`Claude has started but may be waiting for you to trust this folder. On ${m} : tmux attach -t ${tmux}`);
+    starting = tmux; $('new-wait').innerHTML = '';
+    if (!await follow(m, key, tmux)) return;
     $('nouveau').hidden = true; location.hash = key;
   } catch (err) { $('new-err').textContent = err.name === 'Error' ? err.message : `${m} is not answering.`; }
-  $('new-go').textContent = 'Start Claude Code'; $('new-go').disabled = false;
+  finally { starting = ''; $('new-go').textContent = 'Start Claude Code'; $('new-go').disabled = false; }
 });

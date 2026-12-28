@@ -99,13 +99,15 @@
 <form id="lancer" class="auth" role="dialog" aria-labelledby="l-t" hidden>
   <div>
     <h2 id="l-t">Launch a swarm</h2>
-    <p>Equal Claudes, no boss: they debate your idea, vote on a plan, share the tasks and loop until they all agree it is perfect.</p>
-    <div class="l-idea composer"><label>The idea<textarea id="l-goal" rows="4" required placeholder="Design a luxury air-conditioned house on an island…" data-voice="your idea"></textarea></label><button type="button" class="mic" data-for="l-goal" hidden aria-pressed="false" aria-label="Speak" title="Speak (click to start and stop, or hold)"></button></div>
+    <p>Equal Claudes, no boss: you give the goal, not the solution. Each one writes its own way to reach it, they attack each other’s, vote on the best, build it, check the result and go round again.</p>
+    <div class="l-idea composer"><label>The goal<textarea id="l-goal" rows="4" required placeholder="Design a luxury air-conditioned house on an island…" data-voice="your goal"></textarea></label><button type="button" class="mic" data-for="l-goal" hidden aria-pressed="false" aria-label="Speak" title="Speak (click to start and stop, or hold)"></button></div>
+    <label>How will you know it is a success? (optional)<textarea id="l-criteria" rows="3" aria-describedby="l-criteria-help" placeholder="Under 26 °C in August&#10;Costs less than 300,000 €"></textarea></label>
+    <p id="l-criteria-help" class="t-dim">One criterion per line, 8 at most. The swarm judges everything by them and cannot change them. Left empty, it writes its own.</p>
     <label>Short name<input id="l-name" required pattern="[\p{L}\p{N}][\p{L}\p{N}._\-]{0,39}" placeholder="villa" autocomplete="off" spellcheck="false"></label>
     <div class="l-row">
-      <label>Agents<input id="l-count" type="number" min="2" max="20" value="16" required></label>
-      <label>At once<input id="l-once" type="number" min="1" max="6" value="3" required></label>
-      <label>Turns at most<input id="l-max" type="number" min="2" max="2000" value="240" required></label>
+      <label>Agents<input id="l-count" type="number" min="2" max="60" value="4" required></label>
+      <label>At once<input id="l-once" type="number" min="1" max="6" value="2" required></label>
+      <label>Turns at most<input id="l-max" type="number" min="2" max="2000" value="120" required></label>
     </div>
     <label>Model<select id="l-model"><option value="sonnet">Sonnet (balanced)</option><option value="haiku">Haiku (cheapest)</option><option value="opus">Opus (most expensive)</option></select></label>
     <label>Rights, the same for all<select id="l-rights"><option value="fichiers">Their folder and the web, no commands</option><option value="auto">Auto mode: commands too, with Claude Code's own checks</option></select></label>
@@ -121,6 +123,7 @@
     <label>Machine<select id="new-machine"></select></label>
     <label>Folder<input id="new-dir" list="new-dirs" required placeholder="~/project" autocomplete="off" spellcheck="false"><datalist id="new-dirs"></datalist></label>
     <label>First request (optional)<textarea id="new-prompt" rows="3"></textarea></label>
+    <div id="new-wait"></div>
     <span id="new-err" class="bad" role="alert"></span>
     <button type="submit" id="new-go">Start Claude Code</button>
     <button type="button" id="new-no" class="plain">Cancel</button>
@@ -140,6 +143,7 @@
 <script src="conversation.js"></script>
 <script src="../base.js"></script>
 <script src="../council.js"></script>
+<script src="../emotions.js"></script>
 <script src="dialogue.js"></script>
 <script src="terminal.js"></script>
 <script src="compose.js"></script>

@@ -9,9 +9,15 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tungsten-w/clawd-office/internal/mesh"
+	"github.com/tungsten-w/clawd-office/internal/office"
+	"github.com/tungsten-w/clawd-office/internal/talk"
 )
 
 func TestMCP(t *testing.T) {
@@ -19,6 +25,8 @@ func TestMCP(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", d)
 	t.Setenv("XDG_CACHE_HOME", d)
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "sid-1")
+	t.Setenv("CLAWD_OFFICE_URL", "") // set in a member of a swarm: never call the real server
+	t.Setenv("CLAWD_OFFICE_SID", "")
 	os.MkdirAll(filepath.Join(d, "clawd-office"), 0o755)
 	release := make(chan bool)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -119,6 +127,62 @@ func TestEditSettings(t *testing.T) {
 	for _, bad := range []string{"{", `{"hooks":[]}`, `{"hooks":{"UserPromptSubmit":"x"}}`, `{"permissions":{"allow":"x"}}`} {
 		if _, err := editSettings([]byte(bad), "/x", false, true); err == nil {
 			t.Error("accepted:", bad)
+		}
+	}
+}
+
+// Every tool described here exists in the office, and its arguments are ones
+// the office reads: a misspelt one would be ignored without a word.
+func TestToolsMatchTheOffice(t *testing.T) {
+	tags := func(v any) (out []string) {
+		for f := range reflect.TypeOf(v).Fields() {
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			out = append(out, name)
+		}
+		return
+	}
+	check := func(tool string, s schema, fields []string) {
+		props := s["properties"].(schema)
+		for k := range props {
+			if !slices.Contains(fields, k) {
+				t.Errorf("%s: the office does not read %q", tool, k)
+			}
+		}
+		need, _ := s["required"].([]string)
+		for _, k := range need {
+			if props[k] == nil {
+				t.Errorf("%s: %q is required and not described", tool, k)
+			}
+		}
+	}
+	tok := filepath.Join(t.TempDir(), "talk.token")
+	os.WriteFile(tok, []byte("0123456789abcdef0123"), 0o600)
+	view := func() mesh.View {
+		m := mesh.Machine{Name: "m", Online: true, Agents: make([]mesh.Agent, 1)}
+		m.Agents[0].SessionID, m.Agents[0].Name = "s", "ada"
+		return mesh.View{Machines: []mesh.Machine{m}}
+	}
+	mux := http.NewServeMux()
+	office.New(view, nil, "").Register(mux, talk.Gate{TokenPath: tok})
+	seen := map[string]bool{}
+	for _, x := range tools {
+		name, in := x["name"].(string), x["inputSchema"].(schema)
+		seen[name] = true
+		check(name, in, tags(office.Request{}))
+		if p, ok := in["properties"].(schema)["bilan"].(schema); ok {
+			check(name+" bilan", p["items"].(schema), tags(office.Check{}))
+		}
+		r := httptest.NewRequest("POST", "/office/op/"+name, strings.NewReader(`{"machine":"m","sid":"s"}`))
+		r.Header.Set(talk.Header, "0123456789abcdef0123")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, r)
+		if rec.Code != 200 && rec.Code != 422 {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	for _, name := range []string{"essaim_cadrer", "essaim_piste", "essaim_objecter", "essaim_repondre"} {
+		if !seen[name] {
+			t.Error("not described:", name)
 		}
 	}
 }

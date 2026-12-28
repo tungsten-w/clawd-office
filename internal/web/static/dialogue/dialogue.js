@@ -58,9 +58,19 @@ function ago(t) {
   const s = Math.max(0, (Date.now() - Date.parse(t)) / 1e3);
   return !(s >= 0) ? '' : s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min` : s < 172800 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 86400)} d`;
 }
+// Use the office sprite, including the agent's glasses and tie.
 function clawd(a) {
-  const c = a.provider === 'codex' ? '#7f9cf5' : '#d77757';
-  return `<svg class="clawd" viewBox="0 0 15 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="${c}" d="M2 0h11v3h2v2h-2v2h-1v2h-1V7h-1v2H9V7H6v2H5V7H4v2H3V7H2V5H0V3h2z"/><path fill="#1a1a1a" d="M5 1h1v2H5zM9 1h1v2H9z"/></svg>`;
+  const who = a.provider === 'codex' ? 'Codex' : 'Claude';
+  return `<canvas class="clawd" width="30" height="18" role="img" aria-label="${who}" data-key="${esc(a.key)}" data-tie="${esc(a.label?.tie || '')}"></canvas>`;
+}
+function drawAvatars() {
+  for (const canvas of $('agents').querySelectorAll('canvas.clawd')) {
+    const a = agents.get(canvas.dataset.key);
+    const g = canvas.getContext('2d');
+    g.scale(2, 2);
+    drawClawd(g, 7, 9, { codex: a.provider === 'codex', t: 1, noShadow: true,
+      boss: isBoss(a), tie: a.label?.tie });
+  }
 }
 // The boss first, then whoever needs an answer, then one group per machine
 // (ours first, the ones that are off last).
@@ -102,6 +112,7 @@ function renderList() {
   if ($('agents').dataset.html !== html) {
     const f = document.activeElement?.closest?.('.agent')?.getAttribute('href');
     $('agents').innerHTML = html; $('agents').dataset.html = html;
+    drawAvatars();
     if (f) [...document.querySelectorAll('.agent')].find((x) => x.getAttribute('href') === f)?.focus();
   }
   const n = all.filter(unread).length;

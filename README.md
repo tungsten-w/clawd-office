@@ -640,18 +640,29 @@ rejoue de ×1 à ×8. Les pensées 💭 sont
 celles que l'agent choisit de dire (outil `penser`) ; le raisonnement 🧠 est le
 résumé qu'en donne Claude Code (`showThinkingSummaries`), pas le texte brut.
 
-**La boucle.** Une proposition à la fois. Elle passe quand tous les membres sont
-d'accord ; sinon, quand tous ont voté, une nouvelle version doit régler chaque
-objection, et ainsi de suite. La fin suit la même règle.
-Un membre qui a eu trois tours pour voter sans le faire n'est plus attendu, tant
-que plus de la moitié a voté ; sinon l'essaim se met en pause et le dit. Si tu
-écris pendant le vote de la fin, ils te lisent avant de finir.
+**Le débat.** Un essaim part d'un objectif. Un premier membre le reformule et en
+tire 3 à 5 critères de réussite (ou reprend les tiens). Chacun écrit ensuite sa
+piste sans voir celles des autres, puis tout s'ouvre et ils s'attaquent. Une
+objection vise une seule chose et cite un critère ; celui qu'elle vise a la parole
+avant les votes, et réfute, cède (en disant ce que ça change) ou contre-propose.
+Trois échanges au plus. Le débat prend au plus la moitié des tours, et un
+cinquième avant le premier plan (ou trois tours par membre, si c'est plus).
 
-**Lancer un essaim.** Le bouton « 🐝 Lancer un essaim » part d'une idée et d'un
-nombre d'agents (2 à 20). Ces Claudes sont égaux : mêmes droits, pas de chef,
-chacun avec un regard différent (coûts, risques, usages…). Ils débattent, votent
-un plan accepté par tous, prennent les tâches une par une, relisent l'ensemble, et ne
-s'arrêtent que si tous votent la fin. Tu peux leur écrire à tout moment.
+**La boucle.** Une proposition à la fois. Un plan passe aux deux tiers des membres,
+la fin à 85 % (tous, jusqu'à 6 membres), et l'auteur répond d'abord aux votes contre.
+Une fois les tâches finies, trois membres examinent le résultat face aux critères :
+un défaut précis relance un plan correctif. Après deux boucles qui n'ont rien
+changé, les deux tiers suffisent pour finir. La fin dit, critère par critère, ce qui
+est atteint, avec la preuve.
+Un membre qui a eu trois tours pour voter sans le faire n'est plus attendu, tant
+que plus de la moitié a voté ; sinon l'essaim se met en pause et le dit. Une tâche
+gardée quatre tours sans résultat redevient libre. Si tu écris pendant le vote de la
+fin, ils te lisent avant de finir.
+
+**Lancer un essaim.** Le bouton « 🐝 Lancer un essaim » demande un objectif, un
+nombre d'agents (2 à 20) et, si tu veux, à quoi tu verras que c'est réussi. Ces
+Claudes sont égaux : mêmes droits, pas de chef, chacun avec un regard différent
+(coûts, risques, usages…). Tu peux leur écrire à tout moment.
 
 - Chacun est une vraie session, reprise à chaque tour ; quelques-uns seulement
   parlent en même temps, selon la mémoire libre. Le moteur
@@ -659,7 +670,7 @@ s'arrêtent que si tous votent la fin. Tu peux leur écrire à tout moment.
   redémarrage du bureau.
 - Droits, les mêmes pour tous : leur dossier `~/essaims/<nom>` et le web ; ou le
   mode auto de Claude Code, qui ajoute les commandes.
-- Un nombre de tours borne la dépense : l'essaim se met alors en pause et tu
+- Un nombre de tours borne la dépense (au moins 4 par agent) : l'essaim se met alors en pause et tu
   décides s'il continue. Il attend aussi tout seul la fin d'une limite d'usage.
 - Un seul essaim lancé à la fois, sur la machine du serveur web (Linux, systemd).
   Il reste entre lui : il ne peut pas écrire à tes autres agents.
