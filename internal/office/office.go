@@ -283,7 +283,7 @@ func clash(a, b *Work, sameProject bool) string {
 		for _, f := range a.Files {
 			for _, g := range b.Files {
 				if f == g || strings.HasPrefix(f, strings.TrimSuffix(g, "/")+"/") || strings.HasPrefix(g, strings.TrimSuffix(f, "/")+"/") {
-					return "mêmes fichiers : " + f
+					return "same files: " + f
 				}
 			}
 		}
@@ -295,7 +295,7 @@ func clash(a, b *Work, sameProject bool) string {
 		}
 	}
 	if least := min(len(x), len(y)); n >= 2 && n*2 >= least || sameProject && n >= 1 && n == least {
-		return "sujet proche"
+		return "similar subject"
 	}
 	return ""
 }
@@ -311,16 +311,16 @@ func (s *Service) whoLines(me string, list []Agent) string {
 		if a.away {
 			continue
 		}
-		st := "disponible"
+		st := "available"
 		if active(a) {
-			st = "au travail"
+			st = "at work"
 			if a.State == claudestate.Waiting {
-				st = "attend l'utilisateur"
+				st = "waiting for the user"
 			}
 		}
-		fmt.Fprintf(&b, "- %s (%s, projet %s) : %s", a.Name, a.Machine, a.Project, st)
+		fmt.Fprintf(&b, "- %s (%s, project %s): %s", a.Name, a.Machine, a.Project, st)
 		if a.Key == me {
-			b.WriteString(", c'est toi")
+			b.WriteString(", that is you")
 		}
 		if w := s.st.Works[a.Key]; w.line() != "" {
 			fmt.Fprintf(&b, " — %s", w.line())
@@ -399,24 +399,24 @@ func (w *Swarm) describe() string {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	lead := "Mené par " + w.LeadName
+	lead := "Led by " + w.LeadName
 	if w.Auto != nil {
-		lead = "Sans chef, tous égaux"
+		lead = "No boss, all equal"
 	}
-	fmt.Fprintf(&b, "Essaim « %s » : %s\n%s ; membres : %s ; %d/%d tâches finies.\n", w.Name, w.Goal, lead, strings.Join(names, ", "), done, len(w.Tasks))
+	fmt.Fprintf(&b, "Swarm “%s”: %s\n%s; members: %s; %d/%d tasks done.\n", w.Name, w.Goal, lead, strings.Join(names, ", "), done, len(w.Tasks))
 	for _, t := range w.Tasks {
-		st := "libre"
+		st := "free"
 		switch {
 		case !t.Done.IsZero():
-			st = "finie par " + t.ByName
+			st = "done by " + t.ByName
 		case t.By != "":
-			st = "prise par " + t.ByName
+			st = "taken by " + t.ByName
 		case !w.ready(t):
-			st = fmt.Sprint("attend les tâches ", strings.Trim(fmt.Sprint(t.After), "[]"))
+			st = fmt.Sprint("waits for tasks ", strings.Trim(fmt.Sprint(t.After), "[]"))
 		}
 		fmt.Fprintf(&b, "%d. [%s] %s", t.ID, st, t.Text)
 		if t.Result != "" {
-			fmt.Fprintf(&b, "\n   Résultat : %s", t.Result)
+			fmt.Fprintf(&b, "\n   Result: %s", t.Result)
 		}
 		b.WriteByte('\n')
 	}

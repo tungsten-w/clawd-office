@@ -73,9 +73,9 @@ func TestLive(t *testing.T) {
 		}
 		return
 	}
-	write(p[0].SID, "user", `"Premier tour"`)
+	write(p[0].SID, "user", `"First turn"`)
 	write(p[0].SID, "assistant", `[{"type":"thinking","thinking":"Je compare."},{"type":"tool_use","id":"1","name":"Read","input":{"file_path":"/a/b/plan.md"}}]`)
-	if s := collect(3); s != "reveil Alba  0 false|reflechit Alba Je compare. 0 false|outil Alba lit plan.md 0 false|" {
+	if s := collect(3); s != "reveil Alba  0 false|reflechit Alba Je compare. 0 false|outil Alba reads plan.md 0 false|" {
 		t.Error(s)
 	}
 	w.as(p[0].SID, "dire", `{"a":"essaim:villa","texte":"non","ton":"objection","envers":"Chloé"}`, 200)

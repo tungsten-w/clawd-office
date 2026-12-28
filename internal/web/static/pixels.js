@@ -18,13 +18,13 @@ const CELL = 4;                    // path-finding grid cell (world units)
 const P = (x, y, z = 0) => [OX + x, OY + y * K - z];
 
 const STATES = {
-  working:    { label: 'travaille',    color: '#f0a35e' },
-  thinking:   { label: 'réfléchit',    color: '#c79bd8' },
-  delegating: { label: 'délègue',      color: '#88c0d0' },
-  waiting:    { label: 'attend input', color: '#ebcb8b' },
-  idle:       { label: 'dispo',        color: '#a3be8c' },
-  sleeping:   { label: 'inactif',      color: '#6c7488' },
-  error:      { label: 'erreur',       color: '#e06c75' },
+  working:    { label: 'working',    color: '#f0a35e' },
+  thinking:   { label: 'thinking',    color: '#c79bd8' },
+  delegating: { label: 'delegating',      color: '#88c0d0' },
+  waiting:    { label: 'needs input', color: '#ebcb8b' },
+  idle:       { label: 'idle',        color: '#a3be8c' },
+  sleeping:   { label: 'asleep',      color: '#6c7488' },
+  error:      { label: 'error',       color: '#e06c75' },
 };
 const DESK_STATES = new Set(['working', 'thinking', 'delegating', 'error', 'waiting']);
 
@@ -408,12 +408,12 @@ function isXmas(d = new Date()) {
 // from the clock, so every viewer sees the same sky. Seasonal odds.
 // ?weather=snow|rain|storm|fog|cloudy|clear forces it.
 const WEATHERS = {
-  clear: { label: 'grand soleil', icon: '☀️', bubble: 'beau temps' },
-  cloudy: { label: 'nuageux', icon: '☁️', bubble: 'tout gris...' },
-  rain: { label: 'pluie', icon: '🌧️', bubble: 'il pleut...' },
-  storm: { label: 'orage', icon: '⛈️', bubble: 'orage !' },
-  snow: { label: 'neige', icon: '❄️', bubble: 'il neige !' },
-  fog: { label: 'brouillard', icon: '🌫️', bubble: 'on voit rien' },
+  clear: { label: 'sunny', icon: '☀️', bubble: 'nice weather' },
+  cloudy: { label: 'cloudy', icon: '☁️', bubble: 'so grey...' },
+  rain: { label: 'rain', icon: '🌧️', bubble: 'raining...' },
+  storm: { label: 'storm', icon: '⛈️', bubble: 'storm!' },
+  snow: { label: 'snow', icon: '❄️', bubble: 'snowing!' },
+  fog: { label: 'fog', icon: '🌫️', bubble: 'can\'t see a thing' },
 };
 function weatherNow(d = new Date()) {
   const q = new URLSearchParams(location.search).get('weather');

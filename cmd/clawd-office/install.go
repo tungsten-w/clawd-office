@@ -58,7 +58,7 @@ func runInstall(ctx context.Context, args []string) error {
 		return err
 	}
 	if _, err := agentd.InterfaceIPv4("wt0"); err != nil {
-		fmt.Fprintln(os.Stderr, "attention :", err, "— le service réessaiera toutes les 10 s")
+		fmt.Fprintln(os.Stderr, "warning:", err, "— the service will try again every 10 s")
 	}
 
 	home, err := os.UserHomeDir()
@@ -87,7 +87,7 @@ func runInstall(ctx context.Context, args []string) error {
 	}
 	unit := fmt.Sprintf(unitTemplate, strings.Join(cmd, " "))
 
-	fmt.Printf("binaire : %s\nunité   : %s\ncommande: %s\n", bin, unitPath, strings.Join(cmd, " "))
+	fmt.Printf("binary:  %s\nunit:    %s\ncommand: %s\n", bin, unitPath, strings.Join(cmd, " "))
 	if *dry {
 		fmt.Print("\n" + unit)
 		return nil
@@ -110,9 +110,9 @@ func runInstall(ctx context.Context, args []string) error {
 			return fmt.Errorf("systemctl --user %s: %v\n%s", strings.Join(c, " "), err, out)
 		}
 	}
-	fmt.Println("\n✓ clawd-office agent installé et démarré.")
+	fmt.Println("\n✓ clawd-office agent installed and started.")
 	if out, _ := exec.CommandContext(ctx, "loginctl", "show-user", os.Getenv("USER"), "-p", "Linger").Output(); !strings.Contains(string(out), "Linger=yes") {
-		fmt.Println("  Pour qu'il démarre au boot sans session ouverte : sudo loginctl enable-linger $USER")
+		fmt.Println("  To start it at boot without an open session: sudo loginctl enable-linger $USER")
 	}
 	return nil
 }

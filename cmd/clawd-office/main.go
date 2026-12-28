@@ -32,7 +32,7 @@ func main() {
 	switch {
 	case len(os.Args) == 2 && os.Args[1] == "demo":
 		const addr = "127.0.0.1:17897"
-		fmt.Println("Démo locale sur http://" + addr + "/?demo")
+		fmt.Println("Local demo on http://" + addr + "/?demo")
 		err = agentd.Serve(ctx, addr, web.Demo())
 	case len(os.Args) > 1 && os.Args[1] == "agent":
 		err = runAgent(ctx, os.Args[2:])

@@ -166,7 +166,7 @@ func (s *Service) changed() error {
 // never will (dead). s.mu is held.
 func (s *Service) hold(m *Message, now time.Time) (why string, dead bool) {
 	if now.Sub(m.Created) > expire {
-		return "trop vieux : en attente depuis plus de 24 h", true
+		return "too old: waiting for more than 24 h", true
 	}
 	ag, known, online, found := s.dir.Find(m.Machine, m.SID)
 	k := key(m.Machine, m.SID)
@@ -179,7 +179,7 @@ func (s *Service) hold(m *Message, now time.Time) (why string, dead bool) {
 			s.missing[k] = now
 		}
 		if now.Sub(s.missing[k]) > goneAfter {
-			return "cette session est terminée", true
+			return "this session is over", true
 		}
 		return "starting", false
 	}
@@ -280,15 +280,15 @@ func explain(code int, body string) string {
 	body = strings.TrimSpace(body)
 	switch {
 	case strings.Contains(body, "talk disabled"):
-		return "parler est désactivé sur cette machine (pas de talk.token)"
+		return "talking is turned off on this machine (no talk.token)"
 	case strings.HasPrefix(body, "404 page not found"):
-		return "le clawd-office de cette machine est trop ancien : mets-le à jour pour lui parler"
+		return "clawd-office is too old on this machine: update it to talk to it"
 	case strings.Contains(body, "no such live session"):
-		return "cette session est terminée"
+		return "this session is over"
 	case code == http.StatusUnauthorized:
-		return "cette machine a un autre jeton"
+		return "this machine has a different token"
 	case strings.Contains(body, "not running in tmux"):
-		return "cette session ne tourne pas dans tmux : lecture seule"
+		return "this session is not running in tmux: read-only"
 	}
 	return body
 }

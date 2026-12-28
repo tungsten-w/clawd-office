@@ -5,15 +5,15 @@
 // Built-in commands worth a menu entry: [name, what it does, argument, does
 // it open something on the screen]. Any other one can still be typed.
 const BUILTIN = [
-  ['compact', 'Résume la conversation pour libérer de la mémoire', '[consignes]'], ['context', 'Montre ce qui remplit sa mémoire'],
-  ['clear', 'Repart d\'une conversation vide'], ['model', 'Change de modèle', '', 1], ['effort', 'Règle l\'effort de réflexion', '', 1], ['fast', 'Active ou coupe le mode rapide', '', 1], ['plan', 'Prépare un plan avant d\'agir', '[description]'],
-  ['usage', 'Coût, limites et activité', '', 1], ['status', 'État de la session et du compte', '', 1], ['resume', 'Reprend une ancienne conversation', '', 1], ['rewind', 'Revient en arrière (conversation et code)', '', 1],
-  ['code-review', 'Relit les changements à la recherche de bugs', '[niveau]'], ['security-review', 'Cherche des failles dans les changements'], ['simplify', 'Nettoie le code changé', '[cible]'], ['diff', 'Montre les changements en cours', '', 1],
-  ['init', 'Écrit le CLAUDE.md du projet'], ['memory', 'Modifie les fichiers de mémoire', '', 1], ['permissions', 'Règles d\'autorisation des outils', '', 1], ['add-dir', 'Donne accès à un autre dossier', '<dossier>'],
-  ['btw', 'Question en passant, hors historique', '<question>', 1], ['goal', 'Travaille jusqu\'à ce qu\'une condition soit remplie', '[condition]'], ['loop', 'Relance une consigne régulièrement', '[intervalle] [consigne]'], ['tasks', 'Tâches en arrière-plan', '', 1],
-  ['skills', 'Liste les savoir-faire', '', 1], ['agents', 'Sous-agents', '', 1], ['mcp', 'Serveurs MCP', '', 1], ['plugin', 'Extensions', '', 1], ['hooks', 'Automatismes', '', 1], ['reload-skills', 'Relit les savoir-faire'],
-  ['config', 'Réglages', '', 1], ['theme', 'Couleurs du terminal', '', 1], ['output-style', 'Style des réponses', '', 1], ['rename', 'Renomme la session', '[nom]'], ['branch', 'Continue dans une copie de la conversation', '[nom]'], ['recap', 'Résume la session en une ligne'],
-  ['export', 'Exporte la conversation', '[fichier]', 1], ['doctor', 'Vérifie l\'installation', '', 1], ['help', 'Aide', '', 1], ['exit', 'Ferme la session'],
+  ['compact', 'Summarize the conversation to free memory', '[consignes]'], ['context', 'Show what fills its memory'],
+  ['clear', 'Start over with an empty conversation'], ['model', 'Change model', '', 1], ['effort', 'Set the thinking effort', '', 1], ['fast', 'Turn fast mode on or off', '', 1], ['plan', 'Plan before acting', '[description]'],
+  ['usage', 'Cost, limits and activity', '', 1], ['status', 'Session and account status', '', 1], ['resume', 'Resume an earlier conversation', '', 1], ['rewind', 'Go back (conversation and code)', '', 1],
+  ['code-review', 'Review the changes for bugs', '[niveau]'], ['security-review', 'Look for security holes in the changes'], ['simplify', 'Clean up the changed code', '[cible]'], ['diff', 'Show the current changes', '', 1],
+  ['init', 'Write the project\'s CLAUDE.md'], ['memory', 'Edit the memory files', '', 1], ['permissions', 'Tool permission rules', '', 1], ['add-dir', 'Give access to another folder', '<dossier>'],
+  ['btw', 'Side question, kept out of the history', '<question>', 1], ['goal', 'Work until a condition is met', '[condition]'], ['loop', 'Repeat a prompt at intervals', '[interval] [prompt]'], ['tasks', 'Background tasks', '', 1],
+  ['skills', 'List the skills', '', 1], ['agents', 'Subagents', '', 1], ['mcp', 'MCP servers', '', 1], ['plugin', 'Plugins', '', 1], ['hooks', 'Hooks', '', 1], ['reload-skills', 'Reload the skills'],
+  ['config', 'Settings', '', 1], ['theme', 'Terminal colors', '', 1], ['output-style', 'Response style', '', 1], ['rename', 'Rename the session', '[nom]'], ['branch', 'Continue in a copy of the conversation', '[nom]'], ['recap', 'Summarize the session in one line'],
+  ['export', 'Export the conversation', '[fichier]', 1], ['doctor', 'Check the installation', '', 1], ['help', 'Help', '', 1], ['exit', 'Close the session'],
 ].map(([name, desc, hint, screen]) => ({ name, desc, hint, screen: !!screen }));
 
 const extra = new Map(); // agent -> its skills and custom commands
@@ -115,9 +115,9 @@ function commandDone() {
 
 // ─── mode, model ────────────────────────────────────────────────────────
 const MODES = {
-  default: ['Demande avant d\'agir', 'Il demande avant de modifier ou de lancer quelque chose'], acceptEdits: ['Modifs acceptées', 'Il modifie les fichiers sans demander'],
-  plan: ['Plan', 'Il lit et propose un plan, sans rien modifier'], auto: ['Auto', 'Il agit seul, un contrôle automatique bloque le risqué'],
-  bypassPermissions: ['Sans aucune demande', 'Rien ne lui est refusé'], dontAsk: ['Refus par défaut', 'Ce qui n\'est pas déjà autorisé est refusé'],
+  default: ['Ask before acting', 'It asks before editing or running anything'], acceptEdits: ['Edits accepted', 'It edits files without asking'],
+  plan: ['Plan', 'It reads and suggests a plan, without changing anything'], auto: ['Auto', 'It acts on its own, an automatic check blocks risky actions'],
+  bypassPermissions: ['Never asks', 'Nothing is refused'], dontAsk: ['Refuse by default', 'Anything not already allowed is refused'],
 };
 const modelName = (id) => { const m = /claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(id); return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? '.' + m[3] : ''}` : id; };
 function currentModel() {
@@ -133,7 +133,7 @@ function renderTools(ro) {
   $('slash').hidden = !claude || !conv?.input;
   const m = claude && conv?.mode && !asking() ? conv.mode : '';
   $('mode').hidden = !m; $('mode').className = m ? 'm-' + m : ''; $('mode').textContent = m ? `${(MODES[m] || [m])[0]} ▾` : '';
-  const model = claude && conv?.input === 'tmux' ? currentModel() || 'Modèle' : '';
+  const model = claude && conv?.input === 'tmux' ? currentModel() || 'Model' : '';
   $('model').hidden = !model; $('model').textContent = model + ' ▾';
 }
 $('mode').addEventListener('click', () => {
@@ -147,7 +147,7 @@ async function setMode(mode) {
   try {
     const r = await api(`../mesh/talk/${path(key)}/send`, 'POST', { mode });
     if (!r.ok) flash((await r.text()).trim()); else if (key === current && conv) { conv.mode = mode; renderHead(); }
-  } catch (_) { flash('Mode non changé : le serveur ne répond pas.'); }
+  } catch (_) { flash('Mode not changed: the server is not answering.'); }
   $('mode').disabled = false;
 }
 // Its own picker says what the choice applies to (this session or the default).
@@ -159,7 +159,7 @@ let uploading = 0;
 function renderFiles() {
   const l = attached[current] || [];
   $('files').hidden = !l.length;
-  $('files').innerHTML = l.map((f, i) => `<figure>${f.url ? `<img src="${f.url}" alt="">` : '📄'}<figcaption>${esc(f.name)}${f.path ? '' : ' · envoi…'}</figcaption><button type="button" data-i="${i}" aria-label="Retirer ${esc(f.name)}">×</button></figure>`).join('');
+  $('files').innerHTML = l.map((f, i) => `<figure>${f.url ? `<img src="${f.url}" alt="">` : '📄'}<figcaption>${esc(f.name)}${f.path ? '' : ' · sending…'}</figcaption><button type="button" data-i="${i}" aria-label="Remove ${esc(f.name)}">×</button></figure>`).join('');
 }
 $('files').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { attached[current].splice(+b.dataset.i, 1); renderFiles(); } });
 function withFiles(key, text) {
@@ -169,19 +169,19 @@ function withFiles(key, text) {
 async function addFiles(files) {
   const key = current; if (!key || $('form').hidden) return;
   for (const file of files) {
-    if (file.size > 20 << 20) { flash(`${file.name} est trop gros (20 Mo au plus).`); continue; }
+    if (file.size > 20 << 20) { flash(`${file.name} is too big (20 MB at most).`); continue; }
     const direct = termLive(key) && !coarse, f = { name: file.name || 'image.png', url: '' };
     if (/^image\/(png|jpeg|gif|webp)$/.test(file.type)) f.url = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(''); r.readAsDataURL(file); });
     if (!direct) { (attached[key] ||= []).push(f); renderFiles(); }
     uploading++;
     try {
       const r = await fetch(`../mesh/talk/${path(key)}/upload?name=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { 'X-Clawd-Token': token(), 'Content-Type': 'application/octet-stream' }, body: file, signal: AbortSignal.timeout(120e3) });
-      if (!r.ok) throw new Error(r.status === 404 ? 'clawd-office est trop ancien sur cette machine' : (await r.text()).trim());
+      if (!r.ok) throw new Error(r.status === 404 ? 'clawd-office is too old on this machine' : (await r.text()).trim());
       f.path = (await r.json()).path;
       if (direct && termLive(key)) termPaste(f.path + ' ');
     } catch (err) {
       attached[key] = (attached[key] || []).filter((x) => x !== f);
-      flash(`${f.name} n'est pas parti : ${err.message}`, 8e3);
+      flash(`${f.name} was not sent: ${err.message}`, 8e3);
     }
     uploading--; renderFiles();
   }
@@ -201,11 +201,11 @@ async function newDirs() {
   try {
     const r = await api(`../mesh/talk/${encodeURIComponent(m)}/new`, 'GET');
     if (m !== $('new-machine').value) return;
-    if (!r.ok) { if (r.status !== 401) $('new-err').textContent = r.status === 404 ? `clawd-office est trop ancien sur ${m} : mets-le à jour pour y lancer une session.` : (await r.text()).trim(); return; }
+    if (!r.ok) { if (r.status !== 401) $('new-err').textContent = r.status === 404 ? `clawd-office is too old on ${m} : update it to start a session there.` : (await r.text()).trim(); return; }
     const { dirs } = await r.json();
     $('new-dirs').innerHTML = dirs.map((d) => `<option value="${esc(d)}">`).join('');
     $('new-dir').value = dirs[0] || '~'; $('new-go').disabled = false;
-  } catch (_) { $('new-err').textContent = `${m} ne répond pas.`; }
+  } catch (_) { $('new-err').textContent = `${m} is not answering.`; }
 }
 $('new').addEventListener('click', () => {
   const ms = (lastMesh?.machines || []).filter((m) => m.online);
@@ -223,10 +223,10 @@ $('nouveau').addEventListener('submit', async (e) => {
     const r = await api(`../mesh/talk/${encodeURIComponent(m)}/new`, 'POST', { cwd: $('new-dir').value.trim(), prompt: $('new-prompt').value });
     if (!r.ok) throw new Error((await r.text()).trim());
     const { session_id: sid, tmux } = await r.json(), key = m + '/' + sid;
-    $('new-go').textContent = 'Démarrage…';
+    $('new-go').textContent = 'Starting…';
     for (let i = 0; i < 240 && !agents.has(key); i++) await new Promise((ok) => setTimeout(ok, 250));
-    if (!agents.has(key)) throw new Error(`Claude est lancé mais attend peut-être ton accord pour ce dossier. Sur ${m} : tmux attach -t ${tmux}`);
+    if (!agents.has(key)) throw new Error(`Claude has started but may be waiting for you to trust this folder. On ${m} : tmux attach -t ${tmux}`);
     $('nouveau').hidden = true; location.hash = key;
-  } catch (err) { $('new-err').textContent = err.name === 'Error' ? err.message : `${m} ne répond pas.`; }
-  $('new-go').textContent = 'Lancer Claude Code'; $('new-go').disabled = false;
+  } catch (err) { $('new-err').textContent = err.name === 'Error' ? err.message : `${m} is not answering.`; }
+  $('new-go').textContent = 'Start Claude Code'; $('new-go').disabled = false;
 });

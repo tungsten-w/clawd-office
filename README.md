@@ -1,5 +1,8 @@
 # clawd-office
 
+> L'interface (pages web, terminal, textes envoyés aux agents) est en anglais. Ce
+> README est en français et cite encore les bulles et les boutons dans cette langue.
+
 > **Le bureau en pixel art où vivent tes agents Claude Code et Codex.**
 > Chaque session Claude Code de chacune de tes machines devient un petit
 > Clawd orange qui travaille, réfléchit, boit des cafés, joue au ping-pong,

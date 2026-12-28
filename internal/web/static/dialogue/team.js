@@ -16,8 +16,8 @@ async function pollTeam() {
   if (!document.hidden) {
     try {
       const r = await api('../office', 'GET');
-      if (r.ok) { teamData = await r.json(); teamBad = ''; } else teamBad = r.status === 401 ? 'Jeton demandé.' : (await r.text()).trim();
-    } catch (_) { teamBad = 'Le serveur ne répond pas.'; }
+      if (r.ok) { teamData = await r.json(); teamBad = ''; } else teamBad = r.status === 401 ? 'Token required.' : (await r.text()).trim();
+    } catch (_) { teamBad = 'The server is not answering.'; }
     renderTeam();
   }
   clearTimeout(teamTimer);
@@ -28,66 +28,66 @@ document.addEventListener('visibilitychange', () => { if (teamOn && !document.hi
 const teamAgent = (key, name) => (agents.has(key) ? `<a href="#${esc(key)}">${esc(name)}</a>` : esc(name));
 const teamBadge = (key) => (key ? badge(parts(key)[0]) : '');
 function teamWho(d) {
-  if (!d.agents.length) return '<p class="none">Aucun agent en ligne.</p>';
+  if (!d.agents.length) return '<p class="none">No agent online.</p>';
   const by = new Map();
   for (const a of d.agents) { if (!by.has(a.project)) by.set(a.project, []); by.get(a.project).push(a); }
   const busy = (a) => !['idle', 'sleeping'].includes(a.state);
-  return [...by].sort((x, y) => y[1].filter(busy).length - x[1].filter(busy).length || x[0].localeCompare(y[0], 'fr')).map(([project, l]) => `<div class="t-card"><h3>${esc(project)}</h3>${l.sort((x, y) => busy(y) - busy(x)).map((a) => {
+  return [...by].sort((x, y) => y[1].filter(busy).length - x[1].filter(busy).length || x[0].localeCompare(y[0], 'en')).map(([project, l]) => `<div class="t-card"><h3>${esc(project)}</h3>${l.sort((x, y) => busy(y) - busy(x)).map((a) => {
     const [label, color] = STATE[a.state] || STATE.idle, w = a.work, said = w?.text || w?.asked;
     return `<div class="t-row">${badge(a.machine)}<div><b>${teamAgent(a.key, a.name)}</b> <span class="t-dim"><i style="background:var(${color})"></i>${label}</span>
-      <p${w?.text ? '' : ' class="t-dim"'}>${said ? (w.text ? '' : 'Demande : ') + esc(said) : 'N\'a rien annoncé'}</p>${w?.files ? `<p class="t-files">${w.files.map((f) => `<code>${esc(f)}</code>`).join(' ')}</p>` : ''}
-      ${a.clash ? `<p class="t-clash">Doublon possible :<br>${esc(a.clash.trim()).replace(/\n/g, '<br>')}</p>` : ''}</div></div>`;
+      <p${w?.text ? '' : ' class="t-dim"'}>${said ? (w.text ? '' : 'Request: ') + esc(said) : 'Nothing announced'}</p>${w?.files ? `<p class="t-files">${w.files.map((f) => `<code>${esc(f)}</code>`).join(' ')}</p>` : ''}
+      ${a.clash ? `<p class="t-clash">Possible duplicate:<br>${esc(a.clash.trim()).replace(/\n/g, '<br>')}</p>` : ''}</div></div>`;
   }).join('')}</div>`).join('');
 }
 function teamSwarm(w) {
   w.tasks ||= [];
   const done = w.tasks.filter((t) => t.done).length, closed = !!w.closed, finished = new Set(w.tasks.filter((t) => t.done).map((t) => t.id));
   const a = w.auto;
-  return `<details class="t-card" data-id="${esc(w.name + w.created)}"${closed ? '' : ' open'}><summary><b>${esc(w.name)}</b> <span class="t-dim">${closed ? 'fermé · ' : ''}${done}/${w.tasks.length} tâches</span><progress max="${w.tasks.length || 1}" value="${done}"></progress></summary>
-    <p>${esc(w.goal)}</p>${a ? teamEngine(w) : ''}<p class="t-dim">${a ? 'Sans chef, tous égaux' : 'Mené par ' + esc(w.lead_name)} · ${a ? a.peers.map((p) => `<span class="t-peer${p.running ? ' on' : ''}" title="${esc(p.angle)} · ${p.turns} tours">${esc(p.name)}</span>`).join(' ') : Object.entries(w.members).map(([k, n]) => teamBadge(k) + ' ' + esc(n)).join(', ')}</p>
+  return `<details class="t-card" data-id="${esc(w.name + w.created)}"${closed ? '' : ' open'}><summary><b>${esc(w.name)}</b> <span class="t-dim">${closed ? 'closed · ' : ''}${done}/${w.tasks.length} tasks</span><progress max="${w.tasks.length || 1}" value="${done}"></progress></summary>
+    <p>${esc(w.goal)}</p>${a ? teamEngine(w) : ''}<p class="t-dim">${a ? 'No boss, all equal' : 'Led by ' + esc(w.lead_name)} · ${a ? a.peers.map((p) => `<span class="t-peer${p.running ? ' on' : ''}" title="${esc(p.angle)} · ${p.turns} turns">${esc(p.name)}</span>`).join(' ') : Object.entries(w.members).map(([k, n]) => teamBadge(k) + ' ' + esc(n)).join(', ')}</p>
     ${(w.proposals || []).map((p) => teamProposal(w, p)).join('')}
     <ol>${w.tasks.map((t) => { const wait = (t.after || []).filter((i) => !finished.has(i));
-    return `<li class="${t.done ? 'done' : t.by ? 'taken' : ''}">${esc(t.text)} <span class="t-dim">${t.done ? '✓ ' + esc(t.by_name) : t.by ? '⚙ ' + esc(t.by_name) : wait.length ? 'attend ' + wait.join(', ') : 'libre'}</span>${t.result ? `<p class="t-dim">${esc(t.result)}</p>` : ''}</li>`; }).join('')}</ol>
+    return `<li class="${t.done ? 'done' : t.by ? 'taken' : ''}">${esc(t.text)} <span class="t-dim">${t.done ? '✓ ' + esc(t.by_name) : t.by ? '⚙ ' + esc(t.by_name) : wait.length ? 'waits for ' + wait.join(', ') : 'free'}</span>${t.result ? `<p class="t-dim">${esc(t.result)}</p>` : ''}</li>`; }).join('')}</ol>
     ${a ? teamDebate(w) : ''}</details>`;
 }
 // A launched swarm: how its engine is doing, the votes, the debate.
 function teamEngine(w) {
   const a = w.auto, lost = !a.paused && !w.closed && Date.now() - Date.parse(a.beat) > 60e3, on = a.peers.filter((p) => p.running).length;
   const ended = (w.proposals || []).find((p) => p.end && p.status === 'adoptée');
-  const st = w.closed ? (ended ? '✓ Terminé, tous d\'accord' : 'Arrêté par toi') : a.paused ? 'En pause' : lost ? 'Moteur arrêté' : !a.planned ? 'Ils débattent' : 'Au travail';
+  const st = w.closed ? (ended ? '✓ Finished, everyone agrees' : 'Stopped by you') : a.paused ? 'Paused' : lost ? 'Engine stopped' : !a.planned ? 'Debating' : 'At work';
   const btn = (what, label) => `<button type="button" data-swarm="${esc(w.name)}" data-do="${what}">${label}</button>`;
-  return `<p><b>${st}</b> <span class="t-dim">${w.closed ? '' : on + ' en train de parler · '}${a.turns}/${a.max} tours · ≈ ${a.cost.toFixed(2)} $ au tarif API · ${esc(a.model)}</span></p>
+  return `<p><b>${st}</b> <span class="t-dim">${w.closed ? '' : on + ' speaking · '}${a.turns}/${a.max} turns · ≈ ${a.cost.toFixed(2)} $ at API prices · ${esc(a.model)}</span></p>
     ${a.why && !w.closed ? `<p class="t-clash">${esc(a.why)}</p>` : ''}${ended ? `<p class="t-end">${esc(ended.text)}</p>` : ''}
-    ${a.dir ? `<p class="t-dim">Dossier : <code>${esc(a.dir)}</code></p>` : ''}
-    <p class="t-btns"><a class="t-launch" href="#village:${encodeURIComponent(w.name)}">🧠 ${w.closed ? 'Revoir, avec le schéma' : 'Voir en direct, avec le schéma'}</a></p>
-    ${w.closed ? '' : `<p class="t-btns">${a.paused || lost ? btn('reprendre', 'Reprendre') : btn('pause', 'Pause')}${btn('arreter', 'Arrêter')}</p>`}`;
+    ${a.dir ? `<p class="t-dim">Folder: <code>${esc(a.dir)}</code></p>` : ''}
+    <p class="t-btns"><a class="t-launch" href="#village:${encodeURIComponent(w.name)}">🧠 ${w.closed ? 'Replay, with the map' : 'Watch live, with the map'}</a></p>
+    ${w.closed ? '' : `<p class="t-btns">${a.paused || lost ? btn('reprendre', 'Resume') : btn('pause', 'Pause')}${btn('arreter', 'Stop')}</p>`}`;
 }
 function teamProposal(w, p) {
   const v = Object.values(p.votes), yes = v.filter((x) => x.yes).length, n = Object.keys(w.members).length;
-  const head = `<b>${p.end ? 'Fin proposée' : 'Plan proposé'} par ${esc(p.by_name)}</b> <span class="t-dim">${esc(p.status || 'au vote')} · ${yes} pour, ${v.length - yes} contre, il faut les ${n}</span>`;
+  const head = `<b>${p.end ? 'End proposed' : 'Plan proposed'} by ${esc(p.by_name)}</b> <span class="t-dim">${STATUS[p.status] || esc(p.status || 'being voted')} · ${yes} for, ${v.length - yes} against, needs all ${n}</span>`;
   const body = `<p>${esc(p.text)}</p>${v.filter((x) => !x.yes && x.why).map((x) => `<p class="t-dim">✗ ${esc(x.name)} : ${esc(x.why)}</p>`).join('')}`;
   return p.status ? `<details class="t-vote" data-id="${esc(w.name + '#' + p.id)}"><summary>${head}</summary>${body}</details>` : `<div class="t-vote">${head}${body}</div>`;
 }
 function teamDebate(w) {
   const l = teamData.messages.filter((m) => m.to === 'essaim:' + w.name || (w.members[m.from] && w.members[m.to]));
-  return `<h4>Débat</h4>${l.length ? l.slice(-60).reverse().map((m) => `<div class="t-msg${m.from ? '' : ' me'}"><div class="t-dim"><b>${m.from ? esc(m.from_name) : 'Toi'}</b>${m.to.startsWith('essaim:') ? '' : ' → ' + esc(m.to_name)} · ${new Date(m.created).toLocaleTimeString('fr', { hour: '2-digit', minute: '2-digit' })}</div>${esc(m.text)}</div>`).join('') : '<p class="t-dim">Personne n\'a encore parlé.</p>'}`;
+  return `<h4>Debate</h4>${l.length ? l.slice(-60).reverse().map((m) => `<div class="t-msg${m.from ? '' : ' me'}"><div class="t-dim"><b>${m.from ? esc(m.from_name) : 'You'}</b>${m.to.startsWith('essaim:') ? '' : ' → ' + esc(m.to_name)} · ${new Date(m.created).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>${esc(m.text)}</div>`).join('') : '<p class="t-dim">Nobody has spoken yet.</p>'}`;
 }
 function teamMessage(m) {
   const left = m.for.length - (m.read || []).length;
-  return `<div class="t-msg${m.from ? '' : ' me'}"><div class="t-dim">${teamBadge(m.from)} <b>${m.from ? teamAgent(m.from, m.from_name) : 'Toi'}</b> → ${esc(m.to_name)} · ${new Date(m.created).toLocaleTimeString('fr', { hour: '2-digit', minute: '2-digit' })} · ${left ? (m.for.length > 1 ? `lu par ${m.for.length - left}/${m.for.length}` : 'pas encore lu') : 'lu'}</div>${esc(m.text)}</div>`;
+  return `<div class="t-msg${m.from ? '' : ' me'}"><div class="t-dim">${teamBadge(m.from)} <b>${m.from ? teamAgent(m.from, m.from_name) : 'You'}</b> → ${esc(m.to_name)} · ${new Date(m.created).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${left ? (m.for.length > 1 ? `read by ${m.for.length - left}/${m.for.length}` : 'not read yet') : 'lu'}</div>${esc(m.text)}</div>`;
 }
 function renderTeam() {
   if (!teamOn) return;
   const d = teamData, box = $('team-body');
   let html = teamBad ? `<p class="bad">${esc(teamBad)}</p>` : '';
-  if (!d) html ||= '<p class="none">Chargement…</p>';
+  if (!d) html ||= '<p class="none">Loading…</p>';
   else {
     const auto = d.swarms.filter((w) => w.auto), talk = d.messages.filter((m) => !auto.some((w) => m.to === 'essaim:' + w.name || w.members[m.from]));
     const swarms = [...d.swarms].sort((a, b) => !!a.closed - !!b.closed || Date.parse(b.created) - Date.parse(a.created));
-    html += `<h2>Qui fait quoi</h2><div class="t-grid">${teamWho(d)}</div>
-      <h2>Essaims <button type="button" id="l-open" class="t-launch">🐝 Lancer un essaim</button></h2>${swarms.length ? swarms.map(teamSwarm).join('') : '<p class="none">Aucun essaim. Lance-en un avec ton idée.</p>'}
-      <h2>Messages</h2>${talk.length ? `<div class="t-msgs">${talk.reverse().map(teamMessage).join('')}</div>` : '<p class="none">Aucun message pour l\'instant.</p>'}`;
-    const to = $('team-to'), opts = [['tous', 'Tous'], ...d.swarms.filter((w) => !w.closed).map((w) => ['essaim:' + w.name, 'Essaim ' + w.name]), ...[...new Set(d.agents.map((a) => a.project))].map((p) => ['projet:' + p, 'Projet ' + p]), ...d.agents.map((a) => [a.key, a.name])];
+    html += `<h2>Who does what</h2><div class="t-grid">${teamWho(d)}</div>
+      <h2>Swarms <button type="button" id="l-open" class="t-launch">🐝 Launch a swarm</button></h2>${swarms.length ? swarms.map(teamSwarm).join('') : '<p class="none">No swarm. Launch one with your idea.</p>'}
+      <h2>Messages</h2>${talk.length ? `<div class="t-msgs">${talk.reverse().map(teamMessage).join('')}</div>` : '<p class="none">No messages yet.</p>'}`;
+    const to = $('team-to'), opts = [['tous', 'Everyone'], ...d.swarms.filter((w) => !w.closed).map((w) => ['essaim:' + w.name, 'Swarm ' + w.name]), ...[...new Set(d.agents.map((a) => a.project))].map((p) => ['projet:' + p, 'Project ' + p]), ...d.agents.map((a) => [a.key, a.name])];
     const o = opts.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('');
     if (to.dataset.html !== o) { const v = to.value; to.innerHTML = o; to.dataset.html = o; if (opts.some((x) => x[0] === v)) to.value = v; }
   }
@@ -106,8 +106,8 @@ $('team-form').addEventListener('submit', async (e) => {
   btn.disabled = true;
   try {
     const r = await api('../office/message', 'POST', { a: $('team-to').value, texte: text });
-    if (r.ok) { $('team-text').value = ''; pollTeam(); } else flash('Pas envoyé : ' + (await r.text()).trim(), 9e3);
-  } catch (_) { flash('Pas envoyé : le serveur ne répond pas.', 9e3); } finally { btn.disabled = false; }
+    if (r.ok) { $('team-text').value = ''; pollTeam(); } else flash('Not sent: ' + (await r.text()).trim(), 9e3);
+  } catch (_) { flash('Not sent: the server is not answering.', 9e3); } finally { btn.disabled = false; }
 });
 
 // Buttons live in a part of the page that is drawn again and again.
@@ -115,24 +115,24 @@ $('team-body').addEventListener('click', async (e) => {
   if (e.target.id === 'l-open') { openLaunch(); return; }
   const b = e.target.closest('[data-do]'); if (!b) return;
   const { swarm, do: what } = b.dataset;
-  if (what === 'arreter' && !confirm(`Arrêter l'essaim « ${swarm} » pour de bon ? Les fichiers déjà faits restent.`)) return;
+  if (what === 'arreter' && !confirm(`Stop the swarm “ ${swarm} ” for good? The files already made stay.`)) return;
   b.disabled = true;
   try {
     const r = await api(`../office/essaims/${encodeURIComponent(swarm)}/${what}`, 'POST');
     if (!r.ok) flash((await r.text()).trim(), 9e3);
-  } catch (_) { flash('Le serveur ne répond pas.', 9e3); }
+  } catch (_) { flash('The server is not answering.', 9e3); }
   b.disabled = false; pollTeam();
 });
 function openLaunch() { $('lancer').hidden = false; $('l-err').textContent = ''; launchNote(); $('l-goal').focus(); }
 function launchNote() {
   const n = +$('l-count').value || 0;
-  $('l-note').textContent = `${n} agents, chacun avec sa propre mémoire ; ${$('l-once').value || 1} parlent en même temps pour ménager la machine. À ${$('l-max').value || 0} tours, l'essaim se met en pause et te demande s'il continue. Ça consomme ton forfait Claude : commence petit pour voir.`;
+  $('l-note').textContent = `${n} agents, each with its own memory; ${$('l-once').value || 1} speak at the same time to spare the machine. At ${$('l-max').value || 0} turns, the swarm pauses and asks you whether to go on. It uses your Claude plan: start small to see.`;
 }
 let nameTouched = false;
 $('l-name').addEventListener('input', () => { nameTouched = !!$('l-name').value; });
 $('l-goal').addEventListener('input', () => {
   if (nameTouched) return;
-  const skip = new Set('une des les pour avec dans sur concevoir créer faire construire imaginer'.split(' '));
+  const skip = new Set('une des les pour avec dans sur concevoir créer faire construire imaginer the and for with that this design create make build imagine'.split(' '));
   $('l-name').value = ($('l-goal').value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]{3,}/g) || []).filter((x) => !skip.has(x)).slice(0, 3).join('-').slice(0, 40);
 });
 $('l-count').addEventListener('input', () => { $('l-max').value = Math.max(2, (+$('l-count').value || 0) * 15); });
@@ -144,5 +144,5 @@ $('lancer').addEventListener('submit', async (e) => {
   try {
     const r = await api('../office/essaims', 'POST', { but: $('l-goal').value, essaim: $('l-name').value, nombre: +$('l-count').value, ensemble: +$('l-once').value, tours: +$('l-max').value, modele: $('l-model').value, droits: $('l-rights').value });
     if (r.ok) { $('lancer').hidden = true; location.hash = 'village:' + encodeURIComponent($('l-name').value); $('l-goal').value = $('l-name').value = ''; nameTouched = false; } else $('l-err').textContent = (await r.text()).trim();
-  } catch (_) { $('l-err').textContent = 'Le serveur ne répond pas.'; } finally { $('l-go').disabled = false; }
+  } catch (_) { $('l-err').textContent = 'The server is not answering.'; } finally { $('l-go').disabled = false; }
 });

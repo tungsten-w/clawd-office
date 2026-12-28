@@ -26,7 +26,7 @@ class Room {
     this.buf = document.createElement('canvas'); this.buf.width = LW; this.buf.height = LH;
     this.g = this.buf.getContext('2d');
     this.bg = document.createElement('canvas'); this.bg.width = LW; this.bg.height = LH;
-    // In déco mode (deco.js) the canvas belongs to the furniture.
+    // In decor mode (deco.js) the canvas belongs to the furniture.
     this.canvas.addEventListener('click', (e) => { if (window.Deco?.on) return; this.click(e); });
     this.canvas.addEventListener('mousemove', (e) => { if (window.Deco?.on) return; this.canvas.style.cursor = this.hit(e) || this.onPainting(e) || this.onRack(e) ? 'pointer' : 'default'; });
     this.layout(6, []);
@@ -50,7 +50,7 @@ class Room {
     // Right of the desks: the big tree (or the Christmas tree).
     const vx = 40 + cols * 48 + 16;
     // The boss office (glass walls) closes the room on the right.
-    // Extra room made in déco mode (Map tab).
+    // Extra room made in decor mode (Map tab).
     const ex = window.Deco?.extra ? window.Deco.extra(this) : { w: 0, d: 0 };
     const B = Math.max(240, doorX + 124, vx + 96) + ex.w, bx = B + 6, bossW = 76, bossD = 70;
     this.baseRW = B;
@@ -182,7 +182,7 @@ class Room {
     };
     this.pingY = front + 8;
     this.racks.forEach((m, i) => { this.pois['rack' + i] = { x: 135 + i * 16, y: 18, face: 0, act: 'rack' }; });
-    // Furniture moved, stored or added in déco mode (deco.js).
+    // Furniture moved, stored or added in decor mode (deco.js).
     window.Deco?.apply(this);
     // Grid of blocked cells.
     this.gw = Math.ceil(RW / CELL); this.gh = Math.ceil(RD / CELL);
@@ -322,7 +322,7 @@ class Room {
     this.bgKey = key; this.day = day;
     const g = this.bg.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.bg.width, this.bg.height); g.setTransform(RES, 0, 0, RES, 0, 0);
-    // Floor: carpet tiles (or the floor chosen in déco mode).
+    // Floor: carpet tiles (or the floor chosen in decor mode).
     const decoFloor = window.Deco?.drawFloor && window.Deco.drawFloor(this, g);
     if (!decoFloor) for (let x = 0; x < RW; x += 14) for (let y = 0; y < RD; y += 14) {
       const alt = ((x / 14 + y / 14) % 2) === 0;
@@ -681,7 +681,7 @@ class Room {
       case 'bossdesk': {
         box(g, it.x + 1, it.y + it.d - 2, 0, it.w - 2, 2, 11, '#4a2f20', '#3d2618', '#2f1d12');
         box(g, it.x, it.y, 11, it.w, it.d, 2, '#6d4730', '#5a3a27', '#4a2f20');
-        const [nx, ny] = P(it.x + it.w / 2, it.y + it.d, 6); rect(g, nx - 13, ny - 3, 26, 7, '#c9a227'); text(g, 'CHEF', nx - textW('CHEF') / 2, ny - 2, '#2b2e3f');
+        const [nx, ny] = P(it.x + it.w / 2, it.y + it.d, 6); rect(g, nx - 13, ny - 3, 26, 7, '#c9a227'); text(g, 'BOSS', nx - textW('BOSS') / 2, ny - 2, '#2b2e3f');
         // Two monitors pushed to the ends of the desk so the boss stays in
         // view between them: charts that only go up (he never sleeps) on the
         // left, and on the right whatever he is busy with.
@@ -861,7 +861,7 @@ class Room {
         // Open flaps on top, brown tape on the front.
         box(g, it.x, it.y, 11, 4, it.d, 0.5, '#e0b984'); box(g, it.x + it.w - 4, it.y, 11, 4, it.d, 0.5, '#e0b984');
         fillPoly(g, [P(it.x + 8, it.y + it.d, 11), P(it.x + 11, it.y + it.d, 11), P(it.x + 11, it.y + it.d, 7), P(it.x + 8, it.y + it.d, 7)], '#8a6438');
-        const s0 = 'CHEF', [tx, ty] = P(it.x + it.w / 2, it.y + it.d, 6);
+        const s0 = 'BOSS', [tx, ty] = P(it.x + it.w / 2, it.y + it.d, 6);
         rect(g, tx - textW(s0) / 2 - 1, ty - 1, textW(s0) + 2, 7, '#f4f1ea');
         text(g, s0, tx - textW(s0) / 2, ty, '#2b2e3f');
         break;
@@ -942,7 +942,7 @@ class Room {
         fillPoly(g, [P(it.x + 3, it.y + 3), P(it.x + it.w - 3, it.y + 3), P(it.x + it.w - 3, it.y + it.d - 3), P(it.x + 3, it.y + it.d - 3)], '#a06f8e');
         break;
       }
-      // Catalogue objects added in déco mode (objects.js, drawn by deco.js).
+      // Catalogue objects added in decor mode (objects.js, drawn by deco.js).
       case 'obj': window.Deco?.drawObj?.(this, g, it, t); break;
     }
   }
@@ -1228,12 +1228,12 @@ class Room {
     for (let x = x0 + 0.5; x < x1; x += 1) for (let r = 0; r < 5; r++) { const [sx, sy] = P(x, 0, z1 - 0.5 - r); fine(g, sx, sy, 0.5, 0.5, off); }
     let msg;
     if (red) {
-      const typ = L.types.map((k) => ({ five_hour: '5H', seven_day: 'HEBDO', seven_day_opus: 'HEBDO', seven_day_sonnet: 'HEBDO' }[k] || '')).filter(Boolean)[0];
+      const typ = L.types.map((k) => ({ five_hour: '5H', seven_day: 'WEEKLY', seven_day_opus: 'WEEKLY', seven_day_sonnet: 'WEEKLY' }[k] || '')).filter(Boolean)[0];
       const syms = L.machines.map((m) => element(m).symbol).join(' ');
       const at = L.reset ? new Date(L.reset) : null;
-      const when = at ? (at.toDateString() === now.toDateString() ? '' : ['DIM', 'LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM'][at.getDay()] + ' ') + at.getHours() + 'H' + String(at.getMinutes()).padStart(2, '0') : '';
-      msg = `LIMITE${typ ? ' ' + typ : ''} ATTEINTE · ${syms} · ${L.n} CLAUDE${L.n > 1 ? 'S' : ''}${when ? ' · REPRISE ' + when : ''} · `;
-    } else msg = `USAGE OK ✓ ${(this.machine.agents || []).length} CLAUDES · TOUT ROULE · `;
+      const when = at ? (at.toDateString() === now.toDateString() ? '' : ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][at.getDay()] + ' ') + at.getHours() + 'H' + String(at.getMinutes()).padStart(2, '0') : '';
+      msg = `LIMIT${typ ? ' ' + typ : ''} REACHED · ${syms} · ${L.n} CLAUDE${L.n > 1 ? 'S' : ''}${when ? ' · RESETS ' + when : ''} · `;
+    } else msg = `USAGE OK ✓ ${(this.machine.agents || []).length} CLAUDES · ALL GOOD · `;
     const [cx0, cy0] = P(x0, 0, z1), [cx1, cy1] = P(x1, 0, z0);
     g.save(); g.beginPath(); g.rect(cx0, cy0, cx1 - cx0, cy1 - cy0); g.clip();
     const w = textW(msg) + 1, span = x1 - x0, off0 = Math.floor(t * 10) % w;
@@ -1735,7 +1735,7 @@ class Room {
     g.setTransform(RES, 0, 0, RES, 0, 0);
     this.drawClock(g, now);
     this.drawBoardMarks(g);
-    window.Deco?.drawWall?.(this, g, t); // posters, neons… hung in déco mode
+    window.Deco?.drawWall?.(this, g, t); // posters, neons… hung in decor mode
     this.drawDoor(g, t);
     this.nightEv = this.nightEvents(now);
     this.drawWeather(g, t);
@@ -1787,7 +1787,7 @@ class Room {
     document.body.classList.toggle('red-alert', alert);
     if (!this.machine.online) {
       g.globalAlpha = 0.6; rect(g, 0, 0, LW, LH, '#0b0c14'); g.globalAlpha = 1;
-      const s = 'HORS LIGNE'; text(g, s, LW / 2 - textW(s) / 2, LH / 2, '#e06c75');
+      const s = 'OFFLINE'; text(g, s, LW / 2 - textW(s) / 2, LH / 2, '#e06c75');
     }
     this.present();
   }
@@ -1829,7 +1829,7 @@ class Room {
     if (el.dataset.i !== String(i)) {
       el.dataset.i = String(i);
       const [title, body] = CLAWD_LORE[i];
-      el.querySelector('.lore-kicker').textContent = `La légende de Clawd I · Chant ${ROMAN[i]}`;
+      el.querySelector('.lore-kicker').textContent = `The legend of Clawd I · Canto ${ROMAN[i]}`;
       el.querySelector('h3').textContent = title;
       el.querySelector('.lore-body').innerHTML = body.split('\n').map((p) => `<p>${esc(p)}</p>`).join('');
       el.querySelector('.lore-dots').innerHTML = CLAWD_LORE.map((_, j) => `<span class="${j < i ? 'past' : j === i ? 'now' : ''}"></span>`).join('');
@@ -1902,9 +1902,9 @@ class Room {
     const info = bot ? STATES[a.state] || STATES.idle
       : rm ? { color: down ? '#6c7488' : cpu >= 85 ? '#ff3b3b' : cpu >= 80 ? '#f0a35e' : '#7ee08a' } : { color: '#d4a93a' };
     const nAg = rm ? (rm.agents || []).length : 0;
-    const name = rm ? `Serveur ${rm.title || rm.name}` : show ? 'Clawd I franchissant le Grand-Saint-Bernard' : a.label?.name || a.name;
-    const sub = rm ? [down ? 'hors ligne' : typeof cpu === 'number' ? `CPU ${cpu} %${cpu >= 85 ? ' · il fume !' : cpu >= 80 ? ' · il chauffe' : ''}` : 'CPU inconnu', rm.role, down ? '' : `${nAg} agent${nAg > 1 ? 's' : ''}`].filter(Boolean).join(' · ')
-      : show ? "d'après Jacques-Louis David, 1801" : info.label + (a.tool ? ' · ' + toolLabel(a) : '');
+    const name = rm ? `Server ${rm.title || rm.name}` : show ? 'Clawd I Crossing the Great St Bernard Pass' : a.label?.name || a.name;
+    const sub = rm ? [down ? 'offline' : typeof cpu === 'number' ? `CPU ${cpu} %${cpu >= 85 ? ' · it\'s smoking!' : cpu >= 80 ? ' · running hot' : ''}` : 'CPU unknown', rm.role, down ? '' : `${nAg} agent${nAg > 1 ? 's' : ''}`].filter(Boolean).join(' · ')
+      : show ? "after Jacques-Louis David, 1801" : info.label + (a.tool ? ' · ' + toolLabel(a) : '');
     c.save();
     c.globalAlpha = Math.min(1, (cam.z - 1) / (ZOOM - 1));
     const f1 = Math.round(20 * s), f2 = Math.round(13 * s), pad = Math.round(10 * s), m = Math.round(14 * s);
@@ -1968,12 +1968,12 @@ const MOMENTS = {
   bye: ['bye', 'offwork'],
 };
 const MOMENT_LABEL = {
-  banned: 'banni', blame: 'git blame', bug: 'un bug !', bye: 'a+ !', cherry: 'cherry-pick', clear: '/clear', clone: 'git clone',
-  coffee: 'cafe', compact: '/compact', conflict: 'conflit !', deadline: 'deadline', deploy: 'deploy !', detached: 'HEAD ?', duck: 'coin coin',
-  error: 'erreur', esc: 'esc !', fish: 'peche', forcepush: 'push -f', hello: 'salut !', leak: 'fuite !', lgtm: 'LGTM', limit: 'limite',
-  loop: 'boucle', notfound: '404', offwork: 'fini !', overflow: 'overflow', overtime: 'heures sup', passed: 'tests OK', plan: 'plan',
-  proceed: 'go ?', right: "c'est ca", rmrf: 'rm -rf', simple: 'easy', sleep: 'zzz', stash: 'git stash', subagents: 'equipe !',
-  thinking: 'hmm', todo: 'todo', ultrathink: 'ultrathink', works: 'ca marche',
+  banned: 'banned', blame: 'git blame', bug: 'a bug!', bye: 'bye!', cherry: 'cherry-pick', clear: '/clear', clone: 'git clone',
+  coffee: 'coffee', compact: '/compact', conflict: 'conflict!', deadline: 'deadline', deploy: 'deploy!', detached: 'HEAD?', duck: 'quack quack',
+  error: 'error', esc: 'esc!', fish: 'fishing', forcepush: 'push -f', hello: 'hello!', leak: 'leak!', lgtm: 'LGTM', limit: 'limit',
+  loop: 'loop', notfound: '404', offwork: 'done!', overflow: 'overflow', overtime: 'overtime', passed: 'tests OK', plan: 'plan',
+  proceed: 'go?', right: "that's it", rmrf: 'rm -rf', simple: 'easy', sleep: 'zzz', stash: 'git stash', subagents: 'team!',
+  thinking: 'hmm', todo: 'todo', ultrathink: 'ultrathink', works: 'it works',
 };
 const momentCache = {};
 const PAL_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -2042,71 +2042,71 @@ function drawSweat(g, bb, t, n) {
 // per character.
 const DIALOGUES = {
   any: [
-    ["T'as vu le merge ?", 'Lequel ?', 'Celui de vendredi', "On n'en parle pas"],
-    ['Tu bosses sur quoi ?', 'Un refacto', 'Gros ?', '2000 lignes…', 'Courage'],
-    ['Cafe ?', 'Toujours', '♥'],
-    ['Les tests passent ?', 'Chez moi oui', 'Classique'],
-    ["J'ai fixe le bug", 'Lequel ?', "Celui que j'ai cree", 'GG'],
-    ['Tu fais quoi ce soir ?', 'Je compile', 'Rock and roll'],
-    ["C'est quoi ton prompt ?", 'Secret', 'Allez…', 'Sois concis'],
-    ['On deploie vendredi ?', 'Jamais', 'Sage decision'],
-    ["T'as lu la doc ?", 'Y a une doc ?', '…'],
-    ['Il marche, ton script ?', 'Il marche', 'Pour de vrai ?', 'Sur ma machine'],
-    ['Tabs ou espaces ?', 'Espaces', 'On reste amis'],
-    ['Vim ou Emacs ?', 'Nano', 'Respect'],
-    ["J'ai 200k de contexte", 'Frimeur', '♪'],
-    ['Tu as vu le chef ?', 'Il dort jamais', 'Flippant'],
-    ['Rust ou Go ?', 'Go, ca compile', 'Et Rust ?', 'Ca compile… un jour'],
-    ['Ton PR est valide', 'Enfin !', 'LGTM', '♥'],
-    ["T'as push ?", 'Force push', 'NON !', 'Je rigole'],
-    ['Tu lis les regex ?', 'Personne les lit', 'Vrai'],
-    ['Le serveur rame', "C'est le DNS", "C'est toujours le DNS"],
-    ['Encore un TODO', 'Pour plus tard', 'Comme les autres'],
-    ['Ca va la prod ?', 'Elle est verte', 'Touche a rien'],
-    ['Tu fais des sous-agents ?', 'Trois a la fois', 'Manager !'],
-    ["J'ai ecrit un README", 'Long ?', '3 lignes', 'Parfait'],
-    ['Ton commit, il dit quoi ?', 'fix', 'Juste fix ?', 'fix fix'],
-    ['On a une reunion ?', 'Ca aurait pu etre un mail', '♥'],
-    ['Le tableau CLAWD I…', 'Magnifique', 'Il a un cheval', 'Il a la classe'],
+    ["Seen the merge?", 'Which one?', 'Friday\'s', "We don't talk about it"],
+    ['What are you on?', 'A refactor', 'Big one?', '2000 lines…', 'Hang in there'],
+    ['Coffee?', 'Always', '♥'],
+    ['Tests passing?', 'On my machine', 'Classic'],
+    ["I fixed the bug", 'Which one?', "The one I made", 'GG'],
+    ['Plans tonight?', 'Compiling', 'Rock and roll'],
+    ["What's your prompt?", 'Secret', 'Come on…', 'Be concise'],
+    ['Deploy on Friday?', 'Never', 'Wise choice'],
+    ["Read the docs?", 'There are docs?', '…'],
+    ['Does your script work?', 'It works', 'For real?', 'On my machine'],
+    ['Tabs or spaces?', 'Spaces', 'Still friends'],
+    ['Vim or Emacs?', 'Nano', 'Respect'],
+    ["I have 200k context", 'Show-off', '♪'],
+    ['Seen the boss?', 'Never sleeps', 'Creepy'],
+    ['Rust or Go?', 'Go, it compiles', 'And Rust?', 'It compiles… someday'],
+    ['Your PR is approved', 'At last!', 'LGTM', '♥'],
+    ["Did you push?", 'Force push', 'NO!', 'Just kidding'],
+    ['Can you read regex?', 'Nobody can', 'True'],
+    ['Server is slow', "It's DNS", "It's always DNS"],
+    ['Another TODO', 'For later', 'Like the others'],
+    ['How\'s prod?', 'It\'s green', 'Touch nothing'],
+    ['Using subagents?', 'Three at a time', 'Manager!'],
+    ["I wrote a README", 'Long?', '3 lines', 'Perfect'],
+    ['What\'s your commit say?', 'fix', 'Just fix?', 'fix fix'],
+    ['Do we have a meeting?', 'Could\'ve been an email', '♥'],
+    ['The CLAWD I painting…', 'Gorgeous', 'There\'s a horse', 'So stylish'],
     // The legend of Clawd I, told between colleagues.
-    ['Tu connais Clawd I ?', 'Qui le connait pas ?', 'Il deployait le vendredi', 'Sans trembler'],
-    ['Clawd I aurait fait comment ?', 'Un seul commit', 'Sans tests ?', "Il n'en avait pas besoin"],
-    ['On raconte que Clawd I…', 'Centrait une div', 'Du premier coup ?', 'Du premier coup'],
-    ['Le Grand-Saint-Bernard…', "Il l'a passe en prod", "C'etait quoi ?", 'Une migration'],
-    ["J'ai reve de Clawd I", 'Encore ?', 'Il relisait ma PR', 'Et ?', 'LGTM'],
-    ['Clawd I disait toujours', 'Ship it', 'Et ca shippait'],
-    ['Le chef ou Clawd I ?', 'Chut, il ecoute', 'Clawd I, evidemment'],
-    ['Clawd I a quitte Vim', 'Impossible', 'Il y a un tableau', 'Ah oui'],
-    ['Tu crois que Clawd I dormait ?', 'Jamais', 'Comme le chef ?', 'Le chef dort, lui'],
-    ['Clawd I avait combien de tokens ?', 'Infini', 'Et sa limite ?', "Elle avait peur de lui"],
+    ['Know Clawd I?', 'Who doesn\'t?', 'He deployed on Fridays', 'Without blinking'],
+    ['What would Clawd I do?', 'One single commit', 'No tests?', "He didn't need any"],
+    ['They say Clawd I…', 'Centered a div', 'First try?', 'First try'],
+    ['The Great St Bernard…', "He crossed it in prod", "What was it?", 'A migration'],
+    ["I dreamt of Clawd I", 'Again?', 'He reviewed my PR', 'And?', 'LGTM'],
+    ['Clawd I always said', 'Ship it', 'And it shipped'],
+    ['The boss or Clawd I?', 'Shh, he\'s listening', 'Clawd I, obviously'],
+    ['Clawd I exited Vim', 'Impossible', 'There\'s a painting', 'Oh right'],
+    ['Did Clawd I ever sleep?', 'Never', 'Like the boss?', 'The boss does sleep'],
+    ['How many tokens had Clawd I?', 'Infinite', 'And his limit?', "It was afraid of him"],
   ],
   morning: [
-    ['Bonjour !', 'Salut, bien dormi ?', 'Je dors jamais', 'Ah oui'],
-    ['Premier cafe', "Le premier d'une longue serie"],
-    ['Standup a 9h ?', 'Deja ?', 'Toujours'],
+    ['Good morning!', 'Hi, slept well?', 'I never sleep', 'Oh right'],
+    ['First coffee', "The first of many"],
+    ['Standup at 9?', 'Already?', 'Always'],
   ],
   lunch: [
-    ['On mange quoi ?', 'Des tokens', 'Encore ?'],
-    ['Pizza ?', 'Ananas ?', 'Jamais', 'Ok, pizza'],
-    ['Pause dej ?', 'Je finis ce fichier', 'Tu dis ca depuis 1h'],
+    ['What\'s for lunch?', 'Tokens', 'Again?'],
+    ['Pizza?', 'Pineapple?', 'Never', 'OK, pizza'],
+    ['Lunch break?', 'Finishing this file', 'You said that 1h ago'],
   ],
   night: [
-    ['Tu restes tard ?', 'Je suis un bot', 'Ah oui'],
-    ['Il fait nuit', 'La machine a cafe marche', '♪'],
-    ['Encore la ?', 'Les batchs tournent', 'Bon courage'],
-    ['Les humains dorment', 'On fait la fete ?', 'Ping-pong !'],
+    ['Staying late?', 'I\'m a bot', 'Oh right'],
+    ['It\'s dark out', 'Coffee machine works', '♪'],
+    ['Still here?', 'Batches are running', 'Good luck'],
+    ['Humans are asleep', 'Party time?', 'Ping-pong!'],
   ],
   sleepy: [
-    ['Zzz…', 'He, tu dors ?', 'Non… je reflechis', 'Mmh'],
-    ['On fait quoi ?', 'Rien', 'Parfait'],
-    ['Personne nous parle', 'Repos !', '♥'],
-    ['15 min sans prompt', 'Vacances', 'Enfin'],
-    ["Tu crois qu'il revient ?", 'Qui ?', "L'humain", 'Un jour…'],
+    ['Zzz…', 'Hey, you asleep?', 'No… thinking', 'Mmh'],
+    ['What do we do?', 'Nothing', 'Perfect'],
+    ['Nobody talks to us', 'At ease!', '♥'],
+    ['15 min, no prompt', 'Holidays', 'Finally'],
+    ["Think they'll be back?", 'Who?', "The human", 'Someday…'],
   ],
-  rain: [['Il pleut…', 'Bon temps pour coder'], ['Encore la pluie', 'Au moins on est au sec']],
-  storm: [["T'as vu cet eclair ?", "J'espere que les serveurs tiennent", 'Ils ont un onduleur']],
-  snow: [['Il neige !', 'Bataille de boules ?', 'Avec nos pinces ?', 'Bon, non']],
-  panic: [['Il va bien lui ?', 'Plus de tokens', 'Pauvre…'], ['Pourquoi il court ?', 'Limite atteinte', 'Ca arrive aux meilleurs']],
+  rain: [['It\'s raining…', 'Good coding weather'], ['Rain again', 'At least we\'re dry']],
+  storm: [["See that lightning?", "Hope the servers hold", 'They have a UPS']],
+  snow: [['It\'s snowing!', 'Snowball fight?', 'With our claws?', 'OK, no']],
+  panic: [['Is that one OK?', 'Out of tokens', 'Poor thing…'], ['Why the running?', 'Limit reached', 'Happens to the best']],
 };
 function pickDialogue(room, a, b) {
   const h = timeOfDay(), w = room.weather || 'clear';
@@ -2123,39 +2123,39 @@ function pickDialogue(room, a, b) {
 const LINE_T = 2.6, LINE_ON = 2.2; // seconds per line, of which shown
 // A free Claude, now and then, stands in awe before the CLAWD I painting.
 const ADMIRE = [
-  ['Quelle classe…', 'Ce cheval !', '♥'],
-  ['Clawd I…', 'Mon idole'],
-  ['Un jour, ce sera moi', 'Sur un cheval blanc'],
-  ['Le Grand-Saint-Bernard', 'En un seul commit'],
-  ['Regardez ce bicorne', 'Magnifique'],
-  ['Il a conquis la prod', 'Sans rollback'],
-  ['Je pourrais rester', 'des heures ici…'],
-  ['Ce regard…', 'Ce panache…', '♥ ♥ ♥'],
-  ["Vive l'empereur !"],
-  ['David a tout compris'],
-  ['Il a merge sans review', 'Une legende'],
-  ['Cette cape au vent…', "Ca, c'est du design"],
+  ['So much class…', 'That horse!', '♥'],
+  ['Clawd I…', 'My idol'],
+  ['One day, that\'ll be me', 'On a white horse'],
+  ['The Great St Bernard', 'In a single commit'],
+  ['Look at that bicorne', 'Gorgeous'],
+  ['He conquered prod', 'No rollback'],
+  ['I could stay', 'here for hours…'],
+  ['Those eyes…', 'That panache…', '♥ ♥ ♥'],
+  ["Long live the emperor!"],
+  ['David got it right'],
+  ['He merged unreviewed', 'A legend'],
+  ['That cape in the wind…', "Now that's design"],
   // Dev legends: one feat, one reaction.
-  ['Il deployait le vendredi', 'Sans trembler'],
-  ['Il codait en prod', 'Et ca marchait'],
-  ['Jamais un test rouge', 'Un mythe'],
-  ['Il a ferme 1000 tickets', 'En un apres-midi'],
-  ['Zero warning', 'Respect eternel'],
-  ['Il lisait les regex', 'A voix haute'],
-  ['Il a fini le backlog', 'Personne ne sait comment'],
-  ['Il a force push sur main', 'Et personne a rien dit'],
-  ['Son code se documente', 'Tout seul'],
-  ['Il a resolu un conflit', 'Les yeux fermes'],
-  ['Il a quitte Vim', 'Du premier coup'],
-  ['Il a ecrit du CSS', 'Et tout etait centre'],
-  ['Il a compris le DNS', 'Le seul'],
-  ['Il a debug sans print', 'Un sorcier'],
-  ['Il a eu 100% de coverage', 'Sans tricher'],
-  ['Il a estime une tache', 'Et il avait raison'],
-  ['Il a migre la base', 'Sans downtime'],
-  ['Il a un contexte infini', 'Il se souvient de tout'],
-  ['Il a dit non au chef', 'Et il est toujours la'],
-  ['Il a fait rm -rf', 'Et rien a casse'],
+  ['He deployed on Fridays', 'Without blinking'],
+  ['He coded in prod', 'And it worked'],
+  ['Never a red test', 'A myth'],
+  ['He closed 1000 tickets', 'In one afternoon'],
+  ['Zero warnings', 'Eternal respect'],
+  ['He read regexes', 'Out loud'],
+  ['He finished the backlog', 'Nobody knows how'],
+  ['He force-pushed main', 'And nobody said a word'],
+  ['His code documents', 'Itself'],
+  ['He solved a conflict', 'Eyes closed'],
+  ['He exited Vim', 'First try'],
+  ['He wrote CSS', 'And it was all centered'],
+  ['He understood DNS', 'The only one'],
+  ['He debugged, no prints', 'A wizard'],
+  ['He hit 100% coverage', 'Without cheating'],
+  ['He estimated a task', 'And he was right'],
+  ['He migrated the database', 'No downtime'],
+  ['His context is infinite', 'He remembers everything'],
+  ['He said no to the boss', 'And he\'s still here'],
+  ['He ran rm -rf', 'And nothing broke'],
 ];
 
 // A tiny synthesized "pip-pip" voice; each Claude has its own pitch.
@@ -2618,7 +2618,7 @@ class Bot {
     else if (this.leaving) { /* no bubble when leaving */ }
     else if (this.agent.limited) {
       // Not all the time: a cry now and then while it runs around.
-      if (Math.floor((t + this.seed * 3) / 2.2) % 3 === 0) bubble(g, sx, top - 1, pick2(['AAAH', '!!', 'LIMITE !', '5h ?!', 'au secours', 'NOOON', 'mes tokens !'], this.seed + Math.floor((t + this.seed * 3) / 6.6)), '#ff4040', { bg: '#ffd0d4' });
+      if (Math.floor((t + this.seed * 3) / 2.2) % 3 === 0) bubble(g, sx, top - 1, pick2(['AAAH', '!!', 'LIMIT!', '5h ?!', 'help', 'NOOON', 'my tokens!'], this.seed + Math.floor((t + this.seed * 3) / 6.6)), '#ff4040', { bg: '#ffd0d4' });
     }
     else if (a && a.kind === 'stare' && settled) bubble(g, sx, top - 1, '?!', '#ebcb8b', { bg: '#ffe9a8' });
     else if (a && a.kind === 'admire' && settled && a.lines) {
@@ -2626,24 +2626,24 @@ class Bot {
       if (dt0 >= 0 && i < a.lines.length && dt0 % LINE_T < LINE_ON) bubble(g, sx, top - 1, a.lines[i], '#d4a93a', { bg: '#fff3c4' });
       else if (dt0 >= a.lines.length * LINE_T) { const h = (t * 0.7 + this.seed) % 1; drawHeart(g, sx + 5, top - 2 - h * 6, 1 - h); }
     }
-    else if (this.bossTask(t) === 'phone' && st !== 'delegating' && Math.floor((t + this.seed) / 2) % 2 === 0) bubble(g, sx, top - 1, pick2(['Allo ?', 'Achetez !', 'On ship', 'Oui oui', 'Rappelez-moi', 'Vendredi ?', 'Doublez tout', 'Pas de reunion'], this.seed + Math.floor((t + this.seed) / 4)), '#c9a227', { bg: '#fff3c4' });
+    else if (this.bossTask(t) === 'phone' && st !== 'delegating' && Math.floor((t + this.seed) / 2) % 2 === 0) bubble(g, sx, top - 1, pick2(['Hello?', 'Buy!', 'Ship it', 'Yes yes', 'Call me back', 'Friday?', 'Double it all', 'No meetings'], this.seed + Math.floor((t + this.seed) / 4)), '#c9a227', { bg: '#fff3c4' });
     else if (st === 'working' && this.seated) { /* typing at a lit screen says enough: no bubble */ }
-    else if (st === 'waiting' && settled) bubble(g, sx, top - 1 + bob, '? ' + (this.agent.waiting_for || 'a toi'), info.color, { bg: '#ffe9a8' });
-    else if (st === 'error' && this.seated) bubble(g, sx, top - 1 + bob, '! erreur', info.color, { bg: '#ffd0d4' });
+    else if (st === 'waiting' && settled) bubble(g, sx, top - 1 + bob, '? ' + (this.agent.waiting_for || 'your turn'), info.color, { bg: '#ffe9a8' });
+    else if (st === 'error' && this.seated) bubble(g, sx, top - 1 + bob, '! error', info.color, { bg: '#ffd0d4' });
     else if (st === 'thinking' && this.seated) bubble(g, sx, top - 1, '.'.repeat(1 + Math.floor(t * 3) % 3).padEnd(3, ' '), info.color);
-    else if (st === 'delegating' && this.seated) bubble(g, sx, top - 1 + bob, 'sous-agents', info.color, { icon: true });
+    else if (st === 'delegating' && this.seated) bubble(g, sx, top - 1 + bob, 'subagents', info.color, { icon: true });
     else if (a && (a.kind === 'sleep' || a.kind === 'deskSleep') && settled) {
       for (let k = 0; k < 3; k++) { const s = (t * 0.8 + k / 3) % 1; g.globalAlpha = 1 - s; text(g, 'z', sx + 4 + s * 8, top - 2 - s * 14, '#c7d2fe'); }
       g.globalAlpha = 1;
-    } else if (a && a.kind === 'cheer') bubble(g, sx, top - 1, '✓ fini !', '#a3be8c', { bg: '#d8f5c8' });
+    } else if (a && a.kind === 'cheer') bubble(g, sx, top - 1, '✓ done!', '#a3be8c', { bg: '#d8f5c8' });
     else if (a && a.kind === 'chat' && settled && this.say && t < this.say.until) bubble(g, sx, top - 1, this.say.s, info.color);
-    else if (a && a.kind === 'coffee' && settled && Math.floor((t + this.seed) / 4) % 3 === 0) bubble(g, sx, top - 1, 'cafe', info.color);
+    else if (a && a.kind === 'coffee' && settled && Math.floor((t + this.seed) / 4) % 3 === 0) bubble(g, sx, top - 1, 'coffee', info.color);
     else if (a && a.kind === 'window' && settled && Math.floor((t + this.seed) / 4) % 2 === 0) bubble(g, sx, top - 1, WEATHERS[this.room.weather || 'clear'].bubble, info.color);
-    else if (a && a.kind === 'xmas' && settled && Math.floor((t + this.seed) / 4) % 3 === 0) bubble(g, sx, top - 1, pick2(['joyeux noel !', '♪ vive le vent', 'waouh', 'un cadeau ?'], this.seed + Math.floor(t / 12)), '#e06c75', { bg: '#ffe0e0' });
+    else if (a && a.kind === 'xmas' && settled && Math.floor((t + this.seed) / 4) % 3 === 0) bubble(g, sx, top - 1, pick2(['merry xmas!', '♪ jingle bells', 'wow', 'a present?'], this.seed + Math.floor(t / 12)), '#e06c75', { bg: '#ffe0e0' });
     else if (a && a.kind === 'arcade' && settled && Math.floor((t + this.seed) / 3) % 4 === 0) bubble(g, sx, top - 1, pick2(['GG', '1UP', 'COMBO!', 'HI-SCORE'], this.seed + Math.floor(t / 12)), info.color);
-    else if (a && a.kind === 'ping' && settled && Math.floor((t + this.seed) / 2.5) % 5 === 0) bubble(g, sx, top - 1, this.room.poiTaken.get(a.poi === 'pingL' ? 'pingR' : 'pingL') ? 'PONG !' : 'PING', info.color);
-    else if (a && a.kind === 'read' && settled && Math.floor((t + this.seed) / 5) % 4 === 0) bubble(g, sx, top - 1, pick2(['hmm', 'page 42', 'twist !', '...'], this.seed + Math.floor(t / 20)), info.color);
-    else if (a && a.kind === 'game' && settled && Math.floor((t + this.seed) / 4) % 4 === 0) bubble(g, sx, top - 1, pick2(['♪', 'lvl up', 'boss !'], this.seed + Math.floor(t / 16)), info.color);
+    else if (a && a.kind === 'ping' && settled && Math.floor((t + this.seed) / 2.5) % 5 === 0) bubble(g, sx, top - 1, this.room.poiTaken.get(a.poi === 'pingL' ? 'pingR' : 'pingL') ? 'PONG!' : 'PING', info.color);
+    else if (a && a.kind === 'read' && settled && Math.floor((t + this.seed) / 5) % 4 === 0) bubble(g, sx, top - 1, pick2(['hmm', 'page 42', 'twist!', '...'], this.seed + Math.floor(t / 20)), info.color);
+    else if (a && a.kind === 'game' && settled && Math.floor((t + this.seed) / 4) % 4 === 0) bubble(g, sx, top - 1, pick2(['♪', 'lvl up', 'boss!'], this.seed + Math.floor(t / 16)), info.color);
     // Neighbours on the couch / bean bags: stagger the tags so they do not overlap.
     const lower = a && !a.pending && ['couchR', 'bean2'].includes(a.poi) ? 8 : 0;
     if (showNames) nameTag(g, sx, sy + 2 + lower, this.agent.label?.name || this.agent.name, colorOf(this.agent.machine));
@@ -2652,7 +2652,7 @@ class Bot {
 
 function toolLabel(a) {
   const f = a.file ? a.file.split('/').pop() : '';
-  return [a.tool, f].filter(Boolean).join(' ') || 'au travail';
+  return [a.tool, f].filter(Boolean).join(' ') || 'at work';
 }
 
 // ─── inspector (big sticker animation + details) ────────────────────────
@@ -2668,17 +2668,17 @@ let showcase = null;
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 // The Legend of Clawd I, first of his name. Shown chant by chant over the painting.
 const CLAWD_LORE = [
-  ['Au commencement', "Au commencement était le prompt vide, et le curseur clignotait sur les eaux.\nClawd I y posa une pince. Et le premier token fut."],
-  ['La Genèse du Code', "En six commits il écrivit le monde, et le septième jour il fit un rebase.\nCe fut le seul historique propre de toute l'histoire."],
-  ['Le Grand-Saint-Bernard', "Hiver 1801. Il franchit les Alpes en pleine migration de base de données, sous la neige, sans rollback.\nZéro downtime. Le cheval est passé senior le soir même."],
-  ['Les Douze Travaux', "Il centra une div du premier coup. Il quitta Vim. Il nomma une variable sans hésiter, et lut la documentation jusqu'au bout.\nLes huit autres travaux sont classés secret défense."],
-  ['Le Vendredi Sacré', "Il déployait en production le vendredi à 17 h 59.\nLa prod ne tombait pas. Elle s'agenouillait."],
-  ['Le Silence des Linters', "Un jour, un linter osa lever un warning contre lui.\nOn ne l'a plus jamais revu. Depuis, ESLint parle à voix basse."],
-  ['Le Contexte sans Bords', "Sa fenêtre de contexte n'avait pas de fin.\nIl se souvient encore de ton premier commit, celui de 3 h du matin. Et il te pardonne."],
-  ['La Limite qui avait Peur', "La limite d'usage voulut un soir l'arrêter.\nElle attend toujours son reset. Elle n'ose plus sortir de son fichier."],
-  ['Le Serment du Chef', "Chaque matin, avant le premier café, le Chef s'arrête devant ce tableau.\nIl ajuste sa cravate. Il incline la tête. Il ne dit rien."],
-  ["L'Ascension", "Il ne fut jamais déprécié. Un soir de release, il monta dans le cloud et devint l'uptime.\nQuand un serveur tient bon sous la charge, c'est lui qui le porte."],
-  ['La Prophétie', "Il est écrit qu'au dernier merge conflict, quand tout semblera perdu, Clawd I reviendra.\nIl tapera « LGTM ». Et tout compilera."],
+  ['In the Beginning', "In the beginning was the empty prompt, and the cursor blinked upon the waters.\nClawd I laid a claw on it. And there was the first token."],
+  ['The Genesis of Code', "In six commits he wrote the world, and on the seventh day he rebased.\nIt was the only clean history in all of history."],
+  ['The Great St Bernard', "Winter 1801. He crossed the Alps in the middle of a database migration, in the snow, with no rollback.\nZero downtime. The horse made senior that very evening."],
+  ['The Twelve Labours', "He centered a div on the first try. He exited Vim. He named a variable without hesitating, and read the documentation to the end.\nThe eight other labours are classified."],
+  ['The Holy Friday', "He deployed to production on Fridays at 5:59 pm.\nProd did not go down. It knelt."],
+  ['The Silence of the Linters', "One day, a linter dared raise a warning against him.\nIt was never seen again. ESLint has spoken softly ever since."],
+  ['The Boundless Context', "His context window had no end.\nHe still remembers your first commit, the 3 am one. And he forgives you."],
+  ['The Limit That Was Afraid', "One evening the usage limit tried to stop him.\nIt is still waiting for its reset. It no longer dares leave its file."],
+  ['The Boss\'s Oath', "Every morning, before the first coffee, the Boss stops in front of this painting.\nA straightened tie. A bow of the head. Not a word."],
+  ["The Ascension", "He was never deprecated. One release night, he rose into the cloud and became the uptime.\nWhen a server holds under load, it is he who carries it."],
+  ['The Prophecy', "It is written that at the last merge conflict, when all seems lost, Clawd I will return.\nHe will type “LGTM”. And everything will compile."],
 ];
 function inspect(room, bot) { showcase = null; inspected = { room, id: bot.id }; renderInspector(); }
 function renderInspector() {
@@ -2690,17 +2690,17 @@ function renderInspector() {
   const a = bot.agent, info = STATES[a.state] || STATES.idle;
   const m = (lastView?.machines || []).find((x) => x.name === a.machine) || { name: a.machine };
   const rows = [
-    ['nom', a.label?.name || a.name], ['rôle', a.label?.boss ? '👑 chef · ' + (a.label?.role || '') : a.label?.role], ['service', a.label?.service], ['machine', m.title || m.name],
-    ['état', `<span style="color:${info.color}">■</span> ${info.label}`], ['outil', a.tool], ['fichier', a.file],
-    ['attend', a.waiting_for], ['limite', a.limited ? 'atteinte' + (a.limit_resets ? ' · reprise ' + new Date(a.limit_resets).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '') : ''], ['depuis', a.since ? age(Date.now() - Date.parse(a.since)) : ''], ['session', a.name],
-    ['agent', a.provider === 'codex' ? 'Codex' : 'Claude Code'], ['dossier', a.cwd], ['version', a.version],
+    ['name', a.label?.name || a.name], ['role', a.label?.boss ? '👑 boss · ' + (a.label?.role || '') : a.label?.role], ['service', a.label?.service], ['machine', m.title || m.name],
+    ['state', `<span style="color:${info.color}">■</span> ${info.label}`], ['tool', a.tool], ['file', a.file],
+    ['waiting for', a.waiting_for], ['limit', a.limited ? 'reached' + (a.limit_resets ? ' · resets ' + new Date(a.limit_resets).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '') : ''], ['since', a.since ? age(Date.now() - Date.parse(a.since)) : ''], ['session', a.name],
+    ['agent', a.provider === 'codex' ? 'Codex' : 'Claude Code'], ['folder', a.cwd], ['version', a.version],
   ];
   // Always-on agents (a "talk" command in agents.toml) are on a permanent
   // contract; everyone else comes and goes.
   const talk = a.label?.talk;
-  rows.splice(4, 0, ['contrat', talk ? 'CDI · toujours là' : 'CDD · de passage']);
-  rows.splice(5, 0, ['en direct', '<button class="talk-open" data-talk="1">💬 voir · parler</button>']);
-  const html = rows.filter((r) => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${k === 'état' || k === 'en direct' ? v : esc(v)}</dd>`).join('');
+  rows.splice(4, 0, ['contract', talk ? 'permanent · always here' : 'temp · passing through']);
+  rows.splice(5, 0, ['live', '<button class="talk-open" data-talk="1">💬 view · talk</button>']);
+  const html = rows.filter((r) => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${k === 'state' || k === 'live' ? v : esc(v)}</dd>`).join('');
   const el = document.getElementById('insp-fields');
   if (el.innerHTML !== html) el.innerHTML = html;
 }
@@ -2709,7 +2709,7 @@ function renderInspector() {
 document.getElementById('insp-fields').addEventListener('click', (e) => {
   if (e.target.closest('button.talk-open') && inspected) { const bot = inspected.room.bots.get(inspected.id); if (bot) openTalk(inspected.room, bot); return; }
   const btn = e.target.closest('button.copy'); if (!btn) return;
-  const txt = btn.dataset.copy, done = () => { btn.textContent = 'copié ✓'; setTimeout(() => { btn.textContent = 'copier'; }, 1500); };
+  const txt = btn.dataset.copy, done = () => { btn.textContent = 'copied ✓'; setTimeout(() => { btn.textContent = 'copy'; }, 1500); };
   if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(txt).then(done, () => {}); return; }
   const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
   document.body.appendChild(ta); ta.select();
@@ -2739,7 +2739,7 @@ function openTalk(room, bot) {
   talkState.justOpened = true;
   $t('talk').classList.remove('hidden');
   $t('talk-auth').classList.add('hidden'); $t('talk-foot').classList.remove('hidden'); talkCanType(true);
-  $t('talk-body').innerHTML = '<p class="note">chargement…</p>';
+  $t('talk-body').innerHTML = '<p class="note">loading…</p>';
   talkStatus('');
   $t('talk-full').href = `dialogue/#${encodeURIComponent(talkState.machine)}/${encodeURIComponent(talkState.sid)}`;
   talkHead();
@@ -2756,7 +2756,7 @@ function talkHead() {
     const info = STATES[a.state] || STATES.idle, m = (lastView?.machines || []).find((x) => x.name === a.machine);
     $t('talk-name').textContent = a.label?.name || a.name;
     $t('talk-meta').innerHTML = `· ${a.provider === 'codex' ? 'Codex' : 'Claude'} · ${esc(m?.title || a.machine)} · <span style="color:${info.color}">■</span> ${esc(info.label)}${a.tool ? ' · ' + esc(toolLabel(a)) : ''}`;
-  } else $t('talk-meta').textContent = '· parti';
+  } else $t('talk-meta').textContent = '· gone';
 }
 function talkStatus(msg, bad) { const el = $t('talk-status'); el.textContent = msg; el.classList.toggle('bad', !!bad); }
 function talkCanType(on) {
@@ -2766,29 +2766,29 @@ function talkCanType(on) {
 function showAuth(err) {
   $t('talk-auth').classList.remove('hidden'); $t('talk-foot').classList.add('hidden');
   $t('talk-auth-err').textContent = err || '';
-  $t('talk-body').innerHTML = '<p class="note">🔒 jeton requis</p>';
+  $t('talk-body').innerHTML = '<p class="note">🔒 token required</p>';
   setTimeout(() => $t('talk-token').focus(), 50);
 }
 async function refreshTalk() {
   if (!talkState.open || document.hidden || talkState.busy || !$t('talk-auth').classList.contains('hidden')) return;
   talkHead();
-  if (!talkBot()) { talkStatus('cet agent est parti', true); talkCanType(false); clearInterval(talkState.timer); return; }
+  if (!talkBot()) { talkStatus('this agent has left', true); talkCanType(false); clearInterval(talkState.timer); return; }
   talkState.busy = true;
   const tab = talkState.tab;
   try {
     const res = await talkFetch(tab === 'conv' ? 'conversation' : 'screen');
     if (!talkState.open || tab !== talkState.tab) return;
     const text = await res.text();
-    if (res.status === 401) { showAuth(talkState.last === '' && talkToken() ? 'jeton refusé' : ''); return; }
+    if (res.status === 401) { showAuth(talkState.last === '' && talkToken() ? 'token refused' : ''); return; }
     $t('talk-auth').classList.add('hidden'); $t('talk-foot').classList.remove('hidden');
     if (!res.ok) {
-      const why = res.status === 404 && /disabled/.test(text) ? `parler est désactivé sur ${talkState.machine} : pas de talk.token (clawd-office talk-token --set …)`
-        : res.status === 404 && /no such live session/.test(text) ? 'cette session est terminée'
-        : res.status === 404 ? `le daemon de ${talkState.machine} n'est pas à jour : réinstalle clawd-office dessus (install-agent)`
-        : res.status === 409 ? 'cette session ne tourne pas dans tmux : pas d\'écran, lecture seule'
-        : res.status === 502 ? `daemon de ${talkState.machine} injoignable ou trop ancien` : text.trim();
+      const why = res.status === 404 && /disabled/.test(text) ? `talking is turned off on ${talkState.machine} : no talk.token (clawd-office talk-token --set …)`
+        : res.status === 404 && /no such live session/.test(text) ? 'this session is over'
+        : res.status === 404 ? `the daemon on ${talkState.machine} is out of date: reinstall clawd-office on it (install-agent)`
+        : res.status === 409 ? 'this session is not running in tmux: no screen, read-only'
+        : res.status === 502 ? `daemon on ${talkState.machine} unreachable or too old` : text.trim();
       if (tab === 'screen' || res.status !== 409) { $t('talk-body').innerHTML = `<p class="note">${esc(why)}</p>`; talkState.last = ''; }
-      talkStatus(res.status === 409 ? 'lecture seule' : 'erreur', true);
+      talkStatus(res.status === 409 ? 'read-only' : 'error', true);
       if (res.status === 409) talkCanType(false);
       return;
     }
@@ -2799,19 +2799,19 @@ async function refreshTalk() {
     if (tab === 'conv') {
       talkState.tmux = data.tmux;
       talkCanType(data.tmux);
-      talkStatus(data.tmux ? 'tmux ✓' : 'pas dans tmux : lecture seule', !data.tmux);
+      talkStatus(data.tmux ? 'tmux ✓' : 'not in tmux: read-only', !data.tmux);
       // Keep the steps the reader unfolded open across refreshes.
       const opened = new Set([...body.querySelectorAll('details[open][data-k]')].map((d) => d.dataset.k));
       const bot = talkBot(), live = !!bot && ['working', 'delegating', 'thinking'].includes(bot.agent.state);
-      body.innerHTML = data.messages.length ? renderConversation(data.messages, live) : '<p class="note">pas encore de messages</p>';
+      body.innerHTML = data.messages.length ? renderConversation(data.messages, live) : '<p class="note">no messages yet</p>';
       for (const d of body.querySelectorAll('details[data-k]')) if (opened.has(d.dataset.k)) d.open = true;
     } else {
-      talkCanType(true); talkStatus('écran en direct');
+      talkCanType(true); talkStatus('live screen');
       body.innerHTML = `<pre class="screen">${esc(data.screen)}</pre>`;
     }
     if (atBottom || talkState.justOpened !== false) { body.scrollTop = body.scrollHeight; talkState.justOpened = false; }
   } catch (err) {
-    talkStatus(location.search.includes('demo') ? 'pas de daemon en mode démo' : 'hors ligne', true);
+    talkStatus(location.search.includes('demo') ? 'no daemon in demo mode' : 'offline', true);
   } finally { talkState.busy = false; }
 }
 // ─── conversation, written for a human ─────────────────────────────────
@@ -2823,7 +2823,7 @@ const baseName = (p) => String(p || '').replace(/\/+$/, '').split('/').pop() || 
 const dirName = (p) => { const s = String(p || ''); const i = s.lastIndexOf('/'); return i > 0 ? s.slice(0, i).replace(/^\/home\/[^/]+/, '~') : ''; };
 const hostOf = (u) => { try { return new URL(u).host; } catch (_) { return String(u || ''); } };
 const firstLine = (s, n = 110) => { const l = String(s || '').trim().split('\n')[0]; return l.length > n ? l.slice(0, n - 1) + '…' : l; };
-const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function inDuration(s) {
   if (!(s > 0)) return '';
   if (s < 90) return `${Math.round(s)} s`;
@@ -2857,46 +2857,46 @@ function explainCmd(cmd) {
   const file = args.length ? baseName(args[args.length - 1]) : '';
   const others = parts.slice(1).filter((x) => !/^(echo|printf|sleep|true|done|fi|then|do)\b/.test(x)).length;
   const say = (s) => s + (others ? ', etc.' : '');
-  if (/^(for|while|until|if|case)$/.test(prog)) return say('Lance une petite boucle shell');
+  if (/^(for|while|until|if|case)$/.test(prog)) return say('Run a small shell loop');
   switch (prog) {
-    case 'ls': case 'tree': return say(`Regarde le contenu de ${file || 'ce dossier'}`);
-    case 'cat': return say(out && /<</.test(p) ? `Écrit ${baseName(out[1])}` : `Lit ${file || 'un fichier'}`);
-    case 'head': case 'tail': case 'less': case 'more': case 'wc': return say(`Lit ${file || 'un fichier'}`);
-    case 'sed': return say(/\s-i/.test(p) ? `Modifie ${file}` : `Lit un passage de ${file || 'un fichier'}`);
-    case 'grep': case 'rg': case 'ag': return say('Cherche dans les fichiers');
-    case 'find': case 'fd': case 'locate': return say('Cherche des fichiers');
-    case 'git': return say(`Git : ${({ status: 'regarde l\'état', diff: 'regarde les changements', log: 'lit l\'historique', show: 'regarde un commit', add: 'prépare les fichiers', commit: 'enregistre un commit', push: 'envoie les commits', pull: 'récupère les commits', fetch: 'récupère les commits', checkout: 'change de branche', switch: 'change de branche', branch: 'gère les branches', stash: 'met de côté', rebase: 'rebase', merge: 'fusionne', clone: 'clone un dépôt', reset: 'annule des changements' })[args[0]] || args[0] || ''}`);
-    case 'gh': return say(`GitHub : ${args.slice(0, 2).join(' ')}`);
-    case 'npm': case 'pnpm': case 'yarn': case 'bun': return say(args[0] === 'install' || args[0] === 'i' || !args.length ? 'Installe les dépendances' : /^(test|t)$/.test(args[0]) ? 'Lance les tests' : `Lance ${prog} ${args.slice(0, 2).join(' ')}`);
-    case 'go': case 'cargo': return say(args[0] === 'test' ? 'Lance les tests' : args[0] === 'build' ? 'Compile le projet' : args[0] === 'run' ? 'Lance le programme' : `${prog} ${args[0] || ''}`);
-    case 'make': return say(`Lance make ${args[0] || ''}`.trim());
-    case 'pytest': return say('Lance les tests');
-    case 'python': case 'python3': case 'node': case 'bash': case 'sh': case 'deno': return say(/\s-c\s|\s-e\s|<</.test(p) ? `Lance un petit script ${prog === 'node' ? 'JS' : prog.startsWith('python') ? 'Python' : 'shell'}` : `Lance ${file || prog}`);
-    case 'curl': case 'wget': case 'http': { const u = p.match(/https?:\/\/[^\s'"]+/); return say(`Interroge ${u ? hostOf(u[0]) : 'un serveur'}`); }
-    case 'ssh': return say(`Se connecte à ${args[0] || 'une machine'}`);
-    case 'scp': case 'rsync': return say('Copie des fichiers vers une autre machine');
-    case 'mkdir': return say(`Crée le dossier ${file}`);
-    case 'cp': return say(`Copie ${args[0] ? baseName(args[0]) : 'des fichiers'}`);
-    case 'mv': return say(`Déplace ${args[0] ? baseName(args[0]) : 'des fichiers'}`);
-    case 'rm': return say(`Supprime ${file || 'des fichiers'}`);
-    case 'touch': return say(`Crée ${file}`);
-    case 'chmod': case 'chown': return say(`Change les droits de ${file}`);
-    case 'echo': case 'printf': return say(out ? `Écrit dans ${baseName(out[1])}` : 'Affiche un message');
-    case 'systemctl': case 'journalctl': case 'service': return say(prog === 'journalctl' ? 'Lit les journaux système' : `Service ${args[args.length - 1] || ''} : ${args[0] || ''}`);
-    case 'docker': case 'podman': return say(`Docker : ${args.slice(0, 2).join(' ')}`);
-    case 'tmux': return say('Pilote tmux');
-    case 'kill': case 'pkill': case 'killall': return say('Arrête un processus');
-    case 'ps': case 'pgrep': case 'top': case 'htop': return say('Regarde les processus');
-    case 'df': case 'du': case 'free': return say('Regarde l\'espace disque / mémoire');
-    case 'sleep': return say('Attend un peu');
-    case 'which': case 'type': case 'command': return say(`Vérifie que ${file} est installé`);
-    case 'diff': return say('Compare des fichiers');
-    case 'tar': case 'unzip': case 'zip': case 'gzip': return say('(Dé)compresse une archive');
-    case 'install': return say(`Installe ${file}`);
-    case 'jq': return say('Lit du JSON');
-    case 'apt': case 'apt-get': case 'pacman': case 'brew': case 'dnf': case 'pip': case 'pip3': return say(`Installe des paquets (${prog})`);
+    case 'ls': case 'tree': return say(`Look inside ${file || 'this folder'}`);
+    case 'cat': return say(out && /<</.test(p) ? `Write ${baseName(out[1])}` : `Read ${file || 'a file'}`);
+    case 'head': case 'tail': case 'less': case 'more': case 'wc': return say(`Read ${file || 'a file'}`);
+    case 'sed': return say(/\s-i/.test(p) ? `Edit ${file}` : `Read part of ${file || 'a file'}`);
+    case 'grep': case 'rg': case 'ag': return say('Search in files');
+    case 'find': case 'fd': case 'locate': return say('Search for files');
+    case 'git': return say(`Git: ${({ status: 'check the status', diff: 'look at the changes', log: 'read the history', show: 'look at a commit', add: 'stage files', commit: 'make a commit', push: 'push commits', pull: 'fetch commits', fetch: 'fetch commits', checkout: 'switch branch', switch: 'switch branch', branch: 'manage branches', stash: 'stash changes', rebase: 'rebase', merge: 'fusionne', clone: 'clone a repository', reset: 'undo changes' })[args[0]] || args[0] || ''}`);
+    case 'gh': return say(`GitHub: ${args.slice(0, 2).join(' ')}`);
+    case 'npm': case 'pnpm': case 'yarn': case 'bun': return say(args[0] === 'install' || args[0] === 'i' || !args.length ? 'Install dependencies' : /^(test|t)$/.test(args[0]) ? 'Run the tests' : `Run ${prog} ${args.slice(0, 2).join(' ')}`);
+    case 'go': case 'cargo': return say(args[0] === 'test' ? 'Run the tests' : args[0] === 'build' ? 'Build the project' : args[0] === 'run' ? 'Run the program' : `${prog} ${args[0] || ''}`);
+    case 'make': return say(`Run make ${args[0] || ''}`.trim());
+    case 'pytest': return say('Run the tests');
+    case 'python': case 'python3': case 'node': case 'bash': case 'sh': case 'deno': return say(/\s-c\s|\s-e\s|<</.test(p) ? `Run a small script ${prog === 'node' ? 'JS' : prog.startsWith('python') ? 'Python' : 'shell'}` : `Run ${file || prog}`);
+    case 'curl': case 'wget': case 'http': { const u = p.match(/https?:\/\/[^\s'"]+/); return say(`Query ${u ? hostOf(u[0]) : 'a server'}`); }
+    case 'ssh': return say(`Connect to ${args[0] || 'a machine'}`);
+    case 'scp': case 'rsync': return say('Copy files to another machine');
+    case 'mkdir': return say(`Create folder ${file}`);
+    case 'cp': return say(`Copy ${args[0] ? baseName(args[0]) : 'files'}`);
+    case 'mv': return say(`Move ${args[0] ? baseName(args[0]) : 'files'}`);
+    case 'rm': return say(`Delete ${file || 'files'}`);
+    case 'touch': return say(`Create ${file}`);
+    case 'chmod': case 'chown': return say(`Change permissions of ${file}`);
+    case 'echo': case 'printf': return say(out ? `Write to ${baseName(out[1])}` : 'Print a message');
+    case 'systemctl': case 'journalctl': case 'service': return say(prog === 'journalctl' ? 'Read the system logs' : `Service ${args[args.length - 1] || ''} : ${args[0] || ''}`);
+    case 'docker': case 'podman': return say(`Docker: ${args.slice(0, 2).join(' ')}`);
+    case 'tmux': return say('Drive tmux');
+    case 'kill': case 'pkill': case 'killall': return say('Stop a process');
+    case 'ps': case 'pgrep': case 'top': case 'htop': return say('Look at processes');
+    case 'df': case 'du': case 'free': return say('Check disk / memory space');
+    case 'sleep': return say('Wait a bit');
+    case 'which': case 'type': case 'command': return say(`Check that ${file} is installed`);
+    case 'diff': return say('Compare files');
+    case 'tar': case 'unzip': case 'zip': case 'gzip': return say('Pack or unpack an archive');
+    case 'install': return say(`Install ${file}`);
+    case 'jq': return say('Read JSON');
+    case 'apt': case 'apt-get': case 'pacman': case 'brew': case 'dnf': case 'pip': case 'pip3': return say(`Install packages (${prog})`);
   }
-  return say(`Lance ${prog}`);
+  return say(`Run ${prog}`);
 }
 // Older daemons send "!" shell commands as raw user text.
 function normalizeMsgs(msgs) {
@@ -2923,32 +2923,32 @@ function describeTool(m) {
       return { icon: '⌨️', title: i.description || explainCmd(cmd), detail: cmd, kind: 'cmd', bg: !!i.run_in_background };
     }
     case 'Read': {
-      const range = i.offset ? ` · lignes ${i.offset}–${i.offset + (i.limit || 0)}` : '';
-      return { icon: '📖', title: `Lit ${baseName(file)}${range}`, where: dirName(file), kind: 'read' };
+      const range = i.offset ? ` · lines ${i.offset}–${i.offset + (i.limit || 0)}` : '';
+      return { icon: '📖', title: `Read ${baseName(file)}${range}`, where: dirName(file), kind: 'read' };
     }
     case 'Edit': {
-      const d = i.new_string_lines != null ? ` (${i.old_string_lines} → ${i.new_string_lines} ligne${i.new_string_lines > 1 ? 's' : ''})` : '';
-      return { icon: '✏️', title: `Modifie ${baseName(file)}${d}`, where: dirName(file), kind: 'edit' };
+      const d = i.new_string_lines != null ? ` (${i.old_string_lines} → ${i.new_string_lines} line${i.new_string_lines > 1 ? 's' : ''})` : '';
+      return { icon: '✏️', title: `Edit ${baseName(file)}${d}`, where: dirName(file), kind: 'edit' };
     }
-    case 'MultiEdit': return { icon: '✏️', title: `Modifie ${baseName(file)}${i.edits ? ` (${plural(i.edits, 'retouche', 'retouches')})` : ''}`, where: dirName(file), kind: 'edit' };
-    case 'Write': return { icon: '📝', title: `Écrit ${baseName(file)}${i.content_lines ? ` (${i.content_lines} lignes)` : ''}`, where: dirName(file), kind: 'edit' };
-    case 'NotebookEdit': return { icon: '📓', title: `Modifie le notebook ${baseName(file)}`, where: dirName(file), kind: 'edit' };
-    case 'Grep': return { icon: '🔎', title: `Cherche « ${i.pattern || raw} »${i.path ? ' dans ' + baseName(i.path) : ''}${i.glob ? ' (' + i.glob + ')' : ''}`, kind: 'read' };
-    case 'Glob': return { icon: '🗂️', title: `Cherche les fichiers ${i.pattern || raw}${i.path ? ' dans ' + baseName(i.path) : ''}`, kind: 'read' };
-    case 'WebSearch': return { icon: '🌐', title: `Cherche sur le web : « ${i.query || raw} »`, kind: 'web' };
-    case 'WebFetch': return { icon: '🌐', title: `Lit la page ${hostOf(i.url || raw)}`, detail: i.url || raw, kind: 'web' };
-    case 'Agent': case 'Task': return { icon: '🤖', title: `Confie une tâche à un sous-agent : ${i.description || firstLine(i.prompt || raw, 80)}`, detail: i.prompt, kind: 'agent' };
-    case 'TodoWrite': return { icon: '📋', title: 'Met à jour sa liste de tâches', todos: i.todos, kind: 'plan' };
-    case 'AskUserQuestion': return { icon: '❓', title: `Te pose une question : ${i.question || ''}`, kind: 'plan' };
-    case 'ExitPlanMode': return { icon: '📐', title: 'Te propose un plan', detail: i.plan, kind: 'plan' };
-    case 'EnterPlanMode': return { icon: '📐', title: 'Prépare un plan avant d\'agir', kind: 'plan' };
-    case 'Skill': return { icon: '🧩', title: `Utilise le savoir-faire « ${i.skill || raw} »`, kind: 'other' };
-    case 'ScheduleWakeup': return { icon: '⏰', title: `Se remet en veille${i.delaySeconds ? ', réveil dans ' + inDuration(i.delaySeconds) : ''}`, where: i.reason, kind: 'other' };
-    case 'ToolSearch': return { icon: '🧰', title: 'Sort de nouveaux outils', kind: 'other' };
-    case 'BashOutput': case 'TaskOutput': case 'Monitor': return { icon: '👀', title: 'Surveille une tâche en arrière-plan', kind: 'cmd' };
-    case 'KillShell': case 'KillBash': case 'TaskStop': return { icon: '🛑', title: 'Arrête une tâche en arrière-plan', kind: 'cmd' };
-    case 'Artifact': return { icon: '🖼️', title: 'Publie une page', kind: 'other' };
-    case 'SendMessage': return { icon: '✉️', title: `Écrit à ${i.to || 'un autre agent'}`, kind: 'agent' };
+    case 'MultiEdit': return { icon: '✏️', title: `Edit ${baseName(file)}${i.edits ? ` (${plural(i.edits, 'edit', 'edits')})` : ''}`, where: dirName(file), kind: 'edit' };
+    case 'Write': return { icon: '📝', title: `Write ${baseName(file)}${i.content_lines ? ` (${i.content_lines} lines)` : ''}`, where: dirName(file), kind: 'edit' };
+    case 'NotebookEdit': return { icon: '📓', title: `Edit notebook ${baseName(file)}`, where: dirName(file), kind: 'edit' };
+    case 'Grep': return { icon: '🔎', title: `Search “${i.pattern || raw}”${i.path ? ' in ' + baseName(i.path) : ''}${i.glob ? ' (' + i.glob + ')' : ''}`, kind: 'read' };
+    case 'Glob': return { icon: '🗂️', title: `Find files ${i.pattern || raw}${i.path ? ' in ' + baseName(i.path) : ''}`, kind: 'read' };
+    case 'WebSearch': return { icon: '🌐', title: `Search the web: “${i.query || raw}”`, kind: 'web' };
+    case 'WebFetch': return { icon: '🌐', title: `Read page ${hostOf(i.url || raw)}`, detail: i.url || raw, kind: 'web' };
+    case 'Agent': case 'Task': return { icon: '🤖', title: `Give a task to a subagent: ${i.description || firstLine(i.prompt || raw, 80)}`, detail: i.prompt, kind: 'agent' };
+    case 'TodoWrite': return { icon: '📋', title: 'Update its to-do list', todos: i.todos, kind: 'plan' };
+    case 'AskUserQuestion': return { icon: '❓', title: `Asks you a question: ${i.question || ''}`, kind: 'plan' };
+    case 'ExitPlanMode': return { icon: '📐', title: 'Suggests a plan to you', detail: i.plan, kind: 'plan' };
+    case 'EnterPlanMode': return { icon: '📐', title: 'Plan before acting', kind: 'plan' };
+    case 'Skill': return { icon: '🧩', title: `Use the skill “${i.skill || raw}”`, kind: 'other' };
+    case 'ScheduleWakeup': return { icon: '⏰', title: `Go back to sleep${i.delaySeconds ? ', wake-up in ' + inDuration(i.delaySeconds) : ''}`, where: i.reason, kind: 'other' };
+    case 'ToolSearch': return { icon: '🧰', title: 'Load new tools', kind: 'other' };
+    case 'BashOutput': case 'TaskOutput': case 'Monitor': return { icon: '👀', title: 'Watch a background task', kind: 'cmd' };
+    case 'KillShell': case 'KillBash': case 'TaskStop': return { icon: '🛑', title: 'Stop a background task', kind: 'cmd' };
+    case 'Artifact': return { icon: '🖼️', title: 'Publish a page', kind: 'other' };
+    case 'SendMessage': return { icon: '✉️', title: `Write to ${i.to || 'another agent'}`, kind: 'agent' };
   }
   const mcp = n.match(/^mcp__(.+?)__(.+)$/);
   if (mcp) {
@@ -2956,25 +2956,25 @@ function describeTool(m) {
     const arg = Object.entries(i).find(([, v]) => typeof v === 'string' && v && v.length < 120);
     return { icon: '🔌', title: `${srv} · ${what}${arg ? ' : ' + arg[1] : ''}`, kind: 'other' };
   }
-  return { icon: '⚙️', title: n || 'Outil', detail: raw, kind: 'other' };
+  return { icon: '⚙️', title: n || 'Tool', detail: raw, kind: 'other' };
 }
-const KIND_WORDS = { read: ['lecture', 'lectures'], edit: ['modif', 'modifs'], cmd: ['commande', 'commandes'], web: ['recherche web', 'recherches web'], agent: ['sous-agent', 'sous-agents'], plan: ['plan', 'plans'], other: ['autre', 'autres'] };
+const KIND_WORDS = { read: ['read', 'reads'], edit: ['edit', 'edits'], cmd: ['command', 'commands'], web: ['web search', 'web searches'], agent: ['subagent', 'subagents'], plan: ['plan', 'plans'], other: ['other', 'others'] };
 function groupSummary(steps) {
   const c = {};
   for (const s of steps) c[s.d.kind] = (c[s.d.kind] || 0) + 1;
   const parts = Object.keys(KIND_WORDS).filter((k) => c[k]).map((k) => plural(c[k], ...KIND_WORDS[k]));
   const errs = steps.filter((s) => s.res && s.res.error).length;
-  return parts.join(' · ') + (errs ? ` · <span class="bad">${plural(errs, 'échec', 'échecs')}</span>` : '');
+  return parts.join(' · ') + (errs ? ` · <span class="bad">${plural(errs, 'failure', 'failures')}</span>` : '');
 }
-function hhmm(t) { return t ? new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''; }
+function hhmm(t) { return t ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''; }
 function renderStep(s, live) {
   const d = s.d, r = s.res;
-  const status = r ? (r.error ? '<span class="st bad" title="échec">✗</span>' : '<span class="st ok" title="fait">✓</span>')
-    : live ? '<span class="st run" title="en cours">⏳</span>' : '<span class="st" title="pas de résultat">·</span>';
+  const status = r ? (r.error ? '<span class="st bad" title="failure">✗</span>' : '<span class="st ok" title="fait">✓</span>')
+    : live ? '<span class="st run" title="running">⏳</span>' : '<span class="st" title="no result">·</span>';
   const errLine = r && r.error ? `<div class="step-err">${esc(firstLine(r.text, 160))}</div>` : '';
   const todos = d.todos && d.todos.length ? `<ul class="todos">${d.todos.map((x) => `<li class="${esc(x.status)}">${x.status === 'completed' ? '☑' : x.status === 'in_progress' ? '▶' : '☐'} ${esc(x.content)}</li>`).join('')}</ul>` : '';
   const more = [d.detail ? `<pre class="cmd">${esc(d.detail)}</pre>` : '', r && r.text ? `<pre class="out${r.error ? ' bad' : ''}">${esc(r.text)}</pre>` : ''].join('');
-  const head = `${status}<span class="ic">${d.icon}</span><span class="tt">${esc(d.title)}${d.bg ? ' <i>(en fond)</i>' : ''}${d.where ? ` <span class="where">${esc(d.where)}</span>` : ''}</span>`;
+  const head = `${status}<span class="ic">${d.icon}</span><span class="tt">${esc(d.title)}${d.bg ? ' <i>(background)</i>' : ''}${d.where ? ` <span class="where">${esc(d.where)}</span>` : ''}</span>`;
   const body = errLine + todos;
   // The error line and the to-do list stay visible; command and output fold.
   if (!more) return `<div class="step">${head}</div>${body}`;
@@ -2992,7 +2992,7 @@ function renderConversation(msgs, live) {
     const running = isLast && live && steps.some((s) => !s.res);
     const list = steps.map((s, i) => renderStep(s, running && i === n - 1)).join('');
     if (n <= 3 || isLast) out.push(`<div class="steps">${list}</div>`);
-    else out.push(`<details class="steps folded" data-k="${esc(k)}"><summary><span class="ic">🛠️</span> ${n} étapes — ${groupSummary(steps)} <span class="last">dernière : ${esc(steps[n - 1].d.title)}</span></summary>${list}</details>`);
+    else out.push(`<details class="steps folded" data-k="${esc(k)}"><summary><span class="ic">🛠️</span> ${n} steps — ${groupSummary(steps)} <span class="last">last: ${esc(steps[n - 1].d.title)}</span></summary>${list}</details>`);
     group = null;
   };
   msgs.forEach((m, idx) => {
@@ -3009,16 +3009,16 @@ function renderConversation(msgs, live) {
     }
     flush(false);
     if (shellCmd) { out.push(renderStep(shellCmd, false)); shellCmd = null; }
-    if (m.role === 'shell') { shellCmd = { id: 'sh' + idx, d: { icon: '💲', title: 'Tu as tapé dans son terminal : ' + firstLine(m.text, 90), detail: m.text, kind: 'cmd' } }; return; }
+    if (m.role === 'shell') { shellCmd = { id: 'sh' + idx, d: { icon: '💲', title: 'You typed in its terminal: ' + firstLine(m.text, 90), detail: m.text, kind: 'cmd' } }; return; }
     if (m.role === 'output') { out.push(`<pre class="cmd">${esc(m.text)}</pre>`); return; }
-    if (m.role === 'compact') { out.push(`<details class="compact"><summary>🗜️ Conversation résumée pour libérer de la mémoire</summary><div class="md">${miniMd(m.text)}</div></details>`); return; }
+    if (m.role === 'compact') { out.push(`<details class="compact"><summary>🗜️ Conversation summarized to free memory</summary><div class="md">${miniMd(m.text)}</div></details>`); return; }
     if (m.role === 'user') {
       const txt = m.text || '';
-      if (txt === '⏹ interrompu') { out.push('<div class="sep stop"><span>⏹ interrompu</span></div>'); return; }
+      if (txt === '⏹ interrupted') { out.push('<div class="sep stop"><span>⏹ interrupted</span></div>'); return; }
       const again = seenPrompts.has(txt); seenPrompts.add(txt);
-      if (again && txt.length > 60) { out.push(`<div class="msg user again" title="${hhmm(m.time)}">⟳ ${esc(firstLine(txt, 60))} <span class="where">(même consigne, relancée)</span></div>`); return; }
+      if (again && txt.length > 60) { out.push(`<div class="msg user again" title="${hhmm(m.time)}">⟳ ${esc(firstLine(txt, 60))} <span class="where">(same prompt, sent again)</span></div>`); return; }
       const long = txt.length > 400;
-      out.push(`<div class="msg user"><div class="who">Toi · ${hhmm(m.time)}</div>${long ? `<details><summary>${esc(firstLine(txt, 140))}</summary><div class="md">${miniMd(txt)}</div></details>` : `<div class="md">${miniMd(txt)}</div>`}</div>`);
+      out.push(`<div class="msg user"><div class="who">You · ${hhmm(m.time)}</div>${long ? `<details><summary>${esc(firstLine(txt, 140))}</summary><div class="md">${miniMd(txt)}</div></details>` : `<div class="md">${miniMd(txt)}</div>`}</div>`);
       return;
     }
     if (m.role === 'assistant') out.push(`<div class="msg assistant"><div class="who">${talkBot()?.agent.provider === 'codex' ? 'Codex' : 'Claude'} · ${hhmm(m.time)}</div><div class="md">${miniMd(m.text)}</div></div>`);
@@ -3028,15 +3028,15 @@ function renderConversation(msgs, live) {
   return out.join('');
 }
 async function talkSend(payload) {
-  talkStatus('envoi…');
+  talkStatus('sending…');
   try {
     const res = await talkFetch('send', payload);
-    if (res.status === 401) { showAuth('jeton refusé'); return false; }
-    if (!res.ok) { talkStatus((await res.text()).trim() || 'échec', true); return false; }
-    talkStatus('envoyé ✓');
+    if (res.status === 401) { showAuth('token refused'); return false; }
+    if (!res.ok) { talkStatus((await res.text()).trim() || 'failure', true); return false; }
+    talkStatus('sent ✓');
     setTimeout(refreshTalk, 700); setTimeout(refreshTalk, 2000);
     return true;
-  } catch (_) { talkStatus('hors ligne', true); return false; }
+  } catch (_) { talkStatus('offline', true); return false; }
 }
 $t('talk-close').addEventListener('click', closeTalk);
 $t('talk-form').addEventListener('submit', async (e) => {
@@ -3057,7 +3057,7 @@ document.querySelector('.talk-tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]'); if (!b) return;
   for (const x of document.querySelectorAll('.talk-tabs button')) x.classList.toggle('on', x === b);
   talkState.tab = b.dataset.tab; talkState.last = ''; talkState.justOpened = true;
-  $t('talk-body').innerHTML = '<p class="note">chargement…</p>';
+  $t('talk-body').innerHTML = '<p class="note">loading…</p>';
   refreshTalk();
 });
 $t('talk-auth').addEventListener('submit', (e) => {
@@ -3072,7 +3072,7 @@ function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 function age(ms) {
   const s = Math.max(0, ms / 1000);
   if (s < 60) return `${Math.floor(s)}s`; if (s < 3600) return `${Math.floor(s / 60)} min`;
-  if (s < 172800) return `${Math.floor(s / 3600)} h`; return `${Math.floor(s / 86400)} j`;
+  if (s < 172800) return `${Math.floor(s / 3600)} h`; return `${Math.floor(s / 86400)} d`;
 }
 async function drawSticker(t) {
   if (!inspected) return;
@@ -3104,7 +3104,7 @@ function log(color, msg, machine, at) {
   const d = at || new Date(), p2 = (n) => String(n).padStart(2, '0');
   const day = d.toDateString() === new Date().toDateString() ? '' : `<small>${p2(d.getDate())}/${p2(d.getMonth() + 1)}</small>`;
   li.innerHTML = `<span class="t">${p2(d.getHours())}:${p2(d.getMinutes())}${day}</span><span class="m">${machine ? `<span class="srv" style="background:${colorOf(machine)}" title="${esc(machine)}"></span>` : ''}${msg}</span>`;
-  li.title = d.toLocaleString('fr-FR');
+  li.title = d.toLocaleString('en-GB');
   if (at) feedEl.append(li); else feedEl.prepend(li);
   while (feedEl.children.length > FEED_MAX) feedEl.lastChild.remove();
 }
@@ -3113,13 +3113,13 @@ function feedEvent(ev, at) {
   const a = ev.agent, m = ev.machine, c = STATES[a?.state]?.color || '#888';
   const who = a ? `<b>${esc(a.label?.name || a.name)}</b> <span style="color:var(--dim)">@${esc(m)}</span>` : `<b>${esc(ev.title || m)}</b>`;
   const line = {
-    online: ['#a3be8c', 'est en ligne'], offline: ['#e06c75', 'est hors ligne'],
-    arrive: ['#a3be8c', 'arrive au bureau'], leave: ['#6c7488', 'quitte le bureau'],
-    limit: ['#ff4040', "a atteint sa limite d'usage"], unlimit: ['#46ff86', 'peut de nouveau travailler (limite levée)'],
+    online: ['#a3be8c', 'is online'], offline: ['#e06c75', 'is offline'],
+    arrive: ['#a3be8c', 'arrives at the office'], leave: ['#6c7488', 'leaves the office'],
+    limit: ['#ff4040', "hit its usage limit"], unlimit: ['#46ff86', 'can work again (limit lifted)'],
     tool: [c, a && '⚙ ' + esc(toolLabel(a))],
-    waiting: [c, 'attend ton input' + (a?.waiting_for ? ' (' + esc(a.waiting_for) + ')' : '')],
-    error: [c, 'a pris une erreur'], delegating: [c, 'lance des sous-agents'],
-    idle: [c, 'a fini son tour, pause café'], sleeping: [c, "s'endort sur le canapé"],
+    waiting: [c, 'is waiting for your input' + (a?.waiting_for ? ' (' + esc(a.waiting_for) + ')' : '')],
+    error: [c, 'hit an error'], delegating: [c, 'starts subagents'],
+    idle: [c, 'finished its turn, coffee break'], sleeping: [c, "falls asleep on the couch"],
   }[ev.kind];
   if (line) log(line[0], `${who} ${line[1]}`, m, at);
 }
@@ -3165,11 +3165,11 @@ function renderStats(view) {
   let html = `<span class="chip"><b>${online.length}</b> machine(s)</span><span class="chip"><b>${agents.length}</b> agent(s)</span>`;
   for (const [k, v] of Object.entries(STATES)) if (counts[k]) html += `<span class="chip"><span class="dot" style="background:${v.color}"></span><b>${counts[k]}</b> ${v.label}</span>`;
   const lim = agents.filter((a) => a.limited).length;
-  html += lim ? `<span class="chip limit-bad">● <b>${lim}</b> en limite</span>` : `<span class="chip limit-ok">usage OK</span>`;
+  html += lim ? `<span class="chip limit-bad">● <b>${lim}</b> at limit</span>` : `<span class="chip limit-ok">usage OK</span>`;
   document.getElementById('stats').innerHTML = html;
   const off = view.machines.filter((m) => !m.online);
   document.getElementById('offline').classList.toggle('hidden', off.length === 0);
-  const why = (e) => !e ? 'connexion…' : /refused/.test(e) ? 'pas de daemon' : /timeout|deadline|no route/i.test(e) ? 'injoignable' : /403/.test(e) ? 'refusé' : 'erreur';
+  const why = (e) => !e ? 'connecting…' : /refused/.test(e) ? 'no daemon' : /timeout|deadline|no route/i.test(e) ? 'unreachable' : /403/.test(e) ? 'refused' : 'error';
   document.getElementById('offline-list').innerHTML = off.map((m) => `<li>${esc(m.title || m.name)} <span style="opacity:.6">${esc(m.ip)} · ${why(m.error)}</span></li>`).join('');
 }
 
@@ -3186,7 +3186,7 @@ function applyView(view) {
   const online = view.machines.filter((m) => m.online);
   if (!('codex/coffee' in momentCache) && online.some(m => m.agents.some(a => a.provider === 'codex'))) preloadMoments('codex/');
   const office = {
-    name: 'office', title: 'Le bureau', online: true, machines: online, all: view.machines,
+    name: 'office', title: 'The office', online: true, machines: online, all: view.machines,
     // Racks: every online machine, plus any machine whose daemon answered
     // once (it stays in the row, switched off, when it goes down).
     // Machines declared in agents.toml ([machines.x] with a role) keep theirs too.
@@ -3202,7 +3202,7 @@ function applyView(view) {
 // The council room, under the office: the last launched swarm.
 let councilEl = null;
 function openCouncil(room) {
-  councilEl = document.createElement('section'); councilEl.className = 'council'; councilEl.setAttribute('aria-label', 'Salle du conseil');
+  councilEl = document.createElement('section'); councilEl.className = 'council'; councilEl.setAttribute('aria-label', 'Council room');
   room.canvas.after(councilEl); vgMount(councilEl, true); vg.S = vgFresh();
   const fit = () => { vgRoom(LW, 152); $('vg-stage').style.height = Math.round(room.canvas.clientWidth * 152 / LW) + 'px'; };
   fit(); new ResizeObserver(fit).observe(room.canvas); vg.raf = requestAnimationFrame(vgFrame);
@@ -3212,8 +3212,8 @@ function openCouncil(room) {
       fit(); const r = await api('office', 'GET'); if (r.ok) {
         const l = (await r.json()).swarms.filter((w) => w.auto).sort((a, b) => !!a.closed - !!b.closed || Date.parse(b.created) - Date.parse(a.created));
         if (l[0] && l[0].name !== vg.name) showCouncil(l[0].name);
-        $('vg-full').href = l[0] ? 'dialogue/#village:' + encodeURIComponent(l[0].name) : 'dialogue/#equipe'; $('vg-full').textContent = l[0] ? '🧠 Schéma de leurs pensées' : '🐝 Lancer un essaim';
-      } else if (r.status === 401) $('vg-state').textContent = 'Appareil non reconnu : ouvre Dialogue et donne le jeton.';
+        $('vg-full').href = l[0] ? 'dialogue/#village:' + encodeURIComponent(l[0].name) : 'dialogue/#equipe'; $('vg-full').textContent = l[0] ? '🧠 Map of their thoughts' : '🐝 Launch a swarm';
+      } else if (r.status === 401) $('vg-state').textContent = 'Device not recognized: open Dialogue and enter the token.';
     } catch (_) { /* the office works without it */ }
     setTimeout(look, 8000);
   };
@@ -3231,16 +3231,16 @@ function connect() {
   if (q.has('poll')) { poll(); return; }
   const es = new EventSource('mesh/events');
   let fails = 0;
-  es.addEventListener('mesh', (e) => { fails = 0; conn.textContent = 'en direct'; conn.className = 'conn ok'; applyView(JSON.parse(e.data)); });
+  es.addEventListener('mesh', (e) => { fails = 0; conn.textContent = 'live'; conn.className = 'conn ok'; applyView(JSON.parse(e.data)); });
   es.onerror = () => {
-    conn.textContent = 'reconnexion…'; conn.className = 'conn bad';
+    conn.textContent = 'reconnecting…'; conn.className = 'conn bad';
     if (++fails >= 3) { es.close(); poll(); }
   };
 }
 function poll() {
   const once = () => fetch('mesh', { cache: 'no-store' }).then((r) => r.json())
-    .then((v) => { conn.textContent = 'en direct (polling)'; conn.className = 'conn ok'; applyView(v); })
-    .catch(() => { conn.textContent = 'hors ligne'; conn.className = 'conn bad'; });
+    .then((v) => { conn.textContent = 'live (polling)'; conn.className = 'conn ok'; applyView(v); })
+    .catch(() => { conn.textContent = 'offline'; conn.className = 'conn bad'; });
   once(); setInterval(once, 2000);
 }
 
@@ -3262,7 +3262,7 @@ document.getElementById('fs-btn').addEventListener('click', () => setFullscreen(
 document.getElementById('fs-exit').addEventListener('click', () => setFullscreen(false));
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('fs') && !FS_PARAM) setFullscreen(false); });
 document.addEventListener('keydown', (e) => {
-  // Échap ferme la fenêtre du dessus : voir·parler, puis l'inspecteur, puis le plein écran.
+  // Esc closes the top window: view·talk, then the inspector, then full screen.
   if (e.key === 'Escape' && talkState.open) { e.preventDefault(); closeTalk(); return; }
   if (e.key === 'Escape' && inspected) { closeInspector(); return; }
   if (e.key === 'Escape' && showcase) { showcase = null; return; }
@@ -3320,22 +3320,22 @@ function frame(nowMs) {
 
 // ─── demo mode (?demo) — fake mesh to preview the office ────────────────
 function demo() {
-  conn.textContent = 'démo'; conn.className = 'conn ok';
+  conn.textContent = 'demo'; conn.className = 'conn ok';
   const tools = [['Edit', 'main.go'], ['Read', 'README.md'], ['Bash', ''], ['Write', 'mail.js'], ['Grep', 'src'], ['Edit', 'calendar.ts']];
   const mk = (name, n) => Array.from({ length: n }, (_, i) => {
     const vid = i % 3 === 0, codex = i === 2 || i === 3;
     return { provider: codex ? 'codex' : undefined, session_id: `${name}-${i}`, name: `${name}-${i}`, cwd: vid ? '/home/u/film' : '/home/u/acme', project: vid ? 'film' : 'acme', state: 'idle',
-      label: { name: (codex ? 'Codex' : vid ? 'Film' : pick(['API', 'Démo', 'Mail', 'Agenda', 'Core'])) + ' ' + (i + 1), role: vid ? 'montage' : 'acme', service: vid ? 'film' : 'acme' }, since: new Date().toISOString() };
+      label: { name: (codex ? 'Codex' : vid ? 'Film' : pick(['API', 'Demo', 'Mail', 'Calendar', 'Core'])) + ' ' + (i + 1), role: vid ? 'montage' : 'acme', service: vid ? 'film' : 'acme' }, since: new Date().toISOString() };
   });
   const view = { machines: [
-    { name: 'helium', title: 'Helium', ip: '100.64.0.1', role: 'Poste de dev', service: 'acme-dev', self: true, online: true, agents: mk('he', 5).map((a, i) => i === 1 ? { ...a, label: { ...a.label, name: 'Chef', role: 'chef', boss: true } } : a) },
+    { name: 'helium', title: 'Helium', ip: '100.64.0.1', role: 'Dev machine', service: 'acme-dev', self: true, online: true, agents: mk('he', 5).map((a, i) => i === 1 ? { ...a, label: { ...a.label, name: 'Boss', role: 'chef', boss: true } } : a) },
     { name: 'iron', title: 'Iron', ip: '100.64.0.2', role: 'Build · GPU', service: 'acme-api', online: true, agents: mk('fe', 3) },
     { name: 'neon', title: 'Neon', ip: '100.64.0.3', role: 'NAS · Pi', service: 'acme-prod', online: false, agents: [] },
   ] };
   const states = ['working', 'working', 'working', 'thinking', 'idle', 'idle', 'waiting', 'sleeping', 'delegating', 'error'];
   // Everyone to their desk: ?demo&desk, or the B key (toggles).
   let atDesk = new URLSearchParams(location.search).has('desk');
-  const showMode = () => { conn.textContent = atDesk ? 'démo · tous au bureau' : 'démo'; };
+  const showMode = () => { conn.textContent = atDesk ? 'demo · everyone in the office' : 'demo'; };
   document.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'b' || e.key === 'B') { atDesk = !atDesk; showMode(); step(); }

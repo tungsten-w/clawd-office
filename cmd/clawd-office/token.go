@@ -25,8 +25,8 @@ func runToken(args []string) error {
 		return err
 	}
 	fmt.Println(tok)
-	fmt.Printf("\n→ %s (lu à chaque requête, pas besoin de redémarrer)\n", *path)
-	fmt.Println("  Même jeton sur chaque machine :  clawd-office talk-token --set " + tok)
-	fmt.Println("  Puis colle-le dans la page web quand elle le demande (bouton « parler » d'un Claude).")
+	fmt.Printf("\n→ %s (read at each request, no need to restart)\n", *path)
+	fmt.Println("  Same token on each machine:  clawd-office talk-token --set " + tok)
+	fmt.Println("  Then paste it in the web page when it asks for it (the “talk” button of a Claude).")
 	return nil
 }

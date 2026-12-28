@@ -43,9 +43,9 @@ func TestViewLayoutWidths(t *testing.T) {
 			}
 		}
 		plain := ansi.Strip(v)
-		wants := []string{"Helium", "travaille", "attend input", "main.go"}
+		wants := []string{"Helium", "working", "needs input", "main.go"}
 		if w >= 80 {
-			wants = append(wants, "erreur", "hors ligne : neon", "acme-dev")
+			wants = append(wants, "error", "offline: neon", "acme-dev")
 		}
 		for _, want := range wants {
 			if !strings.Contains(plain, want) {

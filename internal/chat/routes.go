@@ -60,7 +60,7 @@ func (s *Service) post(w http.ResponseWriter, r *http.Request, machine, sid stri
 		return
 	}
 	if len(req.Text) > maxText || !utf8.ValidString(req.Text) {
-		http.Error(w, "message trop long (30 000 caractères au plus)", http.StatusRequestEntityTooLarge)
+		http.Error(w, "message too long (30,000 characters at most)", http.StatusRequestEntityTooLarge)
 		return
 	}
 	s.mu.Lock()
@@ -76,7 +76,7 @@ func (s *Service) post(w http.ResponseWriter, r *http.Request, machine, sid stri
 		}
 	}
 	if queued >= maxQueued {
-		http.Error(w, "trop de messages en attente", http.StatusTooManyRequests)
+		http.Error(w, "too many messages waiting", http.StatusTooManyRequests)
 		return
 	}
 	if _, _, ok := s.dir.Locate(machine); !ok {
@@ -92,7 +92,7 @@ func (s *Service) post(w http.ResponseWriter, r *http.Request, machine, sid stri
 		// Do not promise what a restart would lose. The delivery loop needs
 		// s.mu, so the message has not left.
 		s.msgs = s.msgs[:len(s.msgs)-1]
-		http.Error(w, "impossible d'enregistrer le message", http.StatusInternalServerError)
+		http.Error(w, "the message could not be saved", http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
@@ -111,7 +111,7 @@ func (s *Service) retry(w http.ResponseWriter, r *http.Request, machine, sid str
 			continue
 		}
 		if m.Status == Sending || m.Status == Sent {
-			http.Error(w, "déjà parti", http.StatusConflict)
+			http.Error(w, "already gone", http.StatusConflict)
 			return
 		}
 		if m.Status != Queued {
@@ -125,7 +125,7 @@ func (s *Service) retry(w http.ResponseWriter, r *http.Request, machine, sid str
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	http.Error(w, "message inconnu", http.StatusNotFound)
+	http.Error(w, "unknown message", http.StatusNotFound)
 }
 
 func (s *Service) drop(w http.ResponseWriter, r *http.Request, machine, sid string) {
@@ -136,7 +136,7 @@ func (s *Service) drop(w http.ResponseWriter, r *http.Request, machine, sid stri
 			continue
 		}
 		if m.Status == Sending {
-			http.Error(w, "déjà parti", http.StatusConflict)
+			http.Error(w, "already gone", http.StatusConflict)
 			return
 		}
 		s.msgs = append(s.msgs[:i], s.msgs[i+1:]...)
@@ -189,7 +189,7 @@ func (s *Service) events(w http.ResponseWriter, r *http.Request, machine, sid st
 			Mode     string                `json:"mode"`
 		}
 		if json.Unmarshal(body, &conv) != nil {
-			return push("link", link{Why: "réponse illisible"})
+			return push("link", link{Why: "unreadable answer"})
 		}
 		if conv.Input == nil { // daemon from before the dialogue page
 			in := ""

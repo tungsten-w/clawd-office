@@ -1,5 +1,5 @@
 'use strict';
-// The Écran tab: the agent's terminal itself, drawn by xterm.js. The server
+// The Screen tab: the agent's terminal itself, drawn by xterm.js. The server
 // sends what its tmux pane shows, cell for cell; keys, mouse and pastes go
 // back as raw bytes, so whatever works in the terminal works here (the /
 // menu, Ctrl+R, Shift+Tab…). Daemons too old for that keep the plain view.
@@ -35,7 +35,7 @@ async function startTerm() {
   if (key !== termKey || termStream) return;
   const st = termStream = new Stream(`../mesh/talk/${path(key)}/term`, (ev, f) => {
     if (st !== termStream) return;
-    if (ev === 'gone') { st.close(); termState = 'gone'; flash('Cette session est terminée.'); return; }
+    if (ev === 'gone') { st.close(); termState = 'gone'; flash('This session is over.'); return; }
     if (ev !== 'frame') return;
     draw(f);
     if (termState === 'starting') {
@@ -158,7 +158,7 @@ async function sendBytes() {
     }
   } catch (err) {
     if (key === termKey) { outBytes = ''; outPastes.length = 0; }
-    flash(err.name === 'Error' ? err.message : 'Touches non envoyées : le serveur ne répond pas.');
+    flash(err.name === 'Error' ? err.message : 'Keys not sent: the server is not answering.');
   } finally { outBusy = false; }
   if (termState === 'live' && (outBytes || outPastes.length)) sendBytes();
 }

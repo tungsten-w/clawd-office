@@ -105,7 +105,7 @@ func (s *Service) guard(h http.HandlerFunc) http.HandlerFunc {
 		ok, on := s.Gate.Authorized(r)
 		switch {
 		case !on || !s.ready():
-			http.Error(w, "la reconnaissance vocale n'est pas installée sur le serveur (scripts/install-voice.sh)", http.StatusNotFound)
+			http.Error(w, "speech recognition is not installed on the server (scripts/install-voice.sh)", http.StatusNotFound)
 		case !ok:
 			http.Error(w, "bad token", http.StatusUnauthorized)
 		default:
@@ -187,11 +187,11 @@ func (s *Service) listen(w http.ResponseWriter, r *http.Request) {
 	}
 	id, e, full, err := s.take()
 	if full {
-		http.Error(w, "deux enregistrements sont déjà en cours", http.StatusTooManyRequests)
+		http.Error(w, "two recordings are already in progress", http.StatusTooManyRequests)
 		return
 	}
 	if err != nil {
-		http.Error(w, "la reconnaissance vocale ne démarre pas : "+err.Error(), http.StatusBadGateway)
+		http.Error(w, "speech recognition does not start: "+err.Error(), http.StatusBadGateway)
 		return
 	}
 	over := make(chan struct{})
@@ -234,24 +234,24 @@ func (s *Service) sound(w http.ResponseWriter, r *http.Request) {
 	e := s.live[r.PathValue("id")]
 	s.mu.Unlock()
 	if e == nil {
-		http.Error(w, "cet enregistrement est terminé", http.StatusGone)
+		http.Error(w, "this recording is over", http.StatusGone)
 		return
 	}
 	pcm, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxChunk))
 	n, nerr := strconv.Atoi(r.URL.Query().Get("n"))
 	if err != nil || nerr != nil || len(pcm)%2 != 0 {
-		http.Error(w, "son illisible", http.StatusBadRequest)
+		http.Error(w, "unreadable sound", http.StatusBadRequest)
 		return
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	switch {
 	case n > e.next || e.done && n == e.next:
-		http.Error(w, "il manque du son", http.StatusConflict)
+		http.Error(w, "some sound is missing", http.StatusConflict)
 		return
 	case n == e.next: // otherwise sent again after a lost answer
 		if _, err := e.in.Write(pcm); err != nil {
-			http.Error(w, "la reconnaissance vocale s'est arrêtée", http.StatusGone)
+			http.Error(w, "speech recognition stopped", http.StatusGone)
 			return
 		}
 		e.next++

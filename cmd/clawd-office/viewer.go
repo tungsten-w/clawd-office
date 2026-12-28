@@ -213,7 +213,7 @@ func runPlain(ctx context.Context, w, errw io.Writer, targets []target, cfg *con
 
 	now := time.Now()
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "MACHINE\tAGENT\tRÔLE\tSERVICE\tÉTAT\tOUTIL\tFICHIER\tDEPUIS")
+	fmt.Fprintln(tw, "MACHINE\tAGENT\tROLE\tSERVICE\tSTATE\tTOOL\tFILE\tSINCE")
 	var offline []string
 	for _, r := range res {
 		if r.err != nil {

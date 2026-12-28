@@ -30,13 +30,13 @@ $('v-auto').addEventListener('change', () => store.set('dialogue-voice-auto', $(
 async function startVoice(field = null, btn = $('mic')) {
   if (rec?.stopped) { rec.finish(); await rec?.over; } // enough corrections
   if (rec || (!field && !current)) return;
-  if (!voiceInfo?.ready) { flash('La reconnaissance vocale n\'est pas installée sur le serveur.'); return; }
+  if (!voiceInfo?.ready) { flash('Speech recognition is not installed on the server.'); return; }
   if (!window.isSecureContext || !navigator.mediaDevices) { offerHttps(); return; }
   const a = agents.get(current);
-  const r = rec = { field, btn, key: field ? '' : current, name: field ? field.dataset.voice : a ? nameOf(a) : 'cet agent', peak: 0, t0: Date.now(), out: [], sent: 0, seg: [], start: null, shown: '', from: 0, pasted: 0, stopped: false, abort: new AbortController() };
+  const r = rec = { field, btn, key: field ? '' : current, name: field ? field.dataset.voice : a ? nameOf(a) : 'this agent', peak: 0, t0: Date.now(), out: [], sent: 0, seg: [], start: null, shown: '', from: 0, pasted: 0, stopped: false, abort: new AbortController() };
   r.finished = new Promise((ok) => { r.finish = ok; });
   voiceBar(true, field); btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
-  $('v-stop').hidden = false; voiceSay('Ouverture du micro…');
+  $('v-stop').hidden = false; voiceSay('Opening the microphone…');
   try {
     r.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     if (rec !== r) { r.stream.getTracks().forEach((t) => t.stop()); return; }
@@ -54,17 +54,17 @@ async function startVoice(field = null, btn = $('mic')) {
   } catch (err) {
     if (rec !== r) return;
     closeMic(r); endVoice(r);
-    flash({ NotAllowedError: 'Micro refusé : autorise-le pour ce site (icône à gauche de l\'adresse), puis réessaie.',
-      NotFoundError: 'Aucun micro trouvé sur cet appareil.', NotReadableError: 'Le micro est déjà pris par une autre application.' }[err.name] || 'Le micro ne s\'ouvre pas : ' + err.message, 9e3);
+    flash({ NotAllowedError: 'Microphone refused: allow it for this site (icon to the left of the address), then try again.',
+      NotFoundError: 'No microphone found on this device.', NotReadableError: 'The microphone is already in use by another application.' }[err.name] || 'The microphone does not open: ' + err.message, 9e3);
   }
 }
 function tick(r) {
   if (rec !== r || r.stopped) return;
   const s = Math.floor((Date.now() - r.t0) / 1e3), t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   // A dead input gives exact or near silence, not background noise.
-  if (s >= 4 && r.peak < 0.002) voiceSay(`${t} · Aucun son reçu : vérifie le micro choisi dans le navigateur`, true);
-  else if (!r.ready && s >= 1) voiceSay(`${t} · Parle, je t'enregistre : les mots s'afficheront dès que la reconnaissance est chargée…`);
-  else voiceSay(`${t} · Je t'écoute, pour ${r.name}${inTerminal(r) && heardText(r, r.pasted) ? ' : ' + heardText(r, r.pasted).slice(-160) : ''}`);
+  if (s >= 4 && r.peak < 0.002) voiceSay(`${t} · No sound received: check which microphone the browser uses`, true);
+  else if (!r.ready && s >= 1) voiceSay(`${t} · Speak, I'm recording: the words will show once recognition has loaded…`);
+  else voiceSay(`${t} · Listening, for ${r.name}${inTerminal(r) && heardText(r, r.pasted) ? ': ' + heardText(r, r.pasted).slice(-160) : ''}`);
 }
 function onSound(r, x) {
   if (r.stopped) return;
@@ -104,8 +104,8 @@ async function openLive(r) {
       const l = (buf + value).split('\n'); buf = l.pop();
       for (const x of l) heardLine(r, x);
     }
-    if (!r.ending) throw new Error('la reconnaissance s\'est arrêtée');
-  } catch (err) { if (!r.cancelled && !r.closed) { r.error = err.name === 'TypeError' ? 'le serveur ne répond pas' : err.message; if (!r.stopped) { r.finish(); stopVoice(); } } }
+    if (!r.ending) throw new Error('recognition stopped');
+  } catch (err) { if (!r.cancelled && !r.closed) { r.error = err.name === 'TypeError' ? 'the server is not answering' : err.message; if (!r.stopped) { r.finish(); stopVoice(); } } }
   r.finish();
 }
 function heardLine(r, l) {
@@ -130,7 +130,7 @@ async function sendSound(r) {
     for (let i = 0; ; i++) { // asking twice is harmless: the number tells
       let res;
       try { res = await fetch(`../voice/live/${r.id}?n=${r.sent}${last ? '&end=1' : ''}`, { method: 'POST', headers: { 'X-Clawd-Token': token(), 'Content-Type': 'application/octet-stream' }, body: pcm, signal: AbortSignal.any([r.abort.signal, AbortSignal.timeout(30e3)]) }); } catch (err) {
-        if (i === 3 || r.abort.signal.aborted) throw new Error('le serveur ne répond pas');
+        if (i === 3 || r.abort.signal.aborted) throw new Error('the server is not answering');
         await new Promise((ok) => setTimeout(ok, 500 * (i + 1))); continue;
       }
       if (!res.ok && !(last && i && res.status === 410)) throw new Error((await res.text()).trim());
@@ -183,7 +183,7 @@ function stopVoice() {
   const auto = autoSend();
   closeMic(r); sendSound(r);
   r.btn.classList.remove('on'); r.btn.setAttribute('aria-pressed', 'false');
-  voiceSay('Relecture…');
+  voiceSay('Checking…');
   // The words are there already: corrections get a moment, not more.
   const late = setTimeout(r.finish, auto ? 3e3 : inTerminal(r) ? 15e3 : 30e3);
   r.over = r.finished.then(() => { clearTimeout(late); if (rec === r) settle(r, auto); });
@@ -192,8 +192,8 @@ function settle(r, auto) {
   if (inTerminal(r) && !r.shown) while (r.pasted < r.seg.length) pasteNext(r);
   r.closed = true; r.abort.abort(); endVoice(r); warmVoice();
   const texts = r.seg.some((g) => g.text);
-  if (r.error) flash('Une partie n\'a pas été transcrite : ' + r.error, 9e3);
-  else if (!texts) flash('Je n\'ai rien entendu.', 5e3);
+  if (r.error) flash('One part was not transcribed: ' + r.error, 9e3);
+  else if (!texts) flash('I heard nothing.', 5e3);
   // What was recognised is in the message box; send it as if Enter was hit.
   if (r.field) { if (auto && texts && !r.error) r.field.form.requestSubmit(); else if (!coarse && r.field.offsetParent) r.field.focus(); return; }
   if (auto && texts && !r.error) {
@@ -222,7 +222,7 @@ $('v-cancel').addEventListener('click', cancelVoice);
 addEventListener('pagehide', cancelVoice);
 
 function offerHttps() {
-  if (!voiceInfo.https) { flash('Le navigateur n\'ouvre le micro que sur une page https : lance le serveur avec --https-port.', 9e3); return; }
+  if (!voiceInfo.https) { flash('The browser only opens the microphone on an https page: start the server with --https-port.', 9e3); return; }
   $('https').hidden = false;
   $('https-go').href = `https://${location.hostname}:${voiceInfo.https}${location.pathname}${location.hash}`;
   $('https-go').focus();

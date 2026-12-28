@@ -1,6 +1,6 @@
-// ─── mode déco ──────────────────────────────────────────────────────────
-// The "Déco" tab turns the office into a little decoration game:
-//   • Déplacer: hover a piece (a bouncing arrow points at it), pick it up
+// ─── decor mode ──────────────────────────────────────────────────────────
+// The "Decor" tab turns the office into a little decoration game:
+//   • Move: hover a piece (a bouncing arrow points at it), pick it up
 //     (it floats above the floor), slide it on the grid (green footprint:
 //     fits, red: it bumps into something), drop it with a pop and sparkles.
 //   • Catalogue: 150+ pieces in categories, with a search box.
@@ -26,10 +26,10 @@
     'coatrack', 'floorlamp', 'bigplant', 'tree', 'xmastree', 'espresso', 'mailpile', 'mailspill', 'camera', 'ringlight', 'deskrug', 'obj']);
   const HEIGHT = { counter: 26, cooler: 20, printer: 21, bins: 10, plant: 24, couch: 13, bean: 4, pingpong: 12, arcade: 24, books: 28, statue: 26, aquarium: 24,
     coatrack: 33, floorlamp: 34, bigplant: 38, tree: 64, xmastree: 64, espresso: 20, mailpile: 44, camera: 22, ringlight: 30 };
-  const NAMES = { counter: 'Comptoir café', cooler: 'Fontaine à eau', printer: 'Imprimante', bins: 'Poubelles de tri', plant: 'Plante', couch: 'Canapé', rug: 'Tapis',
-    bean: 'Pouf', pingpong: 'Ping-pong', arcade: "Borne d'arcade", books: 'Bibliothèque', statue: 'Statue de Clawd I', aquarium: 'Aquarium', coatrack: 'Portemanteau',
-    floorlamp: 'Lampadaire', bigplant: 'Grande plante', tree: 'Arbre-banc', xmastree: 'Sapin', espresso: 'Machine espresso', mailpile: 'Pile de courrier',
-    mailspill: 'Lettres par terre', camera: 'Caméra', ringlight: 'Lumière annulaire', deskrug: 'Grand tapis' };
+  const NAMES = { counter: 'Coffee counter', cooler: 'Water cooler', printer: 'Printer', bins: 'Recycling bins', plant: 'Plant', couch: 'Couch', rug: 'Rug',
+    bean: 'Pouf', pingpong: 'Ping-pong', arcade: "Arcade cabinet", books: 'Bookshelf', statue: 'Statue of Clawd I', aquarium: 'Aquarium', coatrack: 'Coat rack',
+    floorlamp: 'Floor lamp', bigplant: 'Tall plant', tree: 'Tree bench', xmastree: 'Christmas tree', espresso: 'Espresso machine', mailpile: 'Mail pile',
+    mailspill: 'Letters on the floor', camera: 'Camera', ringlight: 'Ring light', deskrug: 'Large rug' };
   // Where the Claudes go to use a piece: these spots move (or vanish) with it.
   const LINKS = { 'counter#0': ['coffee'], 'cooler#0': ['cooler'], 'printer#0': ['printer'], 'plant#1': ['plant'], 'tree#0': ['bench1', 'bench2'],
     'xmastree#0': ['xmas1', 'xmas2'], 'couch#0': ['couchL', 'couchR'], 'bean#0': ['bean1'], 'bean#1': ['bean2'], 'pingpong#0': ['pingL', 'pingR'],
@@ -39,10 +39,10 @@
     { kind: 'plant', w: 10, d: 10, solid: true, cat: 'plantes' },
     { kind: 'bigplant', w: 12, d: 12, solid: true, cat: 'plantes' },
     { kind: 'tree', w: 40, d: 22, solid: true, cat: 'plantes' },
-    { kind: 'bean', w: 12, d: 12, color: '#c46f8e', label: 'Pouf rose', cat: 'salon' },
-    { kind: 'bean', w: 12, d: 12, color: '#6fa8c4', label: 'Pouf bleu', cat: 'salon' },
-    { kind: 'bean', w: 12, d: 12, color: '#7fb069', label: 'Pouf vert', cat: 'salon' },
-    { kind: 'bean', w: 12, d: 12, color: '#e0b84f', label: 'Pouf moutarde', cat: 'salon' },
+    { kind: 'bean', w: 12, d: 12, color: '#c46f8e', label: 'Pink pouf', cat: 'salon' },
+    { kind: 'bean', w: 12, d: 12, color: '#6fa8c4', label: 'Blue pouf', cat: 'salon' },
+    { kind: 'bean', w: 12, d: 12, color: '#7fb069', label: 'Green pouf', cat: 'salon' },
+    { kind: 'bean', w: 12, d: 12, color: '#e0b84f', label: 'Mustard pouf', cat: 'salon' },
     { kind: 'couch', w: 34, d: 12, solid: true, cat: 'salon' },
     { kind: 'floorlamp', w: 5, d: 5, solid: true, cat: 'salon' },
     { kind: 'rug', w: 46, d: 30, flat: true, cat: 'salon' },
@@ -60,39 +60,39 @@
     ...LEGACY.map((s) => ({ ...s, key: s.kind + (s.color || ''), label: s.label || NAMES[s.kind] })),
     ...[...OBJ.values()].map((o) => ({ kind: 'obj:' + o.id, key: 'obj:' + o.id, w: o.w, d: o.d, solid: o.solid !== false && !o.flat, flat: !!o.flat, cat: o.cat, label: o.name })),
   ];
-  const CATS = [['tout', 'Tout'], ['bureau', 'Bureau'], ['salon', 'Salon'], ['cuisine', 'Cuisine'], ['plantes', 'Plantes'], ['jeux', 'Jeux'], ['musique', 'Musique'],
-    ['sport', 'Sport'], ['tech', 'Tech'], ['rangement', 'Rangement'], ['deco', 'Déco'], ['dehors', 'Dehors'], ['cloisons', 'Cloisons']];
+  const CATS = [['tout', 'All'], ['bureau', 'Office'], ['salon', 'Lounge'], ['cuisine', 'Kitchen'], ['plantes', 'Plants'], ['jeux', 'Games'], ['musique', 'Music'],
+    ['sport', 'Sport'], ['tech', 'Tech'], ['rangement', 'Storage'], ['deco', 'Decor'], ['dehors', 'Outdoors'], ['cloisons', 'Walls']];
 
   // ── map: floors and walls ──
   const FLOORS = {
-    carpet: { name: 'Moquette', a: '#474a66', b: '#42455f' },
-    carpetPink: { name: 'Moquette rose', a: '#9a6a86', b: '#93637f' },
-    carpetGreen: { name: 'Moquette verte', a: '#4a6a58', b: '#456352' },
-    parquet: { name: 'Parquet', a: '#a87a4f', b: '#a07249', line: '#8a6240' },
-    darkwood: { name: 'Bois foncé', a: '#6d4c35', b: '#664632', line: '#4f3524' },
-    tiles: { name: 'Carrelage', a: '#e3e1ea', b: '#d6d3e0', grout: '#b8b4c8' },
-    checker: { name: 'Damier', a: '#f0ede6', b: '#2b2e3f' },
-    terracotta: { name: 'Tomettes', a: '#b8643f', b: '#ad5c3a', grout: '#8f4c31' },
-    concrete: { name: 'Béton ciré', a: '#8d90a0', b: '#888b9b', speck: '#7a7d8d' },
-    marble: { name: 'Marbre', a: '#ecebe6', b: '#e4e2dc', vein: '#c9c5bc' },
-    grass: { name: 'Gazon', a: '#5f9a4f', b: '#5a944a', speck: '#7cc07c' },
-    sand: { name: 'Sable', a: '#e8d49a', b: '#e2cd92', speck: '#cdb57a' },
-    water: { name: 'Eau', a: '#4a8fc4', b: '#4688be', speck: '#8ccaf0' },
-    sport: { name: 'Sol sportif', a: '#3b6fd1', b: '#3768c6', grout: '#5a8ae0' },
-    lava: { name: 'Lave (attention)', a: '#c2410c', b: '#b93a0a', speck: '#f7c948' },
+    carpet: { name: 'Carpet', a: '#474a66', b: '#42455f' },
+    carpetPink: { name: 'Pink carpet', a: '#9a6a86', b: '#93637f' },
+    carpetGreen: { name: 'Green carpet', a: '#4a6a58', b: '#456352' },
+    parquet: { name: 'Wood floor', a: '#a87a4f', b: '#a07249', line: '#8a6240' },
+    darkwood: { name: 'Dark wood', a: '#6d4c35', b: '#664632', line: '#4f3524' },
+    tiles: { name: 'Tiles', a: '#e3e1ea', b: '#d6d3e0', grout: '#b8b4c8' },
+    checker: { name: 'Checkerboard', a: '#f0ede6', b: '#2b2e3f' },
+    terracotta: { name: 'Terracotta tiles', a: '#b8643f', b: '#ad5c3a', grout: '#8f4c31' },
+    concrete: { name: 'Polished concrete', a: '#8d90a0', b: '#888b9b', speck: '#7a7d8d' },
+    marble: { name: 'Marble', a: '#ecebe6', b: '#e4e2dc', vein: '#c9c5bc' },
+    grass: { name: 'Grass', a: '#5f9a4f', b: '#5a944a', speck: '#7cc07c' },
+    sand: { name: 'Sand', a: '#e8d49a', b: '#e2cd92', speck: '#cdb57a' },
+    water: { name: 'Water', a: '#4a8fc4', b: '#4688be', speck: '#8ccaf0' },
+    sport: { name: 'Sports floor', a: '#3b6fd1', b: '#3768c6', grout: '#5a8ae0' },
+    lava: { name: 'Lava (careful)', a: '#c2410c', b: '#b93a0a', speck: '#f7c948' },
   };
   const WALLS = {
-    lavender: { name: 'Lavande', wall: '#c9c2d8', base: '#7d7391', cap: '#e7e1f0', side: '#b3abc4', side2: '#a29ab4' },
-    white: { name: 'Blanc', wall: '#e8e6ef', base: '#9a98a8', cap: '#f6f5fa', side: '#cfcdd8', side2: '#bdbbc8' },
-    sage: { name: 'Sauge', wall: '#a8bfa0', base: '#5f7a58', cap: '#d0e0c8', side: '#94ab8c', side2: '#86a07e' },
-    mint: { name: 'Menthe', wall: '#a8dcc8', base: '#5f9a84', cap: '#d0f0e4', side: '#94c8b4', side2: '#86baa6' },
-    peach: { name: 'Pêche', wall: '#f0c4a8', base: '#b07a5a', cap: '#f8e0d0', side: '#dcb094', side2: '#cca286' },
+    lavender: { name: 'Lavender', wall: '#c9c2d8', base: '#7d7391', cap: '#e7e1f0', side: '#b3abc4', side2: '#a29ab4' },
+    white: { name: 'White', wall: '#e8e6ef', base: '#9a98a8', cap: '#f6f5fa', side: '#cfcdd8', side2: '#bdbbc8' },
+    sage: { name: 'Sage', wall: '#a8bfa0', base: '#5f7a58', cap: '#d0e0c8', side: '#94ab8c', side2: '#86a07e' },
+    mint: { name: 'Mint', wall: '#a8dcc8', base: '#5f9a84', cap: '#d0f0e4', side: '#94c8b4', side2: '#86baa6' },
+    peach: { name: 'Peach', wall: '#f0c4a8', base: '#b07a5a', cap: '#f8e0d0', side: '#dcb094', side2: '#cca286' },
     terracotta: { name: 'Terracotta', wall: '#c8805f', base: '#8a4f36', cap: '#e8b49c', side: '#b4704f', side2: '#a46446' },
-    yellow: { name: 'Soleil', wall: '#ecd27a', base: '#a88a3a', cap: '#f6e8b0', side: '#d8be6a', side2: '#c8ae5e' },
-    navy: { name: 'Bleu nuit', wall: '#3b4a78', base: '#232c4a', cap: '#5b6a98', side: '#334068', side2: '#2c385c' },
+    yellow: { name: 'Sun', wall: '#ecd27a', base: '#a88a3a', cap: '#f6e8b0', side: '#d8be6a', side2: '#c8ae5e' },
+    navy: { name: 'Midnight blue', wall: '#3b4a78', base: '#232c4a', cap: '#5b6a98', side: '#334068', side2: '#2c385c' },
     charcoal: { name: 'Anthracite', wall: '#4a4d5c', base: '#2b2e3f', cap: '#6a6d7c', side: '#40434f', side2: '#383b47' },
-    brick: { name: 'Brique', wall: '#a8573f', base: '#5a3a27', cap: '#d8b8a8', side: '#94503a', side2: '#844832', pattern: 'brick', mortar: '#c99a86' },
-    wood: { name: 'Lambris', wall: '#a87a4f', base: '#5a3a27', cap: '#d0a479', side: '#956c45', side2: '#86603d', pattern: 'wood', line: '#8a6240' },
+    brick: { name: 'Brick', wall: '#a8573f', base: '#5a3a27', cap: '#d8b8a8', side: '#94503a', side2: '#844832', pattern: 'brick', mortar: '#c99a86' },
+    wood: { name: 'Panelling', wall: '#a87a4f', base: '#5a3a27', cap: '#d0a479', side: '#956c45', side2: '#86603d', pattern: 'wood', line: '#8a6240' },
   };
 
   const D = window.Deco = {
@@ -211,16 +211,16 @@
     D.timer = setTimeout(async () => {
       const body = JSON.stringify({ rooms: D.data });
       try { localStorage.setItem(LS_KEY, JSON.stringify(D.data)); } catch (_) { /* private mode */ }
-      if (!D.remote) { setStatus('✓ enregistré dans ce navigateur'); return; }
+      if (!D.remote) { setStatus('✓ saved in this browser'); return; }
       try {
         const r = await fetch('deco', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
-        if (r.status === 401) { D.needToken = true; setStatus('jeton requis pour enregistrer', true); return; }
-        if (r.status === 404 || r.status === 405) { D.remote = false; setStatus('✓ enregistré dans ce navigateur'); return; }
-        if (r.status === 413) { setStatus('⚠ trop de choses à enregistrer', true); return; }
+        if (r.status === 401) { D.needToken = true; setStatus('token required to save', true); return; }
+        if (r.status === 404 || r.status === 405) { D.remote = false; setStatus('✓ saved in this browser'); return; }
+        if (r.status === 413) { setStatus('⚠ too much to save', true); return; }
         if (!r.ok) throw new Error(r.status);
         D.needToken = false; D.lastText = body;
-        setStatus('✓ enregistré pour tout le monde');
-      } catch (_) { setStatus('⚠ pas enregistré (serveur injoignable)', true); }
+        setStatus('✓ saved for everyone');
+      } catch (_) { setStatus('⚠ not saved (server unreachable)', true); }
     }, 350);
   }
   function setStatus(s, bad) { D.status = s; D.statusBad = !!bad; renderPanel(); }
@@ -648,7 +648,7 @@
     const h = D.held;
     if (!h || h.wall) return;
     const it = h.it;
-    if (!canTurn(it)) { setStatus('Ce meuble-là ne tourne pas (seuls les objets du catalogue tournent).', true); SFX.nope(); return; }
+    if (!canTurn(it)) { setStatus('This piece cannot be turned (only catalog items can).', true); SFX.nope(); return; }
     const cx = it.x + it.w / 2, cy = it.y + it.d / 2;
     if (it.obj !== 'seg') it.rot = (((it.rot || 0) + dir) % 4 + 4) % 4;
     [it.w, it.d] = [it.d, it.w];
@@ -724,7 +724,7 @@
     if (spot) [it.x, it.y] = spot;
     pickUp(room, it, it.x + it.w / 2, it.y + it.d / 2, isNew);
     Object.assign(D.held, extra);
-    if (!spot) setStatus('Plus de place au sol pour ça : range un meuble ou agrandis le bureau (onglet Map).', true);
+    if (!spot) setStatus('No floor space left for this: store some furniture or enlarge the office (Map tab).', true);
   }
   function spawnWall(room, e, isNew, extra = {}) {
     if (D.held) cancel();
@@ -735,7 +735,7 @@
     if (spot) [e.x, e.z] = spot;
     pickUpWall(room, e, 0, 0, isNew);
     Object.assign(D.held, extra);
-    if (!spot) setStatus('Plus de place sur le mur : agrandis le bureau (onglet Map, Largeur) ou range une déco.', true);
+    if (!spot) setStatus('No wall space left: enlarge the office (Map tab, Width) or store a decoration.', true);
   }
   function sparkleAt(room, x, y, z) {
     const now = performance.now();
@@ -843,7 +843,7 @@
     }, { passive: false });
   }
 
-  // ── overlays (called from Room.render in déco mode) ──
+  // ── overlays (called from Room.render in decor mode) ──
   function footprint(g, it, color, alpha) {
     g.globalAlpha = alpha;
     fillPoly(g, [P(it.x, it.y), P(it.x + it.w, it.y), P(it.x + it.w, it.y + it.d), P(it.x, it.y + it.d)], color);
@@ -919,11 +919,11 @@
 
   // ── names and pictures ──
   function itemName(it) {
-    if (it.kind === 'obj') return it.obj === 'seg' ? 'Cloison' : OBJ.get(it.obj)?.name || 'Objet';
+    if (it.kind === 'obj') return it.obj === 'seg' ? 'Wall' : OBJ.get(it.obj)?.name || 'Item';
     if (it.kind === 'bean' && it.color) { const s = LEGACY.find((c) => c.kind === 'bean' && c.color === it.color); if (s) return s.label; }
     return NAMES[it.kind] || it.kind;
   }
-  function wallName(e) { const d = WOBJ.get(e.kind); return d ? (d.neon ? 'Néon « ' + neonText(e) + ' »' : d.name) : 'Déco'; }
+  function wallName(e) { const d = WOBJ.get(e.kind); return d ? (d.neon ? 'Neon “' + neonText(e) + '”' : d.name) : 'Decor'; }
   const thumbs = new Map();
   function thumb(room, spec) {
     const key = spec.kind + (spec.obj || '') + (spec.color || '') + (spec.rot ? '@' + spec.rot : '') + (spec.obj === 'seg' ? spec.w + 'x' + spec.d : '');
@@ -961,31 +961,31 @@
   panel.id = 'deco';
   panel.className = 'deco hidden';
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Mode déco');
+  panel.setAttribute('aria-label', 'Decor mode');
   panel.innerHTML = `
     <div class="deco-head">
-      <span class="deco-leaf">🍃</span><b>Mode déco</b>
+      <span class="deco-leaf">🍃</span><b>Decor mode</b>
       <div class="deco-tabs" role="tablist">
-        <button data-tab="move" class="on">✋ Déplacer</button>
-        <button data-tab="catalog">📖 Catalogue</button>
-        <button data-tab="wall">🖼 Mur</button>
+        <button data-tab="move" class="on">✋ Move</button>
+        <button data-tab="catalog">📖 Catalog</button>
+        <button data-tab="wall">🖼 Wall</button>
         <button data-tab="map">🗺 Map</button>
-        <button data-tab="stash">📦 Rangement <span id="deco-n"></span></button>
+        <button data-tab="stash">📦 Storage <span id="deco-n"></span></button>
       </div>
-      <button id="deco-mute" class="deco-icon" title="Sons"></button>
-      <button id="deco-close" class="deco-icon" title="Terminer (Échap)" aria-label="Terminer">✓</button>
+      <button id="deco-mute" class="deco-icon" title="Sounds"></button>
+      <button id="deco-close" class="deco-icon" title="Done (Esc)" aria-label="Done">✓</button>
     </div>
     <div id="deco-tools" class="deco-tools hidden">
-      <input id="deco-q" type="search" placeholder="Chercher un objet…" autocomplete="off">
+      <input id="deco-q" type="search" placeholder="Search for an item…" autocomplete="off">
       <div class="deco-chips">${CATS.map(([k, l]) => `<button data-cat="${k}">${l}</button>`).join('')}</div>
     </div>
     <div id="deco-neon" class="deco-tools deco-neon hidden">
-      <label>Texte du néon <input id="deco-neon-text" maxlength="24" autocomplete="off"></label>
+      <label>Neon text <input id="deco-neon-text" maxlength="24" autocomplete="off"></label>
       <div class="deco-swatches">${NEON_COLORS.map((c) => `<button data-neon="${c}" style="--c:${c}" title="${c}" aria-label="couleur ${c}"></button>`).join('')}</div>
     </div>
     <div id="deco-body" class="deco-body"></div>
     <div class="deco-foot"><span id="deco-status"></span>
-      <form id="deco-auth" class="deco-auth hidden"><input id="deco-token" type="password" autocomplete="off" placeholder="jeton talk.token"><button type="submit">OK</button></form>
+      <form id="deco-auth" class="deco-auth hidden"><input id="deco-token" type="password" autocomplete="off" placeholder="talk.token"><button type="submit">OK</button></form>
     </div>`;
   document.body.appendChild(panel);
   panel.querySelectorAll('.deco-tabs button').forEach((b) => b.addEventListener('click', () => { D.tab = b.dataset.tab; if (D.tab !== 'map') setTool('move'); renderPanel(); }));
@@ -1037,9 +1037,9 @@
     else if (act === 'wallc') { if (v === 'lavender') delete c.map.wall; else c.map.wall = v; D.bgVer++; room.bgKey = ''; save(); SFX.place(); renderPanel(); }
     else if (act === 'brush') { D.brush = v; setTool('paint'); }
     else if (act === 'tool') setTool(D.tool === v ? 'move' : v);
-    else if (act === 'unpaint') { if (!confirm('Effacer toute la peinture du sol ?')) return; c.map.paint = {}; D.bgVer++; room.bgKey = ''; save(); renderPanel(); }
+    else if (act === 'unpaint') { if (!confirm('Erase all the floor paint?')) return; c.map.paint = {}; D.bgVer++; room.bgKey = ''; save(); renderPanel(); }
     else if (act === 'reset') {
-      if (!confirm('Remettre tout le bureau comme au départ (meubles, murs, sol, taille) ? Les objets ajoutés vont au rangement.')) return;
+      if (!confirm('Reset the whole office (furniture, walls, floor, size)? Added items go to storage.')) return;
       cancel();
       for (const a of c.added) { const { uid, x, y, ...rest } = a; c.stash.push(rest); }
       for (const w of c.wall) c.stash.push({ wall: true, kind: w.kind, ...(w.text ? { text: w.text } : {}), ...(w.color ? { color: w.color } : {}) });
@@ -1073,34 +1073,34 @@
     if (h) {
       const img = room ? (h.wall ? thumbWall(room, h.e) : thumb(room, h.it)) : '', name = h.wall ? wallName(h.e) : itemName(h.it);
       html = `<div class="deco-held"><img alt="" src="${img}"><div><b>${esc(name)}</b>
-        <p>${h.ok ? (h.wall ? 'Glisse-la sur le mur et clique pour l\'accrocher.' : 'Glisse-le où tu veux et clique pour le poser.') : 'Ça ne rentre pas ici : trouve une place verte.'}</p></div>
-        <div class="deco-actions">${h.ok ? '<button data-act="place">✓ Poser ici</button>' : ''}${!h.wall && canTurn(h.it) ? '<button data-act="turn">⟳ Tourner <kbd>T</kbd></button>' : ''}<button data-act="cancel">↩ Annuler <kbd>Échap</kbd></button>${h.isNew === 'catalog' ? '' : '<button data-act="store">📦 Ranger <kbd>R</kbd></button>'}</div></div>`;
+        <p>${h.ok ? (h.wall ? 'Drag it along the wall and click to hang it.' : 'Drag it where you want and click to place it.') : 'It does not fit here: find a green spot.'}</p></div>
+        <div class="deco-actions">${h.ok ? '<button data-act="place">✓ Place here</button>' : ''}${!h.wall && canTurn(h.it) ? '<button data-act="turn">⟳ Turn <kbd>T</kbd></button>' : ''}<button data-act="cancel">↩ Cancel <kbd>Esc</kbd></button>${h.isNew === 'catalog' ? '' : '<button data-act="store">📦 Store <kbd>R</kbd></button>'}</div></div>`;
     } else if (D.tab === 'move') {
       const hv = D.hover ? itemName(D.hover) : D.hoverWall ? wallName(D.hoverWall) : '';
-      html = `<div class="deco-help"><p><b>Clique</b> sur un meuble (ou une déco du mur) pour le prendre, puis clique là où tu veux le poser (ou glisse-le).
-        La place est <span class="ok">verte</span> quand il rentre, <span class="ko">rouge</span> quand il gêne.</p>
-        <p><kbd>T</kbd>, la molette ou ⟳ : tourner l'objet que tu tiens (Maj+T dans l'autre sens). <b>Clic droit</b> ou <kbd>R</kbd> : ranger ce qui est survolé. Les Claudes suivent : le café, le canapé ou le ping-pong vont avec leur meuble.</p>
+      html = `<div class="deco-help"><p><b>Click</b> a piece of furniture (or a wall decoration) to pick it up, then click where you want it (or drag it).
+        The spot is <span class="ok">green</span> when it fits, <span class="ko">red</span> when it does not.</p>
+        <p><kbd>T</kbd>, the wheel or ⟳: turn the item you are holding (Shift+T for the other way). <b>Right-click</b> ou <kbd>R</kbd> : store what is under the pointer. The Claudes follow: coffee, couch and ping-pong go with their furniture.</p>
         ${hv ? `<p class="deco-hover">👆 ${esc(hv)}</p>` : ''}
-        <div class="deco-actions"><button data-act="reset">♻ Tout remettre comme avant</button></div></div>`;
+        <div class="deco-actions"><button data-act="reset">♻ Reset everything</button></div></div>`;
     } else if (D.tab === 'catalog') {
       const list = catalogItems();
-      html = list.length && room ? `<p class="deco-count">${list.length} objet${list.length > 1 ? 's' : ''}</p><div class="deco-grid">${list.map(({ s, i }) => card(thumb(room, specOf(s.kind, s.color)), s.label, 'cat', i)).join('')}</div>` : '<p class="deco-empty">Aucun objet ne correspond.</p>';
+      html = list.length && room ? `<p class="deco-count">${list.length} objet${list.length > 1 ? 's' : ''}</p><div class="deco-grid">${list.map(({ s, i }) => card(thumb(room, specOf(s.kind, s.color)), s.label, 'cat', i)).join('')}</div>` : '<p class="deco-empty">No matching item.</p>';
     } else if (D.tab === 'wall') {
-      html = room ? `<p class="deco-count">${WOBJ.size} décos pour le mur du fond : un clic l'accroche à la place libre la plus proche. Le néon prend le texte et la couleur choisis au-dessus. Plus de mur : onglet Map, Largeur.</p><div class="deco-grid">${[...WOBJ.values()].map((d, i) => card(thumbWall(room, { kind: d.id, x: 0, z: 0, ...(d.neon ? { text: D.neonText, color: D.neonColor } : {}) }), d.neon ? 'Néon « ' + D.neonText + ' »' : d.name, 'wallcat', i)).join('')}</div>` : '';
+      html = room ? `<p class="deco-count">${WOBJ.size} decorations for the back wall: one click hangs it in the nearest free spot. The neon uses the text and color chosen above. Need more wall? Map tab, Width.</p><div class="deco-grid">${[...WOBJ.values()].map((d, i) => card(thumbWall(room, { kind: d.id, x: 0, z: 0, ...(d.neon ? { text: D.neonText, color: D.neonColor } : {}) }), d.neon ? 'Neon “' + D.neonText + '”' : d.name, 'wallcat', i)).join('')}</div>` : '';
     } else if (D.tab === 'map') {
       const m = c.map, ex = room ? D.extra(room) : { w: 0, d: 0 };
       html = `<div class="deco-map">
-        <h4>Sol de tout le bureau</h4><div class="deco-sws">${Object.entries(FLOORS).map(([k, f]) => swatch('floor', k, f.name, f.a, f.line || f.grout || f.b, (m.floor || 'carpet') === k)).join('')}</div>
-        <h4>Couleur des murs</h4><div class="deco-sws">${Object.entries(WALLS).map(([k, w]) => swatch('wallc', k, w.name, w.wall, w.base, (m.wall || 'lavender') === k)).join('')}</div>
-        <h4>Taille du bureau</h4>
-        <div class="deco-size"><label>Largeur <input type="range" min="0" max="240" step="8" value="${ex.w}" data-size="w"> <output id="deco-size-w">+${ex.w}</output></label>
-        <label>Profondeur <input type="range" min="0" max="120" step="8" value="${ex.d}" data-size="d"> <output id="deco-size-d">+${ex.d}</output></label></div>
-        <h4>Outils</h4>
-        <div class="deco-actions"><button data-act="tool" data-v="paint" class="${D.tool === 'paint' ? 'on' : ''}">🖌 Peindre des tuiles</button>
-          <button data-act="tool" data-v="seg" class="${D.tool === 'seg' ? 'on' : ''}">🧱 Tracer une cloison</button>
-          <button data-act="unpaint">🧽 Effacer la peinture</button></div>
-        ${D.tool === 'paint' ? `<p class="deco-tip">Choisis un sol puis clique ou glisse sur les tuiles. La gomme rend le sol de base.</p><div class="deco-sws">${Object.entries(FLOORS).map(([k, f]) => swatch('brush', k, f.name, f.a, f.line || f.grout || f.b, D.brush === k)).join('')}${swatch('brush', 'erase', 'Gomme', '#fbf6e4', '#e6d9b0', D.brush === 'erase')}</div>` : ''}
-        ${D.tool === 'seg' ? '<p class="deco-tip">Appuie, glisse puis relâche sur le sol pour tracer un muret droit. Les Claudes le contournent. Pour l\'enlever : onglet Déplacer, clic droit dessus.</p>' : ''}
+        <h4>Floor of the whole office</h4><div class="deco-sws">${Object.entries(FLOORS).map(([k, f]) => swatch('floor', k, f.name, f.a, f.line || f.grout || f.b, (m.floor || 'carpet') === k)).join('')}</div>
+        <h4>Wall color</h4><div class="deco-sws">${Object.entries(WALLS).map(([k, w]) => swatch('wallc', k, w.name, w.wall, w.base, (m.wall || 'lavender') === k)).join('')}</div>
+        <h4>Office size</h4>
+        <div class="deco-size"><label>Width <input type="range" min="0" max="240" step="8" value="${ex.w}" data-size="w"> <output id="deco-size-w">+${ex.w}</output></label>
+        <label>Depth <input type="range" min="0" max="120" step="8" value="${ex.d}" data-size="d"> <output id="deco-size-d">+${ex.d}</output></label></div>
+        <h4>Tools</h4>
+        <div class="deco-actions"><button data-act="tool" data-v="paint" class="${D.tool === 'paint' ? 'on' : ''}">🖌 Paint tiles</button>
+          <button data-act="tool" data-v="seg" class="${D.tool === 'seg' ? 'on' : ''}">🧱 Draw a wall</button>
+          <button data-act="unpaint">🧽 Erase the paint</button></div>
+        ${D.tool === 'paint' ? `<p class="deco-tip">Pick a floor, then click or drag over the tiles. The eraser brings back the base floor.</p><div class="deco-sws">${Object.entries(FLOORS).map(([k, f]) => swatch('brush', k, f.name, f.a, f.line || f.grout || f.b, D.brush === k)).join('')}${swatch('brush', 'erase', 'Eraser', '#fbf6e4', '#e6d9b0', D.brush === 'erase')}</div>` : ''}
+        ${D.tool === 'seg' ? '<p class="deco-tip">Press, drag and release on the floor to draw a straight low wall. The Claudes walk around it. To remove it: Move tab, right-click it.</p>' : ''}
       </div>`;
     } else {
       const items = room ? [...room.decoStored.map((it, i) => card(thumb(room, it), itemName(it), 'stored', i)), ...c.stash.map((s, i) => {
@@ -1108,11 +1108,11 @@
         const spec = specOf(s.kind, s.color, s.w, s.d, s.rot);
         return spec ? card(thumb(room, spec), itemName(makeItem(spec, '')), 'stash', i) : '';
       })] : [];
-      html = items.length ? `<div class="deco-grid">${items.join('')}</div>` : '<p class="deco-empty">Le rangement est vide. Clic droit sur un meuble ou une déco pour l\'y mettre.</p>';
+      html = items.length ? `<div class="deco-grid">${items.join('')}</div>` : '<p class="deco-empty">Storage is empty. Right-click a piece of furniture or a decoration to put it here.</p>';
     }
     if (body.dataset.html !== html) { body.innerHTML = html; body.dataset.html = html; }
     const st = $('deco-status');
-    st.textContent = D.status || (D.remote ? 'Les changements sont enregistrés pour tout le monde.' : 'Enregistré dans ce navigateur.');
+    st.textContent = D.status || (D.remote ? 'Changes are saved for everyone.' : 'Saved in this browser.');
     st.classList.toggle('bad', D.statusBad);
     $('deco-auth').classList.toggle('hidden', !D.needToken);
   }

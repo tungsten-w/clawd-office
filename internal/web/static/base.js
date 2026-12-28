@@ -24,7 +24,7 @@ class Stream {
       const dog = setInterval(() => { if (Date.now() - this.last > 35e3) this.ctl.abort(); }, 5e3);
       try {
         const res = await fetch(this.url, { headers: { 'X-Clawd-Token': token() }, cache: 'no-store', signal: this.ctl.signal });
-        if (res.status === 401) { this.close(); askToken(token() ? 'Jeton refusé.' : ''); return; }
+        if (res.status === 401) { this.close(); askToken(token() ? 'Token refused.' : ''); return; }
         if (!res.ok) throw new Error((await res.text()).trim());
         const rd = res.body.pipeThrough(new TextDecoderStream()).getReader();
         let buf = '';
@@ -56,5 +56,7 @@ class Stream {
 
 function api(url, method, body) {
   return fetch(url, { method, headers: { 'X-Clawd-Token': token(), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(12e3) })
-    .then((r) => { if (r.status === 401) askToken(token() ? 'Jeton refusé.' : ''); return r; });
+    .then((r) => { if (r.status === 401) askToken(token() ? 'Token refused.' : ''); return r; });
 }
+// How the server records what became of a proposal, in words for people.
+const STATUS = { 'adoptée': 'adopted', 'rejetée': 'rejected', 'remplacée': 'replaced' };

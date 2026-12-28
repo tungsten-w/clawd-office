@@ -50,7 +50,7 @@ func runInstallMCP(ctx context.Context, args []string) error {
 		fmt.Println("→", c[0])
 	}
 	if done == 0 {
-		return errors.New("ni claude ni codex sur cette machine")
+		return errors.New("neither claude nor codex on this machine")
 	}
 	path := filepath.Join(dir, "settings.json")
 	old, err := os.ReadFile(path)
@@ -78,7 +78,7 @@ func runInstallMCP(ctx context.Context, args []string) error {
 		}
 	}
 	fmt.Println("→", path)
-	fmt.Println("Les sessions ouvertes à partir de maintenant sont concernées.")
+	fmt.Println("It applies to the sessions opened from now on.")
 	return nil
 }
 
@@ -96,7 +96,7 @@ func editSettings(old []byte, self string, remove, allow bool) ([]byte, error) {
 	child := func(m map[string]any, k string) (map[string]any, error) {
 		v, ok := m[k].(map[string]any)
 		if !ok && m[k] != nil {
-			return nil, fmt.Errorf("%q n'a pas la forme attendue", k)
+			return nil, fmt.Errorf("%q does not have the expected shape", k)
 		}
 		if v == nil {
 			v = map[string]any{}
@@ -117,7 +117,7 @@ func editSettings(old []byte, self string, remove, allow bool) ([]byte, error) {
 	const event = "UserPromptSubmit"
 	list, ok := hooks[event].([]any)
 	if !ok && hooks[event] != nil {
-		return nil, fmt.Errorf("%q n'a pas la forme attendue", event)
+		return nil, fmt.Errorf("%q does not have the expected shape", event)
 	}
 	kept := []any{}
 	for _, e := range list {
@@ -138,7 +138,7 @@ func editSettings(old []byte, self string, remove, allow bool) ([]byte, error) {
 	}
 	rules, ok := perms["allow"].([]any)
 	if !ok && perms["allow"] != nil {
-		return nil, errors.New(`"permissions.allow" n'a pas la forme attendue`)
+		return nil, errors.New(`"permissions.allow" does not have the expected shape`)
 	}
 	keptRules := []any{}
 	for _, r := range rules {

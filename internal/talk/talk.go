@@ -79,7 +79,7 @@ func NewToken(path string) (string, error) {
 func SetToken(path, token string) (string, error) {
 	token = strings.TrimSpace(token)
 	if len(token) < 16 {
-		return "", errors.New("jeton trop court (16 caractères minimum)")
+		return "", errors.New("token too short (16 characters minimum)")
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", err

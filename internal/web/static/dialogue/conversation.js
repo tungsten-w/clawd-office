@@ -11,7 +11,7 @@ const baseName = (p) => String(p || '').replace(/\/+$/, '').split('/').pop() || 
 const dirName = (p) => { const s = String(p || ''); const i = s.lastIndexOf('/'); return i > 0 ? s.slice(0, i).replace(/^\/home\/[^/]+/, '~') : ''; };
 const hostOf = (u) => { try { return new URL(u).host; } catch (_) { return String(u || ''); } };
 const firstLine = (s, n = 110) => { const l = String(s || '').trim().split('\n')[0]; return l.length > n ? l.slice(0, n - 1) + '…' : l; };
-const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function inDuration(s) {
   if (!(s > 0)) return '';
   if (s < 90) return `${Math.round(s)} s`;
@@ -69,46 +69,46 @@ function explainCmd(cmd) {
   const file = args.length ? baseName(args[args.length - 1]) : '';
   const others = parts.slice(1).filter((x) => !/^(echo|printf|sleep|true|done|fi|then|do)\b/.test(x)).length;
   const say = (s) => s + (others ? ', etc.' : '');
-  if (/^(for|while|until|if|case)$/.test(prog)) return say('Lance une petite boucle shell');
+  if (/^(for|while|until|if|case)$/.test(prog)) return say('Run a small shell loop');
   switch (prog) {
-    case 'ls': case 'tree': return say(`Regarde le contenu de ${file || 'ce dossier'}`);
-    case 'cat': return say(out && /<</.test(p) ? `Écrit ${baseName(out[1])}` : `Lit ${file || 'un fichier'}`);
-    case 'head': case 'tail': case 'less': case 'more': case 'wc': return say(`Lit ${file || 'un fichier'}`);
-    case 'sed': return say(/\s-i/.test(p) ? `Modifie ${file}` : `Lit un passage de ${file || 'un fichier'}`);
-    case 'grep': case 'rg': case 'ag': return say('Cherche dans les fichiers');
-    case 'find': case 'fd': case 'locate': return say('Cherche des fichiers');
-    case 'git': return say(`Git : ${({ status: 'regarde l\'état', diff: 'regarde les changements', log: 'lit l\'historique', show: 'regarde un commit', add: 'prépare les fichiers', commit: 'enregistre un commit', push: 'envoie les commits', pull: 'récupère les commits', fetch: 'récupère les commits', checkout: 'change de branche', switch: 'change de branche', branch: 'gère les branches', stash: 'met de côté', rebase: 'rebase', merge: 'fusionne', clone: 'clone un dépôt', reset: 'annule des changements' })[args[0]] || args[0] || ''}`);
-    case 'gh': return say(`GitHub : ${args.slice(0, 2).join(' ')}`);
-    case 'npm': case 'pnpm': case 'yarn': case 'bun': return say(args[0] === 'install' || args[0] === 'i' || !args.length ? 'Installe les dépendances' : /^(test|t)$/.test(args[0]) ? 'Lance les tests' : `Lance ${prog} ${args.slice(0, 2).join(' ')}`);
-    case 'go': case 'cargo': return say(args[0] === 'test' ? 'Lance les tests' : args[0] === 'build' ? 'Compile le projet' : args[0] === 'run' ? 'Lance le programme' : `${prog} ${args[0] || ''}`);
-    case 'make': return say(`Lance make ${args[0] || ''}`.trim());
-    case 'pytest': return say('Lance les tests');
-    case 'python': case 'python3': case 'node': case 'bash': case 'sh': case 'deno': return say(/\s-c\s|\s-e\s|<</.test(p) ? `Lance un petit script ${prog === 'node' ? 'JS' : prog.startsWith('python') ? 'Python' : 'shell'}` : `Lance ${file || prog}`);
-    case 'curl': case 'wget': case 'http': { const u = p.match(/https?:\/\/[^\s'"]+/); return say(`Interroge ${u ? hostOf(u[0]) : 'un serveur'}`); }
-    case 'ssh': return say(`Se connecte à ${args[0] || 'une machine'}`);
-    case 'scp': case 'rsync': return say('Copie des fichiers vers une autre machine');
-    case 'mkdir': return say(`Crée le dossier ${file}`);
-    case 'cp': return say(`Copie ${args[0] ? baseName(args[0]) : 'des fichiers'}`);
-    case 'mv': return say(`Déplace ${args[0] ? baseName(args[0]) : 'des fichiers'}`);
-    case 'rm': return say(`Supprime ${file || 'des fichiers'}`);
-    case 'touch': return say(`Crée ${file}`);
-    case 'chmod': case 'chown': return say(`Change les droits de ${file}`);
-    case 'echo': case 'printf': return say(out ? `Écrit dans ${baseName(out[1])}` : 'Affiche un message');
-    case 'systemctl': case 'journalctl': case 'service': return say(prog === 'journalctl' ? 'Lit les journaux système' : `Service ${args[args.length - 1] || ''} : ${args[0] || ''}`);
-    case 'docker': case 'podman': return say(`Docker : ${args.slice(0, 2).join(' ')}`);
-    case 'tmux': return say('Pilote tmux');
-    case 'kill': case 'pkill': case 'killall': return say('Arrête un processus');
-    case 'ps': case 'pgrep': case 'top': case 'htop': return say('Regarde les processus');
-    case 'df': case 'du': case 'free': return say('Regarde l\'espace disque / mémoire');
-    case 'sleep': return say('Attend un peu');
-    case 'which': case 'type': case 'command': return say(`Vérifie que ${file} est installé`);
-    case 'diff': return say('Compare des fichiers');
-    case 'tar': case 'unzip': case 'zip': case 'gzip': return say('(Dé)compresse une archive');
-    case 'install': return say(`Installe ${file}`);
-    case 'jq': return say('Lit du JSON');
-    case 'apt': case 'apt-get': case 'pacman': case 'brew': case 'dnf': case 'pip': case 'pip3': return say(`Installe des paquets (${prog})`);
+    case 'ls': case 'tree': return say(`Look inside ${file || 'this folder'}`);
+    case 'cat': return say(out && /<</.test(p) ? `Write ${baseName(out[1])}` : `Read ${file || 'a file'}`);
+    case 'head': case 'tail': case 'less': case 'more': case 'wc': return say(`Read ${file || 'a file'}`);
+    case 'sed': return say(/\s-i/.test(p) ? `Edit ${file}` : `Read part of ${file || 'a file'}`);
+    case 'grep': case 'rg': case 'ag': return say('Search in files');
+    case 'find': case 'fd': case 'locate': return say('Search for files');
+    case 'git': return say(`Git: ${({ status: 'check the status', diff: 'look at the changes', log: 'read the history', show: 'look at a commit', add: 'stage files', commit: 'make a commit', push: 'push commits', pull: 'fetch commits', fetch: 'fetch commits', checkout: 'switch branch', switch: 'switch branch', branch: 'manage branches', stash: 'stash changes', rebase: 'rebase', merge: 'fusionne', clone: 'clone a repository', reset: 'undo changes' })[args[0]] || args[0] || ''}`);
+    case 'gh': return say(`GitHub: ${args.slice(0, 2).join(' ')}`);
+    case 'npm': case 'pnpm': case 'yarn': case 'bun': return say(args[0] === 'install' || args[0] === 'i' || !args.length ? 'Install dependencies' : /^(test|t)$/.test(args[0]) ? 'Run the tests' : `Run ${prog} ${args.slice(0, 2).join(' ')}`);
+    case 'go': case 'cargo': return say(args[0] === 'test' ? 'Run the tests' : args[0] === 'build' ? 'Build the project' : args[0] === 'run' ? 'Run the program' : `${prog} ${args[0] || ''}`);
+    case 'make': return say(`Run make ${args[0] || ''}`.trim());
+    case 'pytest': return say('Run the tests');
+    case 'python': case 'python3': case 'node': case 'bash': case 'sh': case 'deno': return say(/\s-c\s|\s-e\s|<</.test(p) ? `Run a small script ${prog === 'node' ? 'JS' : prog.startsWith('python') ? 'Python' : 'shell'}` : `Run ${file || prog}`);
+    case 'curl': case 'wget': case 'http': { const u = p.match(/https?:\/\/[^\s'"]+/); return say(`Query ${u ? hostOf(u[0]) : 'a server'}`); }
+    case 'ssh': return say(`Connect to ${args[0] || 'a machine'}`);
+    case 'scp': case 'rsync': return say('Copy files to another machine');
+    case 'mkdir': return say(`Create folder ${file}`);
+    case 'cp': return say(`Copy ${args[0] ? baseName(args[0]) : 'files'}`);
+    case 'mv': return say(`Move ${args[0] ? baseName(args[0]) : 'files'}`);
+    case 'rm': return say(`Delete ${file || 'files'}`);
+    case 'touch': return say(`Create ${file}`);
+    case 'chmod': case 'chown': return say(`Change permissions of ${file}`);
+    case 'echo': case 'printf': return say(out ? `Write to ${baseName(out[1])}` : 'Print a message');
+    case 'systemctl': case 'journalctl': case 'service': return say(prog === 'journalctl' ? 'Read the system logs' : `Service ${args[args.length - 1] || ''} : ${args[0] || ''}`);
+    case 'docker': case 'podman': return say(`Docker: ${args.slice(0, 2).join(' ')}`);
+    case 'tmux': return say('Drive tmux');
+    case 'kill': case 'pkill': case 'killall': return say('Stop a process');
+    case 'ps': case 'pgrep': case 'top': case 'htop': return say('Look at processes');
+    case 'df': case 'du': case 'free': return say('Check disk / memory space');
+    case 'sleep': return say('Wait a bit');
+    case 'which': case 'type': case 'command': return say(`Check that ${file} is installed`);
+    case 'diff': return say('Compare files');
+    case 'tar': case 'unzip': case 'zip': case 'gzip': return say('Pack or unpack an archive');
+    case 'install': return say(`Install ${file}`);
+    case 'jq': return say('Read JSON');
+    case 'apt': case 'apt-get': case 'pacman': case 'brew': case 'dnf': case 'pip': case 'pip3': return say(`Install packages (${prog})`);
   }
-  return say(`Lance ${prog}`);
+  return say(`Run ${prog}`);
 }
 // Older daemons send "!" shell commands as raw user text.
 function normalizeMsgs(msgs) {
@@ -135,32 +135,32 @@ function describeTool(m) {
       return { icon: '⌨️', title: i.description || explainCmd(cmd), detail: cmd, kind: 'cmd', bg: !!i.run_in_background };
     }
     case 'Read': {
-      const range = i.offset ? ` · lignes ${i.offset}–${i.offset + (i.limit || 0)}` : '';
-      return { icon: '📖', title: `Lit ${baseName(file)}${range}`, where: dirName(file), kind: 'read' };
+      const range = i.offset ? ` · lines ${i.offset}–${i.offset + (i.limit || 0)}` : '';
+      return { icon: '📖', title: `Read ${baseName(file)}${range}`, where: dirName(file), kind: 'read' };
     }
     case 'Edit': {
-      const d = i.new_string_lines != null ? ` (${i.old_string_lines} → ${i.new_string_lines} ligne${i.new_string_lines > 1 ? 's' : ''})` : '';
-      return { icon: '✏️', title: `Modifie ${baseName(file)}${d}`, where: dirName(file), kind: 'edit' };
+      const d = i.new_string_lines != null ? ` (${i.old_string_lines} → ${i.new_string_lines} line${i.new_string_lines > 1 ? 's' : ''})` : '';
+      return { icon: '✏️', title: `Edit ${baseName(file)}${d}`, where: dirName(file), kind: 'edit' };
     }
-    case 'MultiEdit': return { icon: '✏️', title: `Modifie ${baseName(file)}${i.edits ? ` (${plural(i.edits, 'retouche', 'retouches')})` : ''}`, where: dirName(file), kind: 'edit' };
-    case 'Write': return { icon: '📝', title: `Écrit ${baseName(file)}${i.content_lines ? ` (${i.content_lines} lignes)` : ''}`, where: dirName(file), kind: 'edit' };
-    case 'NotebookEdit': return { icon: '📓', title: `Modifie le notebook ${baseName(file)}`, where: dirName(file), kind: 'edit' };
-    case 'Grep': return { icon: '🔎', title: `Cherche « ${i.pattern || raw} »${i.path ? ' dans ' + baseName(i.path) : ''}${i.glob ? ' (' + i.glob + ')' : ''}`, kind: 'read' };
-    case 'Glob': return { icon: '🗂️', title: `Cherche les fichiers ${i.pattern || raw}${i.path ? ' dans ' + baseName(i.path) : ''}`, kind: 'read' };
-    case 'WebSearch': return { icon: '🌐', title: `Cherche sur le web : « ${i.query || raw} »`, kind: 'web' };
-    case 'WebFetch': return { icon: '🌐', title: `Lit la page ${hostOf(i.url || raw)}`, detail: i.url || raw, kind: 'web' };
-    case 'Agent': case 'Task': return { icon: '🤖', title: `Confie une tâche à un sous-agent : ${i.description || firstLine(i.prompt || raw, 80)}`, detail: i.prompt, kind: 'agent' };
-    case 'TodoWrite': return { icon: '📋', title: 'Met à jour sa liste de tâches', todos: i.todos, kind: 'plan' };
-    case 'AskUserQuestion': return { icon: '❓', title: `Te pose une question : ${i.question || ''}`, kind: 'plan' };
-    case 'ExitPlanMode': return { icon: '📐', title: 'Te propose un plan', detail: i.plan, kind: 'plan' };
-    case 'EnterPlanMode': return { icon: '📐', title: 'Prépare un plan avant d\'agir', kind: 'plan' };
-    case 'Skill': return { icon: '🧩', title: `Utilise le savoir-faire « ${i.skill || raw} »`, kind: 'other' };
-    case 'ScheduleWakeup': return { icon: '⏰', title: `Se remet en veille${i.delaySeconds ? ', réveil dans ' + inDuration(i.delaySeconds) : ''}`, where: i.reason, kind: 'other' };
-    case 'ToolSearch': return { icon: '🧰', title: 'Sort de nouveaux outils', kind: 'other' };
-    case 'BashOutput': case 'TaskOutput': case 'Monitor': return { icon: '👀', title: 'Surveille une tâche en arrière-plan', kind: 'cmd' };
-    case 'KillShell': case 'KillBash': case 'TaskStop': return { icon: '🛑', title: 'Arrête une tâche en arrière-plan', kind: 'cmd' };
-    case 'Artifact': return { icon: '🖼️', title: 'Publie une page', kind: 'other' };
-    case 'SendMessage': return { icon: '✉️', title: `Écrit à ${i.to || 'un autre agent'}`, kind: 'agent' };
+    case 'MultiEdit': return { icon: '✏️', title: `Edit ${baseName(file)}${i.edits ? ` (${plural(i.edits, 'edit', 'edits')})` : ''}`, where: dirName(file), kind: 'edit' };
+    case 'Write': return { icon: '📝', title: `Write ${baseName(file)}${i.content_lines ? ` (${i.content_lines} lines)` : ''}`, where: dirName(file), kind: 'edit' };
+    case 'NotebookEdit': return { icon: '📓', title: `Edit notebook ${baseName(file)}`, where: dirName(file), kind: 'edit' };
+    case 'Grep': return { icon: '🔎', title: `Search “${i.pattern || raw}”${i.path ? ' in ' + baseName(i.path) : ''}${i.glob ? ' (' + i.glob + ')' : ''}`, kind: 'read' };
+    case 'Glob': return { icon: '🗂️', title: `Find files ${i.pattern || raw}${i.path ? ' in ' + baseName(i.path) : ''}`, kind: 'read' };
+    case 'WebSearch': return { icon: '🌐', title: `Search the web: “${i.query || raw}”`, kind: 'web' };
+    case 'WebFetch': return { icon: '🌐', title: `Read page ${hostOf(i.url || raw)}`, detail: i.url || raw, kind: 'web' };
+    case 'Agent': case 'Task': return { icon: '🤖', title: `Give a task to a subagent: ${i.description || firstLine(i.prompt || raw, 80)}`, detail: i.prompt, kind: 'agent' };
+    case 'TodoWrite': return { icon: '📋', title: 'Update its to-do list', todos: i.todos, kind: 'plan' };
+    case 'AskUserQuestion': return { icon: '❓', title: `Asks you a question: ${i.question || ''}`, kind: 'plan' };
+    case 'ExitPlanMode': return { icon: '📐', title: 'Suggests a plan to you', detail: i.plan, kind: 'plan' };
+    case 'EnterPlanMode': return { icon: '📐', title: 'Plan before acting', kind: 'plan' };
+    case 'Skill': return { icon: '🧩', title: `Use the skill “${i.skill || raw}”`, kind: 'other' };
+    case 'ScheduleWakeup': return { icon: '⏰', title: `Go back to sleep${i.delaySeconds ? ', wake-up in ' + inDuration(i.delaySeconds) : ''}`, where: i.reason, kind: 'other' };
+    case 'ToolSearch': return { icon: '🧰', title: 'Load new tools', kind: 'other' };
+    case 'BashOutput': case 'TaskOutput': case 'Monitor': return { icon: '👀', title: 'Watch a background task', kind: 'cmd' };
+    case 'KillShell': case 'KillBash': case 'TaskStop': return { icon: '🛑', title: 'Stop a background task', kind: 'cmd' };
+    case 'Artifact': return { icon: '🖼️', title: 'Publish a page', kind: 'other' };
+    case 'SendMessage': return { icon: '✉️', title: `Write to ${i.to || 'another agent'}`, kind: 'agent' };
   }
   const mcp = n.match(/^mcp__(.+?)__(.+)$/);
   if (mcp) {
@@ -168,25 +168,25 @@ function describeTool(m) {
     const arg = Object.entries(i).find(([, v]) => typeof v === 'string' && v && v.length < 120);
     return { icon: '🔌', title: `${srv} · ${what}${arg ? ' : ' + arg[1] : ''}`, kind: 'other' };
   }
-  return { icon: '⚙️', title: n || 'Outil', detail: raw, kind: 'other' };
+  return { icon: '⚙️', title: n || 'Tool', detail: raw, kind: 'other' };
 }
-const KIND_WORDS = { read: ['lecture', 'lectures'], edit: ['modif', 'modifs'], cmd: ['commande', 'commandes'], web: ['recherche web', 'recherches web'], agent: ['sous-agent', 'sous-agents'], plan: ['plan', 'plans'], other: ['autre', 'autres'] };
+const KIND_WORDS = { read: ['read', 'reads'], edit: ['edit', 'edits'], cmd: ['command', 'commands'], web: ['web search', 'web searches'], agent: ['subagent', 'subagents'], plan: ['plan', 'plans'], other: ['other', 'others'] };
 function groupSummary(steps) {
   const c = {};
   for (const s of steps) c[s.d.kind] = (c[s.d.kind] || 0) + 1;
   const parts = Object.keys(KIND_WORDS).filter((k) => c[k]).map((k) => plural(c[k], ...KIND_WORDS[k]));
   const errs = steps.filter((s) => s.res && s.res.error).length;
-  return parts.join(' · ') + (errs ? ` · <span class="bad">${plural(errs, 'échec', 'échecs')}</span>` : '');
+  return parts.join(' · ') + (errs ? ` · <span class="bad">${plural(errs, 'failure', 'failures')}</span>` : '');
 }
-function hhmm(t) { return t ? new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''; }
+function hhmm(t) { return t ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''; }
 function renderStep(s, live) {
   const d = s.d, r = s.res;
-  const status = r ? (r.error ? '<span class="st bad" title="échec">✗</span>' : '<span class="st ok" title="fait">✓</span>')
-    : live ? '<span class="st run" title="en cours">⏳</span>' : '<span class="st" title="pas de résultat">·</span>';
+  const status = r ? (r.error ? '<span class="st bad" title="failure">✗</span>' : '<span class="st ok" title="fait">✓</span>')
+    : live ? '<span class="st run" title="running">⏳</span>' : '<span class="st" title="no result">·</span>';
   const errLine = r && r.error ? `<div class="step-err">${esc(firstLine(r.text, 160))}</div>` : '';
   const todos = d.todos && d.todos.length ? `<ul class="todos">${d.todos.map((x) => `<li class="${esc(x.status)}">${x.status === 'completed' ? '☑' : x.status === 'in_progress' ? '▶' : '☐'} ${esc(x.content)}</li>`).join('')}</ul>` : '';
   const more = [s.diff || '', d.detail ? `<pre class="cmd">${esc(d.detail)}</pre>` : '', r && r.text ? `<pre class="out${r.error ? ' bad' : ''}">${esc(r.text)}</pre>` : ''].join('');
-  const head = `${status}<span class="ic">${d.icon}</span><span class="tt">${esc(d.title)}${d.bg ? ' <i>(en fond)</i>' : ''}${d.where ? ` <span class="where">${esc(d.where)}</span>` : ''}</span>`;
+  const head = `${status}<span class="ic">${d.icon}</span><span class="tt">${esc(d.title)}${d.bg ? ' <i>(background)</i>' : ''}${d.where ? ` <span class="where">${esc(d.where)}</span>` : ''}</span>`;
   const body = errLine + todos;
   // The error line and the to-do list stay visible; command and output fold.
   if (!more) return `<div class="step">${head}</div>${body}`;
@@ -204,7 +204,7 @@ function renderConversation(msgs, live, who) {
     const running = isLast && live && steps.some((s) => !s.res);
     const list = steps.map((s, i) => renderStep(s, running && i === n - 1)).join('');
     if (n <= 3 || isLast) out.push(`<div class="steps">${list}</div>`);
-    else out.push(`<details class="steps folded" data-k="${esc(k)}"><summary><span class="ic">🛠️</span> ${n} étapes — ${groupSummary(steps)} <span class="last">dernière : ${esc(steps[n - 1].d.title)}</span></summary>${list}</details>`);
+    else out.push(`<details class="steps folded" data-k="${esc(k)}"><summary><span class="ic">🛠️</span> ${n} steps — ${groupSummary(steps)} <span class="last">last: ${esc(steps[n - 1].d.title)}</span></summary>${list}</details>`);
     group = null;
   };
   msgs.forEach((m, idx) => {
@@ -221,17 +221,17 @@ function renderConversation(msgs, live, who) {
     }
     flush(false);
     if (shellCmd) { out.push(renderStep(shellCmd, false)); shellCmd = null; }
-    if (m.role === 'shell') { shellCmd = { id: 'sh' + idx, d: { icon: '💲', title: 'Tu as tapé dans son terminal : ' + firstLine(m.text, 90), detail: m.text, kind: 'cmd' } }; return; }
+    if (m.role === 'shell') { shellCmd = { id: 'sh' + idx, d: { icon: '💲', title: 'You typed in its terminal: ' + firstLine(m.text, 90), detail: m.text, kind: 'cmd' } }; return; }
     if (m.role === 'output') { out.push(`<pre class="output${m.error ? ' bad' : ''}">${esc(m.text)}</pre>`); return; }
-    if (m.role === 'compact') { out.push(`<details class="compact"><summary>🗜️ Conversation résumée pour libérer de la mémoire</summary><div class="md">${miniMd(m.text)}</div></details>`); return; }
+    if (m.role === 'compact') { out.push(`<details class="compact"><summary>🗜️ Conversation summarized to free memory</summary><div class="md">${miniMd(m.text)}</div></details>`); return; }
     if (m.role === 'out') { out.push(m.html); return; }
     if (m.role === 'user') {
       const txt = m.text || '';
-      if (txt === '⏹ interrompu') { out.push('<div class="sep stop"><span>⏹ interrompu</span></div>'); return; }
+      if (txt === '⏹ interrupted') { out.push('<div class="sep stop"><span>⏹ interrupted</span></div>'); return; }
       const again = seenPrompts.has(txt); seenPrompts.add(txt);
-      if (again && txt.length > 60) { out.push(`<div class="msg user again" title="${hhmm(m.time)}">⟳ ${esc(firstLine(txt, 60))} <span class="where">(même consigne, relancée)</span></div>`); return; }
+      if (again && txt.length > 60) { out.push(`<div class="msg user again" title="${hhmm(m.time)}">⟳ ${esc(firstLine(txt, 60))} <span class="where">(same prompt, sent again)</span></div>`); return; }
       const long = txt.length > 400;
-      out.push(`<div class="msg user"><div class="who">Toi · ${hhmm(m.time)}</div>${long ? `<details><summary>${esc(firstLine(txt, 140))}</summary><div class="md">${miniMd(txt)}</div></details>` : `<div class="md">${miniMd(txt)}</div>`}</div>`);
+      out.push(`<div class="msg user"><div class="who">You · ${hhmm(m.time)}</div>${long ? `<details><summary>${esc(firstLine(txt, 140))}</summary><div class="md">${miniMd(txt)}</div></details>` : `<div class="md">${miniMd(txt)}</div>`}</div>`);
       return;
     }
     if (m.role === 'assistant') out.push(`<div class="msg assistant"><div class="who">${esc(who)} · ${hhmm(m.time)}</div><div class="md">${miniMd(m.text)}</div></div>`);

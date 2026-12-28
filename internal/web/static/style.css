@@ -203,7 +203,7 @@ dd button.talk-open:hover { background: var(--accent); color: var(--bg); }
 .talk-form button { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; padding: 3px 14px; }
 @media (max-width: 700px) { .talk { right: 8px; left: 8px; width: auto; top: 56px; bottom: 8px; } }
 
-/* La légende de Clawd I, par-dessus le tableau zoomé. */
+/* The legend of Clawd I, over the zoomed painting. */
 .room { position: relative; }
 .lore { position: absolute; right: 14px; width: min(440px, calc(100% - 28px)); opacity: 0; pointer-events: none;
   background: rgba(22, 17, 10, 0.95); border: 2px solid #d4a93a; outline: 1px solid rgba(212, 169, 58, 0.35); outline-offset: -7px;
@@ -217,7 +217,7 @@ dd button.talk-open:hover { background: var(--accent); color: var(--bg); }
 .lore-dots span.now { background: linear-gradient(90deg, #f5d77e calc(var(--k, 0) * 100%), #4a3f2a 0); }
 @media (max-width: 640px) { .lore { padding: 12px 14px; } .lore h3 { font-size: 18px; } .lore-body p { font-size: 15px; } }
 
-/* ── Bureau / Déco tabs ── */
+/* ── Office / Decor tabs ── */
 .modes { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px; gap: 2px; }
 .modes button, .modes a { font: inherit; color: var(--dim); background: none; border: 0; border-radius: 999px; padding: 3px 12px; cursor: pointer; }
 .modes button:hover, .modes a:hover { color: var(--text); }
@@ -228,7 +228,7 @@ dd button.talk-open:hover { background: var(--accent); color: var(--bg); }
 body.deco-on .room { outline: 3px solid #6cbf73; outline-offset: -1px; }
 body.deco-on .layout { padding-bottom: 250px; }
 
-/* ── déco panel: warm cream card, rounded, leafy green ── */
+/* ── decor panel: warm cream card, rounded, leafy green ── */
 .deco {
   --cream: #fbf6e4; --cream-2: #f3ead0; --bark: #5b4426; --leaf: #6cbf73; --leaf-d: #4f9a5a;
   position: fixed; z-index: 40; left: 50%; bottom: 14px; transform: translateX(-50%);

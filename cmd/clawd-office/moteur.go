@@ -25,7 +25,7 @@ var swarmName = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}._-]{0,39}$`)
 // sandbox (read-only home) and its restarts must not reach the sessions.
 func launchEngine(base, swarm string) error {
 	if !swarmName.MatchString(swarm) {
-		return errors.New("nom refusé")
+		return errors.New("name refused")
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -70,7 +70,7 @@ type engine struct {
 // decides nothing: the office says whose turn it is.
 func runEngine(ctx context.Context, swarm string) error {
 	if !swarmName.MatchString(swarm) {
-		return errors.New("nom refusé")
+		return errors.New("name refused")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -106,7 +106,7 @@ func runEngine(ctx context.Context, swarm string) error {
 		case wait > 0:
 			ask.Why = "limite d'usage atteinte : reprise vers " + rest.Format("15:04")
 		case free < needFree:
-			ask.Why = "plus assez de mémoire libre sur la machine : ça reprendra tout seul"
+			ask.Why = "not enough free memory on the machine: it will go on by itself"
 		default:
 			ask.Free = 1 // one at a time: the next look at the memory counts it
 		}
@@ -166,7 +166,7 @@ func (e *engine) start(ctx context.Context, t office.Turn) {
 		x := e.turn(ctx, t)
 		x.SID = t.SID
 		if x.Error != "" {
-			log.Printf("%s : %s", t.Name, x.Error)
+			log.Printf("%s: %s", t.Name, x.Error)
 		}
 		e.ended <- x
 	}()
@@ -220,7 +220,7 @@ func readTurn(out []byte, errs string, err error) (x office.Ended) {
 		x.Error = strings.TrimSpace(errs)
 	}
 	if x.Error == "" && (err != nil || bad || res.Error) {
-		x.Error = "claude s'est arrêté sans réponse"
+		x.Error = "claude stopped without an answer"
 	}
 	l := strings.ToLower(x.Error)
 	x.Limit = strings.Contains(l, "limit") && (strings.Contains(l, "usage") || strings.Contains(l, "hit your") || strings.Contains(l, "reached") || strings.Contains(l, "rate"))

@@ -145,13 +145,13 @@ var stateInfo = map[claudestate.State]struct {
 	label, icon string
 	color       lipgloss.Color
 }{
-	claudestate.Working:    {"travaille", "⚙", "#f0a35e"},
-	claudestate.Thinking:   {"réfléchit", "…", "#c79bd8"},
-	claudestate.Delegating: {"délègue", "⇉", "#88c0d0"},
-	claudestate.Waiting:    {"attend input", "?", "#ebcb8b"},
-	claudestate.Idle:       {"dispo", "☕", "#a3be8c"},
-	claudestate.Sleeping:   {"inactif", "z", "#6c7488"},
-	claudestate.Error:      {"erreur", "!", "#e06c75"},
+	claudestate.Working:    {"working", "⚙", "#f0a35e"},
+	claudestate.Thinking:   {"thinking", "…", "#c79bd8"},
+	claudestate.Delegating: {"delegating", "⇉", "#88c0d0"},
+	claudestate.Waiting:    {"needs input", "?", "#ebcb8b"},
+	claudestate.Idle:       {"idle", "☕", "#a3be8c"},
+	claudestate.Sleeping:   {"asleep", "z", "#6c7488"},
+	claudestate.Error:      {"error", "!", "#e06c75"},
 }
 
 // StateLabel is the French label for a state (also used by --plain).
@@ -183,15 +183,15 @@ func (m *Model) View() string {
 		lines = append(lines, "")
 	}
 	if online == 0 && !m.showOffline {
-		lines = append(lines, lipgloss.NewStyle().Foreground(dimHex).Render("  Aucun daemon joignable pour l'instant… (o : afficher les machines hors ligne)"))
+		lines = append(lines, lipgloss.NewStyle().Foreground(dimHex).Render("  No daemon reachable for now… (o: show offline machines)"))
 	}
 
 	header := lipgloss.NewStyle().Bold(true).Foreground(textHex).Render(" clawd-office") +
-		lipgloss.NewStyle().Foreground(dimHex).Render(fmt.Sprintf("  ·  %d machine(s) en ligne  ·  %d agent(s)  ·  %s", online, agents, m.now.Format("15:04:05")))
+		lipgloss.NewStyle().Foreground(dimHex).Render(fmt.Sprintf("  ·  %d machine(s) online  ·  %d agent(s)  ·  %s", online, agents, m.now.Format("15:04:05")))
 	header = ansi.Truncate(header, m.width, "…")
-	foot := " q quitter · ↑↓ défiler · o hors ligne"
+	foot := " q quit · ↑↓ scroll · o offline"
 	if len(offline) > 0 {
-		foot += "  ·  hors ligne : " + strings.Join(offline, ", ")
+		foot += "  ·  offline: " + strings.Join(offline, ", ")
 	}
 	footer := lipgloss.NewStyle().Foreground(dimHex).Render(ansi.Truncate(foot, m.width, "…"))
 
@@ -232,7 +232,7 @@ func (m *Model) room(r *Room) []string {
 	case !r.Seen:
 		right = "connexion…"
 	default:
-		right = "hors ligne"
+		right = "offline"
 	}
 	b := lipgloss.NewStyle().Foreground(borderHex)
 	t := " " + lipgloss.NewStyle().Bold(true).Foreground(textHex).Render(title) + lipgloss.NewStyle().Foreground(dimHex).Render(" "+sub) + " "
@@ -250,13 +250,13 @@ func (m *Model) room(r *Room) []string {
 		out = append(out, wrap(l))
 	}
 	if !r.Online {
-		msg := "  daemon injoignable"
+		msg := "  daemon unreachable"
 		if r.Err != "" {
 			msg += " — " + r.Err
 		}
 		out = append(out, wrap(floorLine(ansi.Truncate(lipgloss.NewStyle().Foreground(dimHex).Background(floorHex).Render(msg), inner, "…"), inner)))
 	} else if len(r.Snapshot.Agents) == 0 {
-		out = append(out, wrap(floorLine(lipgloss.NewStyle().Foreground(dimHex).Background(floorHex).Render("  bureau vide — aucune session active"), inner)))
+		out = append(out, wrap(floorLine(lipgloss.NewStyle().Foreground(dimHex).Background(floorHex).Render("  empty office — no active session"), inner)))
 	} else {
 		for _, row := range m.agentRows(r, inner) {
 			out = append(out, wrap(row))

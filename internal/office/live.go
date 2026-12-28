@@ -160,7 +160,7 @@ func (f *feed) line(l []byte, name string) {
 				json.Unmarshal(p.Input, &c.in)
 				f.calls[p.ID] = c
 				if n == "lire" || n == "essaim_voir" {
-					add(i, Event{Kind: evTool, Tone: "ecoute", Text: map[string]string{"lire": "écoute les autres", "essaim_voir": "regarde où en est l'essaim"}[n]})
+					add(i, Event{Kind: evTool, Tone: "ecoute", Text: map[string]string{"lire": "listens to the others", "essaim_voir": "checks on the swarm"}[n]})
 				}
 				continue
 			}
@@ -202,18 +202,18 @@ func gesture(name string, input json.RawMessage) (kind, text string) {
 	}
 	switch name {
 	case "Read":
-		return "lit", "lit " + base
+		return "lit", "reads " + base
 	case "Write":
-		return "ecrit", "écrit " + base
+		return "ecrit", "writes " + base
 	case "Edit", "NotebookEdit":
-		return "ecrit", "corrige " + base
+		return "ecrit", "edits " + base
 	case "Glob", "Grep":
-		return "cherche", "cherche " + short(in.Pattern, 60)
+		return "cherche", "searches " + short(in.Pattern, 60)
 	case "WebSearch":
-		return "web", "cherche sur le web : " + short(in.Query, 80)
+		return "web", "searches the web: " + short(in.Query, 80)
 	case "WebFetch":
 		u, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(in.URL, "https://"), "http://"), "/")
-		return "web", "visite " + short(u, 60)
+		return "web", "visits " + short(u, 60)
 	case "Bash":
 		if in.Desc == "" {
 			in.Desc = in.Command

@@ -242,11 +242,11 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxUpload))
 	if err != nil {
-		http.Error(w, "fichier trop gros (20 Mo au plus)", http.StatusRequestEntityTooLarge)
+		http.Error(w, "file too big (20 MB at most)", http.StatusRequestEntityTooLarge)
 		return
 	}
 	if len(data) == 0 {
-		http.Error(w, "fichier vide", http.StatusBadRequest)
+		http.Error(w, "empty file", http.StatusBadRequest)
 		return
 	}
 	dir := filepath.Join(filepath.Dir(s.TokenPath), "uploads")
@@ -299,7 +299,7 @@ func (s *Service) mode(ctx context.Context, socket, pane string) (string, error)
 	return parseMode(string(out)), nil
 }
 
-var errNoMode = errors.New("ce mode n'est pas proposé dans cette session")
+var errNoMode = errors.New("this mode is not offered in this session")
 
 // setMode presses Shift+Tab until the mode is the wanted one.
 func (s *Service) setMode(ctx context.Context, socket, pane, want string) error {
@@ -387,14 +387,14 @@ func (s *Service) newSession(w http.ResponseWriter, r *http.Request) {
 		req.Cwd = filepath.Join(home, req.Cwd[1:])
 	}
 	if st, err := os.Stat(req.Cwd); err != nil || !st.IsDir() || !filepath.IsAbs(req.Cwd) {
-		http.Error(w, "ce dossier n'existe pas sur cette machine", http.StatusBadRequest)
+		http.Error(w, "this folder does not exist on this machine", http.StatusBadRequest)
 		return
 	}
 	bin, err := exec.LookPath("claude")
 	if err != nil {
 		bin = filepath.Join(home, ".local", "bin", "claude")
 		if _, err := os.Stat(bin); err != nil {
-			http.Error(w, "claude n'est pas installé sur cette machine", http.StatusConflict)
+			http.Error(w, "claude is not installed on this machine", http.StatusConflict)
 			return
 		}
 	}

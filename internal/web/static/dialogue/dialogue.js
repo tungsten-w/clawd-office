@@ -4,8 +4,8 @@
 // their own; a message is kept in this browser until the server has it, then
 // in the server's outbox until its agent can take it.
 const STATE = {
-  waiting: ['attend ta réponse', '--waiting'], working: ['travaille', '--working'], thinking: ['réfléchit', '--thinking'],
-  delegating: ['délègue', '--delegating'], error: ['erreur', '--error'], idle: ['disponible', '--idle'], sleeping: ['inactif', '--sleeping'],
+  waiting: ['needs your answer', '--waiting'], working: ['working', '--working'], thinking: ['thinking', '--thinking'],
+  delegating: ['delegating', '--delegating'], error: ['error', '--error'], idle: ['idle', '--idle'], sleeping: ['asleep', '--sleeping'],
 };
 const BUSY = new Set(['working', 'thinking', 'delegating']);
 
@@ -56,7 +56,7 @@ function markSeen() {
 }
 function ago(t) {
   const s = Math.max(0, (Date.now() - Date.parse(t)) / 1e3);
-  return !(s >= 0) ? '' : s < 60 ? 'maintenant' : s < 3600 ? `${Math.floor(s / 60)} min` : s < 172800 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 86400)} j`;
+  return !(s >= 0) ? '' : s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min` : s < 172800 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 86400)} d`;
 }
 function clawd(a) {
   const c = a.provider === 'codex' ? '#7f9cf5' : '#d77757';
@@ -71,14 +71,14 @@ function groupAgents(all) {
   all = [...all].sort((x, y) => (RANK[x.state] ?? 3) - (RANK[y.state] ?? 3) || time(y) - time(x) || x.key.localeCompare(y.key));
   const count = (l) => `<em>${l.length}</em>`;
   const waits = (a) => !isBoss(a) && !a.offline && a.state === 'waiting';
-  const out = [['Chef', all.filter(isBoss)]];
-  const asking = all.filter(waits); out.push([`Attend ta réponse ${count(asking)}`, asking]);
+  const out = [['Boss', all.filter(isBoss)]];
+  const asking = all.filter(waits); out.push([`Needs your answer ${count(asking)}`, asking]);
   const rest = all.filter((a) => !isBoss(a) && !waits(a));
   const self = lastMesh?.machines.find((m) => m.self)?.name;
-  const names = [...new Set(rest.map((a) => a.machine))].sort((x, y) => (y === self) - (x === self) || x.localeCompare(y, 'fr'));
+  const names = [...new Set(rest.map((a) => a.machine))].sort((x, y) => (y === self) - (x === self) || x.localeCompare(y, 'en'));
   for (const off of [false, true]) for (const n of names) {
     const l = rest.filter((a) => a.machine === n && !!a.offline === off);
-    if (l.length) out.push([`${badge(n)} ${off ? 'hors ligne ' : ''}${count(l)}`, l]);
+    if (l.length) out.push([`${badge(n)} ${off ? 'offline ' : ''}${count(l)}`, l]);
   }
   return out.filter(([, l]) => l.length);
 }
@@ -90,15 +90,15 @@ function renderList() {
   for (const [title, g] of groupAgents(shown)) {
     html += `<h2>${title}</h2>`;
     for (const a of g) {
-      const [label, color] = a.offline ? ['hors ligne', '--sleeping'] : STATE[a.state] || STATE.idle;
+      const [label, color] = a.offline ? ['offline', '--sleeping'] : STATE[a.state] || STATE.idle;
       const wait = localBox.filter((m) => m.key === a.key).length;
       const role = isBoss(a) ? '' : a.label?.role && a.label.role !== nameOf(a) ? ' · ' + esc(a.label.role) : '';
       html += `<a href="#${esc(a.key)}" class="agent${isBoss(a) ? ' boss' : ''}${a.key === current ? ' on' : ''}${unread(a) ? ' unread' : ''}"${a.key === current ? ' aria-current="page"' : ''}>${clawd(a)}
-        <span class="l1"><b>${esc(nameOf(a))}</b>${isBoss(a) ? '<span class="chef">Chef</span>' : ''}<time>${ago(a.since)}</time></span>
-        <span class="l2">${badge(a.machine)} <i style="background:var(${color})"></i>${label}${role}${wait ? ` · ${wait} à envoyer` : ''}</span></a>`;
+        <span class="l1"><b>${esc(nameOf(a))}</b>${isBoss(a) ? '<span class="chef">Boss</span>' : ''}<time>${ago(a.since)}</time></span>
+        <span class="l2">${badge(a.machine)} <i style="background:var(${color})"></i>${label}${role}${wait ? ` · ${wait} to send` : ''}</span></a>`;
     }
   }
-  if (!html) html = `<p class="none">${!meshReady ? 'Chargement…' : q ? 'Aucun agent ne correspond.' : 'Aucune session Claude Code ou Codex ouverte.'}</p>`;
+  if (!html) html = `<p class="none">${!meshReady ? 'Loading…' : q ? 'No matching agent.' : 'No Claude Code or Codex session is open.'}</p>`;
   if ($('agents').dataset.html !== html) {
     const f = document.activeElement?.closest?.('.agent')?.getAttribute('href');
     $('agents').innerHTML = html; $('agents').dataset.html = html;
@@ -120,7 +120,7 @@ function route() {
   const team = k === 'equipe', village = /^village:(.+)$/.exec(k)?.[1] || ''; showTeam(team); showCouncil(village);
   document.body.classList.toggle('open', !!current || team || !!village); document.body.classList.toggle('wide', !!village);
   $('empty').hidden = !!current || team || !!village; $('thread').hidden = !current;
-  $('body').innerHTML = '<p class="note">Chargement…</p>'; delete $('body').dataset.html;
+  $('body').innerHTML = '<p class="note">Loading…</p>'; delete $('body').dataset.html;
   if (current) {
     store.set('dialogue-last', current);
     $('input').value = drafts[current] || ''; grow();
@@ -145,45 +145,45 @@ let toastTimer = 0, convDown = false, atEnd = true, flashTimer = 0;
 function renderHead() {
   if (!current) return;
   const a = agents.get(current), [machine] = parts(current);
-  $('name').textContent = a ? nameOf(a) : 'Session terminée';
-  const st = !a ? '' : a.offline ? 'hors ligne' : (STATE[a.state] || STATE.idle)[0];
+  $('name').textContent = a ? nameOf(a) : 'Session over';
+  const st = !a ? '' : a.offline ? 'offline' : (STATE[a.state] || STATE.idle)[0];
   const tool = a && !a.offline && a.tool ? ` (${a.tool}${a.file ? ' ' + baseName(a.file) : ''})` : '';
   $('origin').innerHTML = badge(machine);
   $('meta').textContent = a ? ` ${a.provider === 'codex' ? 'Codex' : 'Claude'} · ${st}${tool}` : '';
   const input = conv?.input;
   $('stop').hidden = !(a && !a.offline && BUSY.has(a.state) && input);
   let n = '';
-  if (meshReady && !a) n = 'Cette session est terminée. Tu peux relire la conversation ouverte, mais plus lui écrire.';
-  else if (a?.offline) n = `${a.title} ne répond pas. Tes messages partiront à son retour.`;
-  else if (link && !link.ok) n = link.why === 'offline' ? `${a ? a.title : machine} ne répond pas, nouvel essai en cours…` : link.why;
-  else if (a?.limited) n = `Limite d'usage atteinte${a.limit_resets ? `, retour à ${hhmm(a.limit_resets)}` : ''}.`;
+  if (meshReady && !a) n = 'This session is over. You can still read the open conversation, but not write to it.';
+  else if (a?.offline) n = `${a.title} is not answering. Your messages will leave when it is back.`;
+  else if (link && !link.ok) n = link.why === 'offline' ? `${a ? a.title : machine} is not answering, trying again…` : link.why;
+  else if (a?.limited) n = `Usage limit reached${a.limit_resets ? `, back at ${hhmm(a.limit_resets)}` : ''}.`;
   if (!flashTimer) { $('notice').textContent = n; $('notice').hidden = !n; }
   // Unknown yet (null) or offline: writing is allowed, the outbox keeps it.
   const ro = (meshReady && !a) || (conv && input === '' && !a?.offline);
   $('form').hidden = !!ro;
   renderTools(!!ro);
   $('readonly').hidden = !(ro && a);
-  $('input').placeholder = !a ? 'Message' : tab === 'screen' && input === 'tmux' && !coarse ? 'Tape ici : Entrée envoie. Vide, les touches vont à son terminal' : `Écrire à ${nameOf(a)}`;
+  $('input').placeholder = !a ? 'Message' : tab === 'screen' && input === 'tmux' && !coarse ? 'Type here: Enter sends. When empty, keys go to its terminal' : `Write to ${nameOf(a)}`;
   if (ro && a) {
     const sid = a.session_id;
     const html = a.provider === 'codex'
-      ? '<p>Lecture seule : ce Codex n\'est relié ni à tmux ni à l\'app-server. Ouvre-le dans tmux pour pouvoir lui écrire d\'ici.</p>'
-      : `<p>Lecture seule : cette session ne tourne pas dans tmux. Quitte-la sur ${esc(a.title)}, puis reprends-la ainsi :</p><code>cd ${esc(a.cwd)} && tmux new -s ${esc(a.session_id.slice(0, 8))} claude --resume ${esc(sid)}</code>`;
+      ? '<p>Read-only: this Codex is connected neither to tmux nor to the app-server. Open it in tmux to write to it from here.</p>'
+      : `<p>Read-only: this session is not running in tmux. Quit it on ${esc(a.title)}, then resume it like this:</p><code>cd ${esc(a.cwd)} && tmux new -s ${esc(a.session_id.slice(0, 8))} claude --resume ${esc(sid)}</code>`;
     if ($('readonly').dataset.html !== html) { $('readonly').innerHTML = html; $('readonly').dataset.html = html; }
   }
 }
 
 const sameText = (a, b) => { const n = (s) => [...String(s || '').split(/\s+/).filter(Boolean).join(' ')].slice(0, 200).join(''); return n(a) === n(b); };
-const WHY = { offline: 'Machine hors ligne, partira à son retour', starting: 'En attente de la session', question: 'Il a une question ouverte : réponds-y d\'abord', limit: 'Limite d\'usage atteinte, partira à la remise à zéro' };
+const WHY = { offline: 'Machine offline, will leave when it is back', starting: 'Waiting for the session', question: 'It has an open question: answer it first', limit: 'Usage limit reached, will leave at the reset' };
 function outHtml(m) {
-  const st = m.local ? (m.error ? 'refusé' : 'à envoyer') : { queued: 'en attente', sending: 'envoi…', sent: 'envoyé', failed: 'non envoyé', unsure: 'peut-être reçu' }[m.status];
+  const st = m.local ? (m.error ? 'refused' : 'to send') : { queued: 'waiting', sending: 'sending…', sent: 'sent', failed: 'not sent', unsure: 'maybe received' }[m.status];
   const bad = m.error || m.status === 'failed' || m.status === 'unsure';
-  const why = m.local ? (m.error || 'Gardé dans ce navigateur, envoi dès que le serveur répond')
-    : m.status === 'unsure' ? 'La réponse de la machine s\'est perdue. Regarde son écran avant de renvoyer.' : m.status === 'queued' || m.status === 'failed' ? WHY[m.why] || m.why || '' : '';
+  const why = m.local ? (m.error || 'Kept in this browser, sent as soon as the server answers')
+    : m.status === 'unsure' ? 'The machine\'s answer was lost. Look at its screen before sending again.' : m.status === 'queued' || m.status === 'failed' ? WHY[m.why] || m.why || '' : '';
   const b = (act, label) => `<button data-act="${act}" data-id="${esc(m.id)}">${label}</button>`;
-  const acts = m.local ? (m.error ? b('drop', 'Retirer') : '') : m.status === 'queued' ? (['question', 'limit'].includes(m.why) ? b('force', 'Envoyer quand même') : '') + b('drop', 'Annuler')
-    : m.status === 'failed' || m.status === 'unsure' ? b('retry', 'Renvoyer') + b('drop', 'Retirer') : '';
-  return `<div class="msg user out${bad ? ' failed' : ''}${m.status === 'sent' ? '' : ' pending'}"><div class="who">Toi · ${hhmm(m.created)} · ${st}</div><div class="md">${miniMd(m.text)}</div>${why ? `<div class="why">${esc(why)}</div>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
+  const acts = m.local ? (m.error ? b('drop', 'Remove') : '') : m.status === 'queued' ? (['question', 'limit'].includes(m.why) ? b('force', 'Send anyway') : '') + b('drop', 'Cancel')
+    : m.status === 'failed' || m.status === 'unsure' ? b('retry', 'Send again') + b('drop', 'Remove') : '';
+  return `<div class="msg user out${bad ? ' failed' : ''}${m.status === 'sent' ? '' : ' pending'}"><div class="who">You · ${hhmm(m.created)} · ${st}</div><div class="md">${miniMd(m.text)}</div>${why ? `<div class="why">${esc(why)}</div>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
 }
 function renderBody() {
   if (tab !== 'conv' || !current) return;
@@ -204,7 +204,7 @@ function renderBody() {
   }
   if (!conv && !rest.length) return;
   const live = !!a && BUSY.has(a.state);
-  let html = all.length ? renderConversation(all, live, a?.provider === 'codex' ? 'Codex' : 'Claude') : '<p class="note">Pas encore de messages.</p>';
+  let html = all.length ? renderConversation(all, live, a?.provider === 'codex' ? 'Codex' : 'Claude') : '<p class="note">No messages yet.</p>';
   if (live) html += `<p class="live">${esc((STATE[a.state] || STATE.idle)[0])}…</p>`;
   const el = $('body');
   if (el.dataset.html === html) return;
@@ -230,7 +230,7 @@ for (const el of ['body', 'held']) $(el).addEventListener('click', async (e) => 
   try {
     const r = await api(`../chat/${path(current)}/messages/${id}`, act === 'drop' ? 'DELETE' : 'POST', act === 'drop' ? undefined : { force: act === 'force' });
     if (!r.ok) flash((await r.text()).trim());
-  } catch (_) { flash('Le serveur ne répond pas, réessaie.'); }
+  } catch (_) { flash('The server is not answering, try again.'); }
   b.disabled = false;
 });
 function flash(msg, ms = 4e3) {
@@ -293,7 +293,7 @@ $('input').addEventListener('keydown', (e) => {
 });
 $('form').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (uploading) { flash('Envoi du fichier en cours, un instant…'); return; }
+  if (uploading) { flash('Sending the file, one moment…'); return; }
   const text = withFiles(current, $('input').value);
   if (text.trim() && current) submit(current, text);
   if (!coarse) $('input').focus();
@@ -322,7 +322,7 @@ async function pressKey(to, k) {
   try {
     const r = await api(`../mesh/talk/${path(to)}/send`, 'POST', { key: k });
     if (!r.ok) flash((await r.text()).trim());
-  } catch (_) { flash('Touche non envoyée : le serveur ne répond pas.'); }
+  } catch (_) { flash('Key not sent: the server is not answering.'); }
   clearTimeout(keyTimer); keyTimer = setTimeout(readScreen, 150);
 }
 const asking = () => { const a = agents.get(current); return !!a && !a.offline && a.state === 'waiting'; };
@@ -341,8 +341,8 @@ let screenTick = 0;
 function renderScreen() {
   if (tab !== 'screen' || (conv?.input === 'tmux' && termState !== 'legacy')) return;
   const el = $('body');
-  const html = !conv ? '<p class="note">Chargement…</p>' : conv.input === 'tmux' ? (screenFor === current ? `<p class="old">Vue simplifiée : clawd-office est trop ancien sur ${esc(agents.get(current)?.title || parts(current)[0])}. Mets-le à jour pour avoir le vrai terminal et le menu /.</p><pre class="screen">${esc(screen)}</pre>` : '<p class="note">Chargement…</p>')
-    : '<p class="note">Pas d\'écran : cette session ne tourne pas dans tmux.</p>';
+  const html = !conv ? '<p class="note">Loading…</p>' : conv.input === 'tmux' ? (screenFor === current ? `<p class="old">Simplified view: clawd-office is too old on ${esc(agents.get(current)?.title || parts(current)[0])}. Update it to get the real terminal and the / menu.</p><pre class="screen">${esc(screen)}</pre>` : '<p class="note">Loading…</p>')
+    : '<p class="note">No screen: this session is not running in tmux.</p>';
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; if (atEnd) el.scrollTop = el.scrollHeight; }
 }
 function renderQuestion() {
@@ -350,8 +350,8 @@ function renderQuestion() {
   $('question').hidden = !on;
   $('keys').hidden = !(tab === 'screen' && conv?.input === 'tmux') || $('thread').classList.contains('direct');
   if (!on) return;
-  if (conv.input !== 'tmux') { $('q-screen').hidden = true; $('q-options').innerHTML = '<span>Réponds dans son terminal : cette demande ne peut pas être traitée d\'ici.</span>'; return; }
-  if (screenFor !== current) { $('q-screen').hidden = true; $('q-options').innerHTML = '<span>Lecture de son écran…</span>'; readScreen(); return; }
+  if (conv.input !== 'tmux') { $('q-screen').hidden = true; $('q-options').innerHTML = '<span>Answer in its terminal: this request cannot be handled from here.</span>'; return; }
+  if (screenFor !== current) { $('q-screen').hidden = true; $('q-options').innerHTML = '<span>Reading its screen…</span>'; readScreen(); return; }
   const lines = screen.split('\n').filter((l) => l.trim());
   $('q-screen').hidden = false;
   const text = lines.slice(-24).join('\n');
@@ -363,7 +363,7 @@ function renderQuestion() {
     if (m && +m[1] === 1) opts = [m]; else if (m && opts.length === +m[1] - 1) opts.push(m);
   }
   const html = opts.map((m) => `<button data-key="${m[1]}">${m[1]}. ${esc(m[2].replace(/^\[.\]\s*/, ''))}</button>`).join('')
-    + (opts.length ? '' : '<button data-key="Up">↑</button><button data-key="Down">↓</button><button data-key="Enter">Entrée</button>') + '<button data-key="Escape">Échap</button>';
+    + (opts.length ? '' : '<button data-key="Up">↑</button><button data-key="Down">↓</button><button data-key="Enter">Enter</button>') + '<button data-key="Escape">Esc</button>';
   if ($('q-options').dataset.html !== html) { $('q-options').innerHTML = html; $('q-options').dataset.html = html; }
 }
 for (const id of ['keys', 'q-options']) $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.key) sendKey(b.dataset.key); else if (termState === 'live') termType(b.dataset.raw); else { $('input').value += b.dataset.raw; $('input').focus(); } });
@@ -372,7 +372,7 @@ function renderTabs() {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
   atEnd = true; $('down').hidden = true; delete $('body').dataset.html;
   syncTerm();
-  if (tab === 'screen') { renderScreen(); readScreen(); } else { $('body').innerHTML = '<p class="note">Chargement…</p>'; renderBody(); }
+  if (tab === 'screen') { renderScreen(); readScreen(); } else { $('body').innerHTML = '<p class="note">Loading…</p>'; renderBody(); }
   renderHead(); renderHeld(); renderQuestion();
   if (coarse || $('form').hidden) return;
   if (termState === 'live') term.focus(); else $('input').focus();
@@ -396,7 +396,7 @@ $('back').addEventListener('click', () => { location.hash = ''; });
 $('search').addEventListener('input', renderList);
 addEventListener('hashchange', route);
 const mesh = new Stream('../mesh/events', (ev, v) => { if (ev === 'mesh') onMesh(v); }, (ok) => {
-  $('conn').textContent = ok ? 'en direct' : 'reconnexion…'; $('conn').className = 'conn ' + (ok ? 'ok' : 'bad');
+  $('conn').textContent = ok ? 'live' : 'reconnecting…'; $('conn').className = 'conn ' + (ok ? 'ok' : 'bad');
   if (ok) flush();
 });
 function wake() { mesh.wake(); if (convStream && !convStream.closed) convStream.wake(); else listen(); flush(); readScreen(); }

@@ -92,22 +92,22 @@ func TestLaunchedSwarm(t *testing.T) {
 	w.as(sids[0], "essaim_ajouter", `{"taches":[{"texte":"x"}]}`, 422)
 	w.as(sids[0], "essaim_fermer", `{}`, 422)
 	w.as(sids[0], "essaim_proposer", `{"texte":"finissons","fin":true}`, 422)
-	w.as(sids[0], "essaim_proposer", `{"texte":"mon plan","taches":[{"texte":"plans"},{"texte":"budget","apres":[1]}]}`, 200, "1 pour")
-	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || re.Turns[0].SID == sids[0] || !strings.Contains(re.Turns[0].Prompt, "voter : 1") {
+	w.as(sids[0], "essaim_proposer", `{"texte":"mon plan","taches":[{"texte":"plans"},{"texte":"budget","apres":[1]}]}`, 200, "1 for")
+	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || re.Turns[0].SID == sids[0] || !strings.Contains(re.Turns[0].Prompt, "vote on: 1") {
 		t.Errorf("a vote is due: %+v", re.Turns)
 	}
-	w.as(sids[1], "essaim_voter", `{"proposition":1,"pour":false}`, 422, "s'explique")
-	w.as(sids[1], "essaim_voter", `{"proposition":1,"pour":false,"texte":"et la clim ?"}`, 200, "1 contre")
+	w.as(sids[1], "essaim_voter", `{"proposition":1,"pour":false}`, 422, "needs a reason")
+	w.as(sids[1], "essaim_voter", `{"proposition":1,"pour":false,"texte":"et la clim ?"}`, 200, "1 against")
 	w.as(sids[2], "essaim_voter", `{"proposition":1,"pour":true}`, 200)
-	w.as(sids[2], "essaim_voter", `{"proposition":1,"pour":true}`, 200, "2 pour") // still one voice
-	w.as(sids[0], "essaim_prendre", `{}`, 200, "Toutes les tâches sont finies")
-	w.as(sids[3], "essaim_proposer", `{"texte":"autre plan","taches":[{"texte":"x"}]}`, 422, "déjà au vote")
+	w.as(sids[2], "essaim_voter", `{"proposition":1,"pour":true}`, 200, "2 for") // still one voice
+	w.as(sids[0], "essaim_prendre", `{}`, 200, "All tasks are done")
+	w.as(sids[3], "essaim_proposer", `{"texte":"autre plan","taches":[{"texte":"x"}]}`, 422, "already being voted")
 	w.as(sids[3], "essaim_voter", `{"proposition":1,"pour":true}`, 200)
-	w.as(sids[4], "essaim_voter", `{"proposition":1,"pour":true}`, 200, "4 pour, 1 contre", "rejetée") // one no is enough
+	w.as(sids[4], "essaim_voter", `{"proposition":1,"pour":true}`, 200, "4 for, 1 against", "rejected") // one no is enough
 	// Again, with the objection to solve, until all agree.
 	for i := 0; ; i++ {
 		re := w.ask(`{"libres":1}`)
-		if len(re.Turns) == 1 && strings.Contains(re.Turns[0].Prompt, "Basile : et la clim ?") {
+		if len(re.Turns) == 1 && strings.Contains(re.Turns[0].Prompt, "Basile: et la clim ?") {
 			break
 		}
 		if i == 40 {
@@ -126,29 +126,29 @@ func TestLaunchedSwarm(t *testing.T) {
 	all(2)
 	w.as(sids[3], "essaim_voter", `{"proposition":2,"pour":true}`, 422)
 	// Only as many members as free tasks.
-	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || !strings.Contains(re.Turns[0].Prompt, "libres") {
+	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || !strings.Contains(re.Turns[0].Prompt, "are free") {
 		t.Errorf("%+v", re.Turns)
 	}
 	w.as(sids[3], "essaim_prendre", `{}`, 200, "plans")
-	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || re.Turns[0].SID != sids[3] || !strings.Contains(re.Turns[0].Prompt, "tâche 1") {
+	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || re.Turns[0].SID != sids[3] || !strings.Contains(re.Turns[0].Prompt, "task 1") {
 		t.Errorf("the one with the task goes on: %+v", re.Turns)
 	}
 	w.as(sids[3], "essaim_finir", `{"resultat":"plans.md"}`, 200)
 	w.as(sids[4], "essaim_prendre", `{}`, 200, "budget", "plans.md")
-	w.as(sids[4], "essaim_finir", `{"resultat":"budget.md"}`, 200, "propose la fin")
+	w.as(sids[4], "essaim_finir", `{"resultat":"budget.md"}`, 200, "propose the end")
 	// Quiet, not finished: one member is asked to move it on.
-	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || !strings.Contains(re.Turns[0].Prompt, "propose la fin") {
+	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || !strings.Contains(re.Turns[0].Prompt, "propose the end") {
 		t.Errorf("%+v", re.Turns)
 	}
 	// The user has a word to say.
 	w.post("/office/message", map[string]any{"a": "essaim:villa", "texte": "ajoutez une piscine"})
-	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || !strings.Contains(re.Turns[0].Prompt, "écrit") {
+	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || !strings.Contains(re.Turns[0].Prompt, "wrote to you") {
 		t.Errorf("%+v", re.Turns)
 	}
 	// A second plan counts its own tasks from 1.
 	w.as(sids[1], "essaim_proposer", `{"texte":"piscine","taches":[{"texte":"piscine"},{"texte":"relire","apres":[1]}]}`, 200)
 	all(3)
-	w.as(sids[3], "essaim_voir", `{}`, 200, "4. [attend les tâches 3]")
+	w.as(sids[3], "essaim_voir", `{}`, 200, "4. [waits for tasks 3]")
 	for _, want := range []string{"piscine", "relire"} {
 		w.as(sids[1], "essaim_prendre", `{}`, 200, want)
 		w.as(sids[1], "essaim_finir", `{"resultat":"ok"}`, 200)
@@ -157,7 +157,7 @@ func TestLaunchedSwarm(t *testing.T) {
 	for _, sid := range sids[1:4] {
 		w.as(sid, "essaim_voter", `{"proposition":4,"pour":true}`, 200)
 	}
-	w.as(sids[4], "essaim_voter", `{"proposition":4,"pour":true}`, 200, "a terminé") // the last one too
+	w.as(sids[4], "essaim_voter", `{"proposition":4,"pour":true}`, 200, "has finished") // the last one too
 	if re := w.ask(`{"libres":1}`); !re.Closed || re.Stop || len(re.Turns) != 0 {
 		t.Errorf("%+v", re)
 	}
@@ -223,7 +223,7 @@ func TestSwarmGoesOn(t *testing.T) {
 	// One objects: whoever is woken next knows why.
 	p := plan(0)
 	yes(p, 1, 2)
-	w.as(sids[3], "essaim_voter", `{"proposition":1,"pour":false,"texte":"trop cher"}`, 200, "rejetée")
+	w.as(sids[3], "essaim_voter", `{"proposition":1,"pour":false,"texte":"trop cher"}`, 200, "rejected")
 	w.as(sids[3], "dire", `{"a":"essaim:villa","texte":"parlons du prix"}`, 200)
 	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || !strings.Contains(re.Turns[0].Prompt, "trop cher") {
 		t.Fatalf("no objections: %+v", re)
@@ -270,7 +270,7 @@ func TestSwarmGoesOn(t *testing.T) {
 			break
 		}
 	}
-	if !re.Paused || p.Status != "" || !strings.Contains(sw.Auto.Why, "ne répondent pas") || p.Asked != nil {
+	if !re.Paused || p.Status != "" || !strings.Contains(sw.Auto.Why, "do not vote") || p.Asked != nil {
 		t.Errorf("%+v %+v %s", re, p, sw.Auto.Why)
 	}
 }

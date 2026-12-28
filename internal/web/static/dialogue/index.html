@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -13,74 +13,74 @@
 <body>
 <aside class="list" aria-label="Agents">
   <header>
-    <nav class="modes" aria-label="Mode"><a href="../" title="Voir les agents dans le bureau">🏢 Bureau</a><a href="./" aria-current="page">💬 Dialogue</a></nav>
-    <span id="conn" class="conn" role="status">connexion…</span>
+    <nav class="modes" aria-label="Mode"><a href="../" title="See the agents in the office">🏢 Office</a><a href="./" aria-current="page">💬 Dialogue</a></nav>
+    <span id="conn" class="conn" role="status">connecting…</span>
   </header>
-  <input id="search" type="search" placeholder="Chercher un agent" aria-label="Chercher un agent" autocomplete="off">
-  <button id="new" class="new" type="button">＋ Nouvelle session</button>
-  <a id="team-link" class="new team-link" href="#equipe">📋 Équipe <small>qui fait quoi</small></a>
+  <input id="search" type="search" placeholder="Search for an agent" aria-label="Search for an agent" autocomplete="off">
+  <button id="new" class="new" type="button">＋ New session</button>
+  <a id="team-link" class="new team-link" href="#equipe">📋 Team <small>who does what</small></a>
   <nav id="agents"></nav>
 </aside>
 <main class="chat">
-  <div id="empty" class="empty"><p>Choisis un agent pour lire sa conversation et lui écrire.</p></div>
-  <section id="team" class="team" aria-label="Équipe" hidden>
-    <header class="head"><button id="team-back" class="back" aria-label="Retour à la liste">‹</button><div class="who"><b>Équipe</b><span>Ce que les agents se disent, et qui fait quoi</span></div></header>
+  <div id="empty" class="empty"><p>Pick an agent to read its conversation and write to it.</p></div>
+  <section id="team" class="team" aria-label="Team" hidden>
+    <header class="head"><button id="team-back" class="back" aria-label="Back to the list">‹</button><div class="who"><b>Team</b><span>What the agents tell each other, and who does what</span></div></header>
     <div id="team-body" class="team-body" tabindex="0"></div>
     <form id="team-form" class="composer">
-      <select id="team-to" aria-label="Destinataire"></select>
-      <textarea id="team-text" rows="1" aria-label="Message à l'équipe" placeholder="Écrire à l'équipe" data-voice="l'équipe"></textarea>
-      <button type="button" class="mic" data-for="team-text" hidden aria-pressed="false" aria-label="Parler" title="Parler (clic pour commencer et finir, ou maintenir)"></button>
-      <button type="submit">Envoyer</button>
+      <select id="team-to" aria-label="Recipient"></select>
+      <textarea id="team-text" rows="1" aria-label="Message to the team" placeholder="Write to the team" data-voice="the team"></textarea>
+      <button type="button" class="mic" data-for="team-text" hidden aria-pressed="false" aria-label="Speak" title="Speak (click to start and stop, or hold)"></button>
+      <button type="submit">Send</button>
     </form>
   </section>
-  <section id="village" class="village" aria-label="Essaim" hidden></section>
+  <section id="village" class="village" aria-label="Swarm" hidden></section>
   <section id="thread" hidden>
     <header class="head">
-      <button id="back" class="back" aria-label="Retour à la liste">‹</button>
+      <button id="back" class="back" aria-label="Back to the list">‹</button>
       <div class="who"><b id="name"></b><span><span id="origin"></span><span id="meta"></span></span></div>
-      <button id="stop" class="stop" hidden title="Interrompre ce qu'il fait (Échap)">Interrompre</button>
+      <button id="stop" class="stop" hidden title="Interrupt what it is doing (Esc)">Interrupt</button>
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="conv" aria-selected="true">Conversation</button>
-        <button role="tab" data-tab="screen" aria-selected="false">Écran</button>
+        <button role="tab" data-tab="screen" aria-selected="false">Screen</button>
       </div>
     </header>
     <div id="notice" class="notice" role="status" hidden></div>
     <div id="body" class="talk-body" tabindex="0" aria-label="Conversation"></div>
     <div id="term" class="term" hidden><div id="term-in"></div></div>
-    <button id="down" class="down" hidden>↓ Derniers messages</button>
+    <button id="down" class="down" hidden>↓ Latest messages</button>
     <div id="question" class="question" hidden>
-      <div class="q-title">Il attend ta réponse</div>
+      <div class="q-title">It is waiting for your answer</div>
       <pre id="q-screen"></pre>
       <div id="q-options" class="q-options"></div>
     </div>
     <div id="keys" class="keys" hidden>
-      <button data-key="Escape">Échap</button><button data-key="Enter">Entrée</button>
-      <button data-key="Up" aria-label="Haut">↑</button><button data-key="Down" aria-label="Bas">↓</button>
-      <button data-key="Left" aria-label="Gauche">←</button><button data-key="Right" aria-label="Droite">→</button>
-      <button data-raw="/" title="Commandes">/</button><button data-key="BSpace" aria-label="Effacer">⌫</button>
-      <button data-key="Space">Espace</button><button data-key="Tab">Tab</button><button data-key="BTab" title="Changer de mode">Maj+Tab</button>
+      <button data-key="Escape">Esc</button><button data-key="Enter">Enter</button>
+      <button data-key="Up" aria-label="Up">↑</button><button data-key="Down" aria-label="Down">↓</button>
+      <button data-key="Left" aria-label="Left">←</button><button data-key="Right" aria-label="Right">→</button>
+      <button data-raw="/" title="Commands">/</button><button data-key="BSpace" aria-label="Erase">⌫</button>
+      <button data-key="Space">Space</button><button data-key="Tab">Tab</button><button data-key="BTab" title="Change mode">Shift+Tab</button>
       <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button><button data-key="4">4</button><button data-key="5">5</button>
     </div>
     <div id="held" class="held" hidden></div>
     <div id="voice" class="voice" hidden>
       <div class="v-meter"><i id="v-level"></i></div>
       <span id="v-msg" role="status"></span>
-      <label><input type="checkbox" id="v-auto"> Envoyer dès que j'ai fini</label>
-      <button id="v-cancel" type="button">Annuler</button><button id="v-stop" type="button">Terminer</button>
+      <label><input type="checkbox" id="v-auto"> Send as soon as I finish</label>
+      <button id="v-cancel" type="button">Cancel</button><button id="v-stop" type="button">Done</button>
     </div>
     <div id="files" class="files" hidden></div>
     <div id="pop" class="pop" hidden><div id="menu" role="listbox" aria-label="Suggestions"></div></div>
     <form id="form" class="composer">
-      <span class="direct-hint">Clavier et souris reliés à son terminal</span>
+      <span class="direct-hint">Keyboard and mouse connected to its terminal</span>
       <textarea id="input" rows="1" aria-label="Message"></textarea>
-      <button id="mic" type="button" class="mic" hidden aria-pressed="false" aria-label="Parler" title="Parler (clic pour commencer et finir, ou maintenir)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6.5-3.5a6.5 6.5 0 0 1-13 0M12 18v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-      <button type="submit">Envoyer</button>
+      <button id="mic" type="button" class="mic" hidden aria-pressed="false" aria-label="Speak" title="Speak (click to start and stop, or hold)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6.5-3.5a6.5 6.5 0 0 1-13 0M12 18v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button type="submit">Send</button>
     </form>
     <div id="tools" class="tools">
-      <button id="attach" type="button" title="Joindre une image ou un fichier (ou colle-le, ou dépose-le ici)">＋ Joindre</button>
-      <button id="slash" type="button" title="Commandes et savoir-faire">/ Commandes</button>
-      <button id="mode" type="button" hidden title="Ce qu'il peut faire sans demander"></button>
-      <button id="model" type="button" hidden title="Changer de modèle"></button>
+      <button id="attach" type="button" title="Attach an image or a file (or paste it, or drop it here)">＋ Attach</button>
+      <button id="slash" type="button" title="Commands and skills">/ Commands</button>
+      <button id="mode" type="button" hidden title="What it can do without asking"></button>
+      <button id="model" type="button" hidden title="Change model"></button>
       <input id="pick" type="file" multiple hidden>
     </div>
     <div id="readonly" class="readonly" hidden></div>
@@ -88,51 +88,51 @@
 </main>
 <form id="auth" class="auth" hidden>
   <div>
-    <h2>Jeton de conversation</h2>
-    <p>Cet appareil n'est pas reconnu par le serveur. Pour lui ouvrir l'accès, il faut le jeton. Pour l'afficher, sur la machine qui sert cette page :</p>
+    <h2>Conversation token</h2>
+    <p>The server does not recognize this device. It needs the token to get access. To show it, on the machine that serves this page:</p>
     <code>clawd-office talk-token</code>
-    <input id="token" type="password" autocomplete="off" aria-label="Jeton" placeholder="jeton">
+    <input id="token" type="password" autocomplete="off" aria-label="Token" placeholder="token">
     <span id="auth-err" class="bad" role="alert"></span>
-    <button type="submit">Ouvrir</button>
+    <button type="submit">Open</button>
   </div>
 </form>
 <form id="lancer" class="auth" role="dialog" aria-labelledby="l-t" hidden>
   <div>
-    <h2 id="l-t">Lancer un essaim</h2>
-    <p>Des Claudes égaux, sans chef : ils débattent de ton idée, votent un plan, se partagent les tâches et recommencent en boucle jusqu'à ce que tous soient d'accord que c'est parfait.</p>
-    <div class="l-idea composer"><label>L'idée<textarea id="l-goal" rows="4" required placeholder="Concevoir une maison de luxe climatisée sur une île…" data-voice="ton idée"></textarea></label><button type="button" class="mic" data-for="l-goal" hidden aria-pressed="false" aria-label="Parler" title="Parler (clic pour commencer et finir, ou maintenir)"></button></div>
-    <label>Nom court<input id="l-name" required pattern="[\p{L}\p{N}][\p{L}\p{N}._\-]{0,39}" placeholder="villa" autocomplete="off" spellcheck="false"></label>
+    <h2 id="l-t">Launch a swarm</h2>
+    <p>Equal Claudes, no boss: they debate your idea, vote on a plan, share the tasks and loop until they all agree it is perfect.</p>
+    <div class="l-idea composer"><label>The idea<textarea id="l-goal" rows="4" required placeholder="Design a luxury air-conditioned house on an island…" data-voice="your idea"></textarea></label><button type="button" class="mic" data-for="l-goal" hidden aria-pressed="false" aria-label="Speak" title="Speak (click to start and stop, or hold)"></button></div>
+    <label>Short name<input id="l-name" required pattern="[\p{L}\p{N}][\p{L}\p{N}._\-]{0,39}" placeholder="villa" autocomplete="off" spellcheck="false"></label>
     <div class="l-row">
       <label>Agents<input id="l-count" type="number" min="2" max="20" value="16" required></label>
-      <label>En même temps<input id="l-once" type="number" min="1" max="6" value="3" required></label>
-      <label>Tours au plus<input id="l-max" type="number" min="2" max="2000" value="240" required></label>
+      <label>At once<input id="l-once" type="number" min="1" max="6" value="3" required></label>
+      <label>Turns at most<input id="l-max" type="number" min="2" max="2000" value="240" required></label>
     </div>
-    <label>Modèle<select id="l-model"><option value="sonnet">Sonnet (équilibré)</option><option value="haiku">Haiku (le plus économe)</option><option value="opus">Opus (le plus gourmand)</option></select></label>
-    <label>Droits, les mêmes pour tous<select id="l-rights"><option value="fichiers">Leur dossier et le web, sans commandes</option><option value="auto">Mode auto : aussi des commandes, avec le contrôle de Claude Code</option></select></label>
+    <label>Model<select id="l-model"><option value="sonnet">Sonnet (balanced)</option><option value="haiku">Haiku (cheapest)</option><option value="opus">Opus (most expensive)</option></select></label>
+    <label>Rights, the same for all<select id="l-rights"><option value="fichiers">Their folder and the web, no commands</option><option value="auto">Auto mode: commands too, with Claude Code's own checks</option></select></label>
     <p id="l-note" class="t-dim"></p>
     <span id="l-err" class="bad" role="alert"></span>
-    <button type="submit" id="l-go">Lancer</button>
-    <button type="button" id="l-no" class="plain">Annuler</button>
+    <button type="submit" id="l-go">Launch</button>
+    <button type="button" id="l-no" class="plain">Cancel</button>
   </div>
 </form>
 <form id="nouveau" class="auth" role="dialog" aria-labelledby="new-t" hidden>
   <div>
-    <h2 id="new-t">Nouvelle session</h2>
+    <h2 id="new-t">New session</h2>
     <label>Machine<select id="new-machine"></select></label>
-    <label>Dossier<input id="new-dir" list="new-dirs" required placeholder="~/projet" autocomplete="off" spellcheck="false"><datalist id="new-dirs"></datalist></label>
-    <label>Première demande (facultatif)<textarea id="new-prompt" rows="3"></textarea></label>
+    <label>Folder<input id="new-dir" list="new-dirs" required placeholder="~/project" autocomplete="off" spellcheck="false"><datalist id="new-dirs"></datalist></label>
+    <label>First request (optional)<textarea id="new-prompt" rows="3"></textarea></label>
     <span id="new-err" class="bad" role="alert"></span>
-    <button type="submit" id="new-go">Lancer Claude Code</button>
-    <button type="button" id="new-no" class="plain">Annuler</button>
+    <button type="submit" id="new-go">Start Claude Code</button>
+    <button type="button" id="new-no" class="plain">Cancel</button>
   </div>
 </form>
 <div id="toast" class="toast" role="status" hidden></div>
 <div id="https" class="auth" role="dialog" aria-labelledby="https-t" hidden>
   <div>
-    <h2 id="https-t">Activer le micro</h2>
-    <p>Les navigateurs n'ouvrent le micro que sur une page sécurisée. La même page existe en https. La première fois, le navigateur dira que la connexion n'est pas privée, car le certificat vient de ton propre serveur : choisis « Avancé », puis « Continuer ».</p>
-    <a id="https-go" class="go">Ouvrir la page sécurisée</a>
-    <button id="https-no" type="button" class="plain">Plus tard</button>
+    <h2 id="https-t">Turn on the microphone</h2>
+    <p>Browsers only open the microphone on a secure page. The same page exists over https. The first time, the browser will say the connection is not private, because the certificate comes from your own server: choose “Advanced”, then “Proceed”.</p>
+    <a id="https-go" class="go">Open the secure page</a>
+    <button id="https-no" type="button" class="plain">Later</button>
   </div>
 </div>
 <script src="../machines.js"></script>
