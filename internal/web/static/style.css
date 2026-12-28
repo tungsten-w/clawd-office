@@ -318,3 +318,4 @@ body.deco-on .layout { padding-bottom: calc(46vh + 28px); }
 .deco-size input { accent-color: var(--leaf); width: 150px; }
 .deco-size output { min-width: 34px; font-variant-numeric: tabular-nums; }
 .deco-actions button.on { background: var(--leaf); box-shadow: 0 3px 0 var(--leaf-d); text-shadow: 0 1px 0 var(--leaf-d); }
+#install[hidden] { display: none; }

@@ -80,7 +80,7 @@ func codexTerminals(o Options, pids []int, sessions []Session) []Session {
 			latest[id] = time.Unix(0, n)
 		}
 	}
-	// A client can take a few seconds to start the daemon. Assign only
+	// Account selection and resume can delay the first snapshot by minutes. Assign only
 	// its first snapshot, so a nearby closed session cannot take its place.
 	owner := map[string]codexTerminal{}
 	first := map[int]time.Time{}
@@ -88,7 +88,7 @@ func codexTerminals(o Options, pids []int, sessions []Session) []Session {
 		var match codexTerminal
 		for _, c := range clients {
 			dt := at.Sub(c.started)
-			if dt >= 0 && dt < time.Minute && c.started.After(match.started) {
+			if dt >= 0 && dt < 5*time.Minute && c.started.After(match.started) {
 				match = c
 			}
 		}

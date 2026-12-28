@@ -3,7 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#11121b">
 <title>clawd-office</title>
+<link rel="manifest" href="/office.webmanifest">
+<link rel="apple-touch-icon" href="/office-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clawd Office">
+<script defer src="/install.js"></script>
 <script src="theme.js"></script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="council.css">
@@ -23,6 +29,7 @@
     <span id="weather" class="chip" title="Weather (changes every 5 min)"></span>
     <label class="toggle"><input type="checkbox" id="names" checked> names</label>
     <span class="theme"></span>
+    <button id="install" class="chip fs-btn" type="button" hidden>↓ Install</button>
     <button id="fs-btn" class="chip fs-btn" title="Full screen (F key)">⛶ full screen</button>
     <span id="conn" class="conn">connecting…</span>
   </div>

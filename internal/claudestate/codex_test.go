@@ -161,7 +161,7 @@ func TestCodexTerminalExit(t *testing.T) {
 	}
 	process("52", 124, 240) // same PID, new terminal
 	check(51)
-	write(filepath.Join(home, "shell_snapshots", fmt.Sprintf("%s.%d.sh", two, boot.Add(241*time.Second).UnixNano())), "")
+	write(filepath.Join(home, "shell_snapshots", fmt.Sprintf("%s.%d.sh", two, boot.Add(313*time.Second).UnixNano())), "")
 	check(51, 52)
 	must(t, os.Remove(filepath.Join(f.proc, "51", "stat")))
 	check(52)

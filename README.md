@@ -27,6 +27,23 @@ Il existe en deux versions :
 - **Terminal** (`clawd-office`) : la même chose en version TUI, une ligne de
   personnages animés par machine, et `--plain` pour les scripts.
 
+## Installer Clawd Office sur mobile ou ordinateur
+
+Depuis un appareil connecté à NetBird, ouvre le bureau en HTTPS, par exemple
+`https://<ip-netbird-du-serveur-web>:7879/` avec `--https-port 7879`.
+Le navigateur doit reconnaître le certificat. Accepter une alerte sur le
+certificat autosigné peut laisser le service worker bloqué. Pour un déploiement
+sur plusieurs appareils, utilise un certificat approuvé par ces appareils.
+Ne partage jamais le fichier `https.pem` qui contient la clé privée.
+
+- Sur Android ou ordinateur, clique sur **Install** si le navigateur le propose.
+- Sur iPhone ou iPad, ouvre la page dans Safari et choisis **Partager → Sur l’écran d’accueil**.
+
+Le bureau et Dialogue partagent une seule application. Le raccourci **Dialogue**
+ouvre la messagerie sur les systèmes compatibles. Les agents nécessitent une
+connexion au serveur. Hors ligne, une page permet de réessayer sans mettre les
+échanges en cache dans le service worker.
+
 ## Codex au bureau
 
 ![Clawd et Codex sur la grille du bureau](docs/codex.png)
@@ -46,11 +63,11 @@ Les fils internes de vérification et les sous-agents ne prennent pas de bureau.
 Le serveur partagé Codex peut conserver des journaux ouverts après le départ
 de leur utilisateur. Pour `codex-tui` sur serveur partagé, le bureau rapproche
 l’heure de création ou de reprise du fil (nom du fichier dans `shell_snapshots`)
-du démarrage d’un processus Codex avec terminal, dans une fenêtre d’une minute.
+du démarrage d’un processus Codex avec terminal, dans une fenêtre de cinq minutes.
 Il vérifie le PID et son heure de démarrage comme pour Claude. À la fermeture
 du terminal, le personnage dit au revoir puis quitte le bureau. L’association
 peut manquer si plusieurs clients démarrent simultanément ou si la sélection
-du fil prend plus d’une minute. Elle ne sert jamais à autoriser la saisie.
+du fil prend plus de cinq minutes. Elle ne sert jamais à autoriser la saisie.
 Pour les sources `vscode` et `appServer`, le bureau masque aussi les fils
 après 30 minutes sans écriture et les réaffiche dès qu’ils reprennent.
 Ce seuil peut aussi masquer une session ouverte mais silencieuse. Les sessions
@@ -63,8 +80,9 @@ Le répertoire par défaut est `$CODEX_HOME` ou `~/.codex`. Pour le daemon,
 `--codex-dir CHEMIN` le remplace et `--codex-dir -` désactive cette détection.
 Si tu donnes un `--claude-dir` personnalisé, indique aussi `--codex-dir` pour activer Codex.
 Avec le jeton de conversation, la lecture est disponible pour chaque session.
-L’écran et la saisie exigent une session CLI identifiée dans tmux avec un seul
-journal ouvert pour ce processus.
+Pour une session chargée dans le serveur partagé Codex, Dialogue transmet
+le texte directement au fil identifié par son UUID. L’écran et les touches
+du terminal exigent une session CLI identifiée dans tmux.
 
 ---
 

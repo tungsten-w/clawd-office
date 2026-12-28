@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Clawd Office",
+  "short_name": "Office",
+  "description": "Visit your pixel office and chat with your agents.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#11121b",
+  "background_color": "#11121b",
+  "icons": [
+    {"src": "/office-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/office-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/office-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [{"name": "Dialogue", "url": "/dialogue/"}]
+}

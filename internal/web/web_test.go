@@ -22,6 +22,15 @@ func TestRoutes(t *testing.T) {
 
 	cases := []struct{ path, ctype, contains string }{
 		{"/", "text/html", "app.js"},
+		{"/", "text/html", "/office.webmanifest"},
+		{"/dialogue/", "text/html", "/office.webmanifest"},
+		{"/office.webmanifest", "manifest+json", "standalone"},
+		{"/install.js", "javascript", "/sw.js"},
+		{"/sw.js", "javascript", "navigate"},
+		{"/office-192.png", "image/png", "PNG"},
+		{"/office-512.png", "image/png", "PNG"},
+		{"/office-180.png", "image/png", "PNG"},
+		{"/office-maskable.png", "image/png", "PNG"},
 		{"/app.js", "javascript", "class Room"},
 		{"/style.css", "text/css", ".room"},
 		{"/deco.js", "javascript", "window.Deco"},

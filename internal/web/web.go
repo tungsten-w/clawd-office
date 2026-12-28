@@ -84,6 +84,9 @@ func Register(mux *http.ServeMux, agg *mesh.Aggregator, talkLocal http.Handler, 
 func noCache(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
+		if r.URL.Path == "/office.webmanifest" {
+			w.Header().Set("Content-Type", "application/manifest+json")
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'")
 		h.ServeHTTP(w, r)

@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#11121b">
 <title>Dialogue · clawd-office</title>
+<link rel="manifest" href="/office.webmanifest">
+<link rel="apple-touch-icon" href="/office-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clawd Office">
+<script defer src="/install.js"></script>
 <script src="../theme.js"></script>
 <link rel="stylesheet" href="xterm/xterm.css">
 <link rel="stylesheet" href="dialogue.css">
@@ -21,6 +26,7 @@
   </header>
   <input id="search" type="search" placeholder="Search for an agent" aria-label="Search for an agent" autocomplete="off">
   <button id="new" class="new" type="button">＋ New session</button>
+  <button id="install" class="new" type="button" hidden>↓ Install Clawd Office</button>
   <a id="team-link" class="new team-link" href="#equipe">📋 Team <small>who does what</small></a>
   <nav id="agents"></nav>
 </aside>
