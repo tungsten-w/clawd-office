@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tungsten-w/clawd-office/internal/mesh"
 	"github.com/tungsten-w/clawd-office/internal/talk"
@@ -191,5 +192,85 @@ func TestSwarmLimits(t *testing.T) {
 	w.post("/office/essaims/villa/arreter", nil)
 	if re := w.ask(`{}`); !re.Stop {
 		t.Error("goes on")
+	}
+}
+
+// A member that never votes does not hold the others forever, the objections
+// reach the next author, and the end waits for what the user just said.
+func TestSwarmGoesOn(t *testing.T) {
+	w := newWorld(t, "ada")
+	view := w.s.View
+	w.s.View = func() mesh.View { v := view(); v.Machines[0].Self = true; return v }
+	w.s.Launch = func(string) error { return nil }
+	w.post("/office/essaims", map[string]any{"but": "b", "essaim": "villa", "nombre": 4, "modele": "haiku", "droits": "fichiers", "tours": 200, "ensemble": 1})
+	sw := w.s.st.Swarms[0]
+	var sids []string
+	for _, p := range sw.Auto.Peers {
+		sids = append(sids, p.SID)
+		w.ask(`{"libres":1}`) // first turns
+	}
+	plan := func(who int) *Proposal {
+		w.Helper()
+		w.as(sids[who], "essaim_proposer", `{"texte":"plan","taches":[{"texte":"x"}]}`, 200)
+		return sw.Proposals[len(sw.Proposals)-1]
+	}
+	yes := func(p *Proposal, who ...int) {
+		w.Helper()
+		for _, i := range who {
+			w.as(sids[i], "essaim_voter", fmt.Sprintf(`{"proposition":%d,"pour":true}`, p.ID), 200)
+		}
+	}
+	// One objects: whoever is woken next knows why.
+	p := plan(0)
+	yes(p, 1, 2)
+	w.as(sids[3], "essaim_voter", `{"proposition":1,"pour":false,"texte":"trop cher"}`, 200, "rejetée")
+	w.as(sids[3], "dire", `{"a":"essaim:villa","texte":"parlons du prix"}`, 200)
+	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || !strings.Contains(re.Turns[0].Prompt, "trop cher") {
+		t.Fatalf("no objections: %+v", re)
+	}
+	// The last one is asked, not while it runs, and then given up.
+	p = plan(0)
+	yes(p, 1, 2)
+	for i := range maxAsked {
+		re := w.ask(`{"libres":1}`)
+		if len(re.Turns) != 1 || re.Turns[0].SID != sids[3] || p.Status != "" {
+			t.Fatalf("%d: %+v %s", i, re, p.Status)
+		}
+		if i == 0 { // a usage limit is not a silence
+			w.ask(`{"finis":[{"sid":"` + sids[3] + `","erreur":"limit","limite":true}]}`)
+			if p.Asked["helium/"+sids[3]] != 0 {
+				t.Error("counted", p.Asked)
+			}
+			w.ask(`{"libres":1}`)
+		}
+		w.ask(`{"en_cours":["` + sids[3] + `"]}`)
+		if p.Status != "" {
+			t.Fatal("settled during its turn")
+		}
+	}
+	w.ask(`{}`)
+	if p.Status != "adoptée" {
+		t.Fatalf("still waiting: %+v", p)
+	}
+	w.as(sids[0], "essaim_prendre", `{}`, 200)
+	w.as(sids[0], "essaim_finir", `{"resultat":"ok"}`, 200)
+	// The user speaks during the vote on the end.
+	w.as(sids[0], "essaim_proposer", `{"texte":"fini","fin":true}`, 200)
+	p = sw.Proposals[2]
+	w.s.st.Messages = append(w.s.st.Messages, &Message{ID: "u", To: "essaim:villa", Text: "et une piscine", Created: p.Created.Add(time.Second)})
+	yes(p, 1, 2, 3)
+	if p.Status != "remplacée" || !sw.Closed.IsZero() {
+		t.Errorf("closed without hearing the user: %+v", p)
+	}
+	// Too few answer: it stops and says so, and can start again.
+	p = plan(0)
+	var re EngineReply
+	for range 4 * maxAsked {
+		if re = w.ask(`{"libres":1}`); re.Paused {
+			break
+		}
+	}
+	if !re.Paused || p.Status != "" || !strings.Contains(sw.Auto.Why, "ne répondent pas") || p.Asked != nil {
+		t.Errorf("%+v %+v %s", re, p, sw.Auto.Why)
 	}
 }

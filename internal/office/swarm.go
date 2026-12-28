@@ -13,8 +13,8 @@ import (
 )
 
 // A launched swarm: the user gives an idea, and a number of Claudes with the
-// same rights talk it over, vote a plan, share its tasks and go on until a
-// majority votes that it is finished. Nobody leads. Each member is a session
+// same rights talk it over, vote a plan, share its tasks and go on until
+// they all agree that it is finished. Nobody leads. Each member is a session
 // of its own, resumed for each turn: only a few run at the same time, which
 // the memory of the machine and the usage limits would not allow otherwise.
 //
@@ -46,6 +46,7 @@ type Peer struct {
 	Name    string `json:"name"`
 	Angle   string `json:"angle"`
 	Turns   int    `json:"turns"`
+	Talks   int    `json:"talks,omitempty"` // turns that were not only a vote
 	Running bool   `json:"running,omitempty"`
 }
 
@@ -58,6 +59,7 @@ type Proposal struct {
 	Tasks   []NewTask       `json:"tasks,omitempty"`
 	End     bool            `json:"end,omitempty"`
 	Votes   map[string]Vote `json:"votes"`
+	Asked   map[string]int  `json:"asked,omitempty"`  // turns given to those who have not voted
 	Status  string          `json:"status,omitempty"` // "", adoptée, rejetée, remplacée
 	Created time.Time       `json:"created"`
 	Settled time.Time       `json:"settled,omitzero"`
@@ -75,6 +77,7 @@ const (
 	minPeers, maxPeers = 2, 20
 	debate             = 4 // turns each may take before there is a plan, votes aside
 	maxFails           = 6
+	maxAsked           = 3 // turns to vote on a proposal; then it goes on without this member
 	maxOpen            = 1 // one proposal at a time: everybody has to agree on it
 )
 
@@ -219,7 +222,7 @@ func (s *Service) vote(_ context.Context, me Agent, r *Request) (string, error) 
 	if !*r.Yes && strings.TrimSpace(r.Text) == "" {
 		return "", errors.New("un vote contre s'explique (texte) : que faudrait-il changer ?")
 	}
-	p.Votes[me.Key] = Vote{Name: me.Name, Yes: *r.Yes, Why: short(r.Text, 400), At: s.now()}
+	p.Votes[me.Key] = Vote{Name: me.Name, Yes: *r.Yes, Why: short(r.Text, maxText), At: s.now()}
 	s.settle(w, p)
 	out := "A voté.\n" + p.describe(w)
 	switch {
@@ -235,7 +238,9 @@ func (s *Service) vote(_ context.Context, me Agent, r *Request) (string, error) 
 
 // settle applies a proposal once everybody agrees. If somebody does not, it is
 // rejected when all have spoken, so that the next version answers every
-// objection at once: propose, vote, correct, again until all agree.
+// objection at once: propose, vote, correct, again until all agree. A member
+// who does not answer (broken session, forgotten vote) is not waited for
+// forever, but more than half must have voted.
 func (s *Service) settle(w *Swarm, p *Proposal) {
 	defer func() {
 		for _, o := range w.Proposals {
@@ -245,10 +250,16 @@ func (s *Service) settle(w *Swarm, p *Proposal) {
 		}
 	}()
 	yes, no := p.count()
-	switch n := len(w.Members); {
-	case yes == n && p.End && w.left() > 0: // a plan was adopted meanwhile
+	n := len(w.Members)
+	if yes+no+w.silent(p) < n || (yes+no)*2 <= n {
+		return
+	}
+	switch {
+	case no > 0:
+		p.Status = "rejetée"
+	case p.End && (w.left() > 0 || s.userSpoke(w, p.Created)): // the situation changed meanwhile
 		p.Status = "remplacée"
-	case yes == n:
+	default:
 		p.Status = "adoptée"
 		if p.End {
 			w.Closed = s.now()
@@ -272,9 +283,34 @@ func (s *Service) settle(w *Swarm, p *Proposal) {
 				o.Status = "remplacée"
 			}
 		}
-	case yes+no == n:
-		p.Status = "rejetée"
 	}
+}
+
+// silent counts the members who had their turns to vote and did not.
+func (w *Swarm) silent(p *Proposal) (n int) {
+	for _, m := range w.Auto.Peers {
+		if _, voted := p.Votes[m.Key]; !voted && !m.Running && p.Asked[m.Key] >= maxAsked {
+			n++
+		}
+	}
+	return
+}
+
+// userSpoke tells whether the user wrote to the swarm since then.
+func (s *Service) userSpoke(w *Swarm, since time.Time) bool {
+	return slices.ContainsFunc(s.st.Messages, func(m *Message) bool {
+		return m.From == "" && m.To == "essaim:"+w.Name && m.Created.After(since)
+	})
+}
+
+// waiting returns the open proposals this member has not voted on.
+func (w *Swarm) waiting(key string) (out []*Proposal) {
+	for _, o := range w.Proposals {
+		if _, voted := o.Votes[key]; o.Status == "" && !voted {
+			out = append(out, o)
+		}
+	}
+	return
 }
 
 // Turn is one member to run.
@@ -283,6 +319,7 @@ type Turn struct {
 	Name   string `json:"nom"`
 	Rules  string `json:"regles"`
 	Prompt string `json:"demande"`
+	vote   bool   // only to vote
 }
 
 // Ended tells how a turn went.
@@ -324,6 +361,13 @@ func (s *Service) engine(w *Swarm, q *EngineAsk) EngineReply {
 		p.Running = slices.Contains(q.Running, p.SID)
 	}
 	for _, e := range q.Ended {
+		if m := w.peer(a.Machine + "/" + e.SID); m != nil && e.Limit { // it could not vote
+			for _, o := range w.waiting(m.Key) {
+				if o.Asked[m.Key] > 0 {
+					o.Asked[m.Key]--
+				}
+			}
+		}
 		a.Cost += e.Cost
 		if e.Error == "" {
 			a.Fails = 0
@@ -333,6 +377,16 @@ func (s *Service) engine(w *Swarm, q *EngineAsk) EngineReply {
 				a.Paused = true
 			}
 			a.Why = "erreur : " + short(e.Error, 200)
+		}
+	}
+	for _, o := range w.Proposals {
+		if o.Status != "" || !w.Closed.IsZero() {
+			continue
+		}
+		s.settle(w, o)
+		if yes, no := o.count(); o.Status == "" && !a.Paused && yes+no+w.silent(o) == len(w.Members) {
+			a.Paused, a.Why = true, fmt.Sprintf("trop de membres ne répondent pas au vote de la proposition %d : « Reprendre » les rappelle", o.ID)
+			o.Asked = nil
 		}
 	}
 	if a.Turns >= a.Max && !a.Paused && w.Closed.IsZero() {
@@ -346,6 +400,15 @@ func (s *Service) engine(w *Swarm, q *EngineAsk) EngineReply {
 		p := w.peer(a.Machine + "/" + t.SID)
 		p.Running = true
 		p.Turns++
+		if !t.vote {
+			p.Talks++
+		}
+		for _, o := range w.waiting(p.Key) {
+			if o.Asked == nil {
+				o.Asked = map[string]int{}
+			}
+			o.Asked[p.Key]++
+		}
 		a.Turns++
 		out.Turns = append(out.Turns, t)
 	}
@@ -362,13 +425,21 @@ func (w *Swarm) stopped() bool {
 	return true
 }
 
-// objections of the last proposal, if it was rejected: what the next one has
-// to solve.
+// objections to the last proposal settled, if it was rejected and nothing is
+// at the vote since: what the next one has to solve.
 func (w *Swarm) objections() string {
-	if len(w.Proposals) == 0 || w.Proposals[len(w.Proposals)-1].Status != "rejetée" {
+	var p *Proposal
+	for _, o := range w.Proposals {
+		if o.Status == "" {
+			return ""
+		}
+		if p == nil || !o.Settled.Before(p.Settled) {
+			p = o
+		}
+	}
+	if p == nil || p.Status != "rejetée" {
 		return ""
 	}
-	p := w.Proposals[len(w.Proposals)-1]
 	s := fmt.Sprintf("\n\nLa proposition %d n'a pas eu l'accord de tous. Reprends ce qu'elle avait de bon et règle chaque objection, sans en oublier :", p.ID)
 	for _, v := range p.Votes {
 		if !v.Yes {
@@ -411,8 +482,8 @@ func (s *Service) turns(w *Swarm, free int) []Turn {
 			}
 		}
 		votes := []string{}
-		for _, o := range w.Proposals {
-			if _, voted := o.Votes[p.Key]; o.Status == "" && !voted {
+		for _, o := range w.waiting(p.Key) {
+			if o.Asked[p.Key] < maxAsked {
 				votes = append(votes, fmt.Sprint(o.ID))
 			}
 		}
@@ -426,13 +497,17 @@ func (s *Service) turns(w *Swarm, free int) []Turn {
 		case len(votes) > 0 && held == nil:
 			list = append(list, todo{p, 1, "Proposition(s) à voter : " + strings.Join(votes, ", ") + ". Lis les messages et l'état de l'essaim, puis vote sur chacune."})
 		case held != nil:
-			list = append(list, todo{p, 2, fmt.Sprintf("Tu as la tâche %d : %s\nContinue-la jusqu'au bout, puis essaim_finir. Si tu ne peux pas, essaim_rendre et explique pourquoi à l'essaim.", held.ID, held.Text)})
+			first := ""
+			if len(votes) > 0 {
+				first = "Vote d'abord, les autres t'attendent : proposition(s) " + strings.Join(votes, ", ") + ".\n"
+			}
+			list = append(list, todo{p, 2, first + fmt.Sprintf("Tu as la tâche %d : %s\nContinue-la jusqu'au bout, puis essaim_finir. Si tu ne peux pas, essaim_rendre et explique pourquoi à l'essaim.", held.ID, held.Text)})
 		case urgent:
-			list = append(list, todo{p, 3, "On t'a écrit. Lis, réponds si c'est utile, puis agis en conséquence."})
+			list = append(list, todo{p, 3, "On t'a écrit. Lis, réponds si c'est utile, puis agis en conséquence." + w.objections()})
 		case avail > 0:
 			list = append(list, todo{p, 4, "Des tâches sont libres : prends-en une (essaim_prendre), fais-la jusqu'au bout, puis essaim_finir."})
-		case !w.Auto.Planned && len(news) > 0 && p.Turns < debate:
-			list = append(list, todo{p, 5, "Le débat avance. Lis, réponds aux arguments. Si les grandes lignes se dégagent, propose un plan (essaim_proposer) sans attendre."})
+		case !w.Auto.Planned && len(news) > 0 && p.Talks < debate:
+			list = append(list, todo{p, 5, "Le débat avance. Lis, réponds aux arguments. Si les grandes lignes se dégagent, propose un plan (essaim_proposer) sans attendre." + w.objections()})
 		}
 	}
 	slices.SortStableFunc(list, func(a, b todo) int {
@@ -458,6 +533,7 @@ func (s *Service) turns(w *Swarm, free int) []Turn {
 			avail--
 		}
 		add(t.p, t.what)
+		out[len(out)-1].vote = t.rank == 1
 	}
 	if len(out) > 0 || running > 0 {
 		return out

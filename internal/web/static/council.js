@@ -12,7 +12,7 @@ const vg = { name: '', office: false, set: null, stream: null, etat: null, event
 // ─── what is known at a moment of the story ─────────────────────────────
 const vgFresh = () => ({ who: new Map(), props: new Map(), tasks: new Map(), count: 0, rel: new Map(), log: [], closed: null, t: 0 });
 function vgWho(S, name) {
-  if (!S.who.has(name)) S.who.set(name, { name, mood: '', awake: false, brain: 0, thoughts: [], act: null, acts: [], said: null, votes: [], turns: 0 });
+  if (!S.who.has(name)) S.who.set(name, { name, mood: '', awake: false, brain: 0, thoughts: [], act: null, acts: [], notes: [], votes: [], turns: 0 });
   return S.who.get(name);
 }
 const vgPair = (a, b) => [a, b].sort().join('|');
@@ -30,9 +30,9 @@ function vgApply(S, e) {
   if (m) m.awake = true;
   switch (e.k) {
     case 'reveil': m.turns++; m.act = null; break;
-    case 'reflechit': m.brain = e.t; break;
+    case 'reflechit': m.brain = e.t; if (e.x) { m.thoughts.push({ t: e.t, text: e.x, deep: true }); log('🧠', e.x); } break;
     case 'pense': m.thoughts.push({ t: e.t, text: e.x, mood: e.ton }); if (e.ton) m.mood = e.ton; log('💭', e.x); break;
-    case 'note': m.said = { t: e.t, text: e.x }; m.act = null; m.awake = false; break;
+    case 'note': m.notes.push({ t: e.t, text: e.x }); log('📝', e.x); m.act = null; m.awake = false; break;
     case 'outil': m.act = { kind: e.ton, text: e.x, t: e.t }; m.acts.push(m.act); break;
     case 'dit': {
       const to = vgKnown(e.a || e.envers);
@@ -65,6 +65,7 @@ function vgPhase(S) {
 function showCouncil(name) {
   if (!vg.office) $('village').hidden = !name;
   if (name === vg.name) return;
+  document.querySelector('.vg-main').classList.remove('picked');
   vg.stream?.close(); cancelAnimationFrame(vg.raf); clearTimeout(vg.wait);
   Object.assign(vg, { name, stream: null, etat: null, events: [], ids: new Set(), at: 0, S: vgFresh(), bots: new Map(), bits: [], play: true, live: true, until: 0, pick: '', dirty: true, votes: 0, speaker: '', duel: null, first: true, started: false, stamp: null });
   vgWipe(); vgClear(); $('vg-side').innerHTML = ''; $('vg-side').dataset.html = ''; $('vg-again').hidden = true;
@@ -138,7 +139,7 @@ function vgAct(e) {
   const b = vg.bots.get(e.q), quick = 1 / vg.pace;
   if (['vote', 'issue', 'prend', 'finit', 'ferme'].includes(e.k)) { vg.speaker = ''; vg.duel = null; }
   switch (e.k) {
-    case 'reflechit': return 120;
+    case 'reflechit': if (!e.x) return 120; vgBubble(b, 'think', '🧠 ' + e.x, vgRead(e.x, 2600) * quick * 1.3); return 900;
     case 'outil': return e.ton === 'ecoute' ? 60 : 350;
     case 'pense': if (e.ton === 'agace') b.mad = 3; if (['content', 'fier', 'enthousiaste'].includes(e.ton)) b.joy = 2; vgBubble(b, 'think', (MOODS[e.ton] || '💭') + ' ' + e.x, vgRead(e.x, 2600) * quick * 1.3); return 1300;
     case 'dit': {
@@ -387,19 +388,19 @@ function vgSkull(S, m) {
   return `<button type="button" class="vg-all" data-who="">‹ Tout l'essaim</button>
     <div class="vg-id" style="--c:${b?.color}"><b>${esc(m.name)}</b><span>${MOODS[m.mood] ? MOODS[m.mood] + ' ' + esc(m.mood) : ''}</span><p>Surveille ${esc(p?.angle || '')}</p></div>
     <p><b>Maintenant :</b> ${esc(vgDoing(m))}</p>
-    <h3>Dans sa tête</h3>${m.thoughts.slice(-12).reverse().map((x) => `<div class="vg-th"><time>${vgHour(x.t).slice(0, 5)}</time> ${MOODS[x.mood] || '💭'} ${esc(x.text)}</div>`).join('') || '<p class="t-dim">N\'a pas encore dit ce qu\'il pense.</p>'}
-    ${m.said ? `<details><summary>Son bilan de tour</summary><p>${esc(m.said.text)}</p></details>` : ''}
+    <h3>Dans sa tête</h3>${m.thoughts.slice().reverse().map((x) => `<div class="vg-th"><time>${vgHour(x.t).slice(0, 5)}</time> ${x.deep ? '🧠' : MOODS[x.mood] || '💭'} ${esc(x.text)}</div>`).join('') || '<p class="t-dim">N\'a pas encore dit ce qu\'il pense.</p>'}
+    ${m.notes.length ? `<h3>Ses notes de travail</h3>${m.notes.slice().reverse().map((x) => `<div class="vg-l"><time>${vgHour(x.t).slice(0, 5)}</time> ${esc(x.text)}</div>`).join('')}` : ''}
     <h3>Relations</h3>${rel.map((r) => `<div class="vg-rel">${vgName(r.to)}<span class="vg-bar"><i style="width:${r.plus / (r.plus + r.minus) * 100}%"></i><u style="width:${r.minus / (r.plus + r.minus) * 100}%"></u></span><span class="t-dim">${r.plus} 👍 ${r.minus} ⚡</span></div>`).join('') || '<p class="t-dim">Ni allié ni adversaire pour l\'instant.</p>'}
     ${mine.length ? `<h3>Ses tâches</h3>${mine.map(([n, k]) => `<p>${k.done ? '✓' : '🔨'} ${n}. ${esc(k.text)}</p>`).join('')}` : ''}
     <h3>Ses votes</h3>${m.votes.map((v) => `<p>${v.yes ? '✅' : '❌'} Proposition ${v.n}${v.why ? ' : ' + esc(v.why) : ''}</p>`).reverse().join('') || '<p class="t-dim">Aucun.</p>'}
     <h3>Ses derniers gestes</h3>${m.acts.slice(-14).reverse().map((a) => `<div class="vg-l"><time>${vgHour(a.t).slice(0, 5)}</time> ${esc(a.text)}</div>`).join('') || '<p class="t-dim">Rien encore.</p>'}
-    <h3>Ce qu'il a dit</h3>${said.slice(-12).reverse().map((l) => `<div class="vg-l ${l.tone || ''}"><time>${vgHour(l.t).slice(0, 5)}</time> ${esc(l.text)}</div>`).join('') || '<p class="t-dim">Rien encore.</p>'}
+    <h3>Ce qu'il a dit</h3>${said.slice().reverse().map((l) => `<div class="vg-l ${l.tone || ''}"><time>${vgHour(l.t).slice(0, 5)}</time> ${esc(l.text)}</div>`).join('') || '<p class="t-dim">Rien encore.</p>'}
     ${typeof agents !== 'undefined' && agents.has(key) ? `<p><a href="#${esc(key)}">Ouvrir sa session complète</a></p>` : ''}`;
 }
 
 // ─── the map: one line per agent, time to the right, arrows for who answers whom ───
 const MAP_W = 230, MAP_H = 132, MAP_X = 120;
-const MAP_KINDS = { pense: ['💭', 'Pensées'], dit: ['💬', 'Paroles'], vote: ['🗳️', 'Votes'], prend: ['🔨', 'Tâches'], outil: ['⚙️', 'Gestes'] };
+const MAP_KINDS = { reflechit: ['🧠', 'Raisonnement'], pense: ['💭', 'Pensées'], dit: ['💬', 'Paroles'], vote: ['🗳️', 'Votes'], prend: ['🔨', 'Tâches'], note: ['📝', 'Notes'], outil: ['⚙️', 'Gestes'] };
 const vgHide = new Set(['outil']);
 function vgWipe() { const m = $('vg-map'); if (!m) return; vg.map = null; m.querySelector('.vg-cards').innerHTML = ''; m.querySelector('svg').innerHTML = ''; m.querySelector('.vg-lanes').innerHTML = ''; }
 function vgDraw() {
@@ -422,10 +423,12 @@ function vgDraw() {
   };
   for (const e of vg.events.slice(M.at, vg.at)) {
     const lane = Math.max(0, names.indexOf(e.q || '')), show = !vgHide.has(e.k), x = esc(e.x || '');
-    if (e.k === 'pense') { if (show) put(e, lane, 'think', MOODS[e.ton] || '💭', e.ton || 'Pensée', x); }
+    if (e.k === 'reflechit') { if (show && x) put(e, lane, 'think deep', '🧠', 'Raisonnement', x); }
+    else if (e.k === 'pense') { if (show) put(e, lane, 'think', MOODS[e.ton] || '💭', e.ton || 'Pensée', x); }
+    else if (e.k === 'note') { if (show) put(e, lane, 'note', '📝', 'Note de travail', x); }
     else if (e.k === 'dit') {
       const to = vgKnown(e.a || e.envers); if (!show && lane) continue;
-      const n = put(e, lane, 'say ' + (e.ton || ''), lane ? '💬' : '📣', (lane ? TONES[e.ton]?.[0] || 'Dit' : 'Toi') + (to ? ' → ' + to : ''), x, M.said.get(to), TONES[e.ton]?.[1]); M.said.set(e.q || '', n);
+      const n = put(e, lane, 'say ' + (e.ton || ''), lane ? '💬' : '📣', (lane ? TONES[e.ton]?.[0] || 'Dit' : 'Toi') + (to ? ' → ' + to : ''), x, to ? M.said.get(to) : null, TONES[e.ton]?.[1]); M.said.set(e.q || '', n);
     } else if (e.k === 'propose') {
       const n = put(e, 0, 'prop', e.fin ? '🏁' : '📜', `${e.fin ? 'Fin' : 'Plan'} ${e.n}, par ${e.q}`, x + (e.taches || []).map((k, i) => `<i>${i + 1}. ${esc(k.texte)}</i>`).join(''), M.said.get(e.q), '#ebcb8b'); M.props.set(e.n, n);
     } else if (e.k === 'vote') { if (show) put(e, lane, e.o ? 'yes' : 'no', e.o ? '✅' : '❌', `${e.o ? 'Pour' : 'Contre'} la proposition ${e.n}`, x, M.props.get(e.n), e.o ? '#a3be8c' : '#e06c75'); } else if (e.k === 'issue') {
@@ -489,7 +492,7 @@ function vgMount(host, office) {
   vgRoom(360, 170);
   const map = $('vg-map'), show = (v) => { map.hidden = $('vg-kinds').hidden = v !== 'map'; host.classList.toggle('table', v === 'table'); for (const b of host.querySelectorAll('[data-view]')) b.setAttribute('aria-selected', b.dataset.view === v); vg.dirty = true; };
   host.querySelector('.vg-tabs').addEventListener('click', (e) => { const v = e.target.dataset.view; if (v) show(v); }); show('map');
-  $('vg-kinds').addEventListener('click', (e) => { const b = e.target.closest('[data-kind]'); if (!b) return; const k = b.dataset.kind; if (!vgHide.delete(k)) vgHide.add(k); b.setAttribute('aria-pressed', !vgHide.has(k)); vgWipe(); vg.dirty = true; });
+  $('vg-kinds').addEventListener('click', (e) => { const b = e.target.closest('[data-kind]'); if (!b) return; const k = b.dataset.kind; if (!vgHide.delete(k)) vgHide.add(k); b.setAttribute('aria-pressed', !vgHide.has(k)); const u = map.scrollLeft / map.scrollWidth, y = map.scrollTop; vgWipe(); vgDraw(); map.scrollLeft = u * map.scrollWidth; map.scrollTop = y; });
   map.addEventListener('click', (e) => { const c = e.target.closest('[data-who]'); if (!c) return; if (c.dataset.id) { const open = c.classList.toggle('open'); if (open) return; } vgChoose(c.dataset.who); });
 }
 if (document.getElementById('village')) vgMount(document.getElementById('village'), false); // the dialogue page; the office mounts its own

@@ -18,8 +18,9 @@ import (
 // Event is one thing that happened in a launched swarm. The village page
 // plays them, live or again later. Words, plans and tasks come from the
 // board; the rest (who is awake, reads, writes, thinks) from the
-// transcripts of the members, which Claude Code writes as it goes. The text
-// of its hidden reasoning is not there: only that it thinks.
+// transcripts of the members, which Claude Code writes as it goes. Their
+// reasoning is there as a summary, because the engine asks for it
+// (showThinkingSummaries); without it, only that they think.
 type Event struct {
 	ID    string    `json:"id"`
 	T     int64     `json:"t"` // ms
@@ -133,6 +134,7 @@ func (f *feed) line(l []byte, name string) {
 	var parts []struct {
 		Type  string          `json:"type"`
 		Text  string          `json:"text"`
+		Think string          `json:"thinking"`
 		ID    string          `json:"id"`
 		Name  string          `json:"name"`
 		Input json.RawMessage `json:"input"`
@@ -145,12 +147,12 @@ func (f *feed) line(l []byte, name string) {
 	for i, p := range parts {
 		switch p.Type {
 		case "thinking":
-			add(i, Event{Kind: evReason})
+			add(i, Event{Kind: evReason, Text: strings.TrimSpace(p.Think)})
 		case "text":
 			if r.Type == "user" {
 				add(i, Event{Kind: evWake})
 			} else if t := strings.TrimSpace(p.Text); t != "" {
-				add(i, Event{Kind: evNote, Text: short(t, 700)})
+				add(i, Event{Kind: evNote, Text: short(t, 4000)})
 			}
 		case "tool_use":
 			if n, ok := strings.CutPrefix(p.Name, officeTool); ok {
@@ -172,10 +174,10 @@ func (f *feed) line(l []byte, name string) {
 			}
 			switch c.name {
 			case "penser":
-				add(i, Event{Kind: evThought, Text: short(c.in.Text, 280), Tone: c.in.Mood})
+				add(i, Event{Kind: evThought, Text: short(c.in.Text, 4000), Tone: c.in.Mood})
 			case "essaim_voter":
 				if c.in.Yes != nil {
-					add(i, Event{Kind: evVote, N: c.in.Vote, Yes: *c.in.Yes, Text: short(c.in.Text, 400)})
+					add(i, Event{Kind: evVote, N: c.in.Vote, Yes: *c.in.Yes, Text: short(c.in.Text, 4000)})
 				}
 			}
 		}

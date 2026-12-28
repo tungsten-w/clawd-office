@@ -181,8 +181,9 @@ func (e *engine) turn(ctx context.Context, t office.Turn) (x office.Ended) {
 		}
 	}
 	mcp, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"clawd-office": map[string]any{"command": e.self, "args": []string{"mcp"}, "env": env}}})
-	args := []string{"-p", "--output-format", "json", "--model", e.model, "--append-system-prompt", t.Rules,
-		"--strict-mcp-config", "--mcp-config", string(mcp), "--setting-sources", "project"}
+	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--model", e.model, "--append-system-prompt", t.Rules,
+		"--strict-mcp-config", "--mcp-config", string(mcp), "--setting-sources", "project",
+		"--settings", `{"showThinkingSummaries":true}`} // the user wants to see how they reason; only stream-json gets the summaries
 	if e.rights == "auto" {
 		args = append(args, "--permission-mode", "auto", "--allowedTools", "mcp__clawd-office,WebSearch,WebFetch")
 	} else { // files of its folder and the web, no commands
@@ -209,7 +210,8 @@ func readTurn(out []byte, errs string, err error) (x office.Ended) {
 		Result string  `json:"result"`
 		Cost   float64 `json:"total_cost_usd"`
 	}
-	bad := json.Unmarshal(out, &res) != nil
+	out = bytes.TrimSpace(out) // one JSON object per line, the result last
+	bad := json.Unmarshal(out[bytes.LastIndexByte(out, '\n')+1:], &res) != nil
 	x.Cost = res.Cost
 	switch {
 	case res.Error || err != nil && res.Result != "":

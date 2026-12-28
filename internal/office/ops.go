@@ -263,7 +263,7 @@ var (
 
 // think shows on the village page. It wakes nobody and costs the others nothing.
 func (s *Service) think(_ context.Context, me Agent, r *Request) (string, error) {
-	t := short(r.Text, 280)
+	t := short(r.Text, 4000)
 	if t == "" {
 		return "", errors.New("dis ta pensée en une phrase")
 	}

@@ -90,12 +90,12 @@ body.wide .back { display: block; margin-left: -10px; }
 .vg-lanes { position: sticky; left: 0; z-index: 3; float: left; width: 104px; }
 .vg-lanes > * { display: flex; flex-direction: column; justify-content: center; width: 104px; height: 132px; padding: 6px 8px; border: 0; border-bottom: 1px solid var(--line); border-right: 3px solid var(--c, var(--accent)); background: var(--panel); text-align: left; overflow: hidden; }
 .vg-lanes canvas { width: 52px; } .vg-lanes small { color: var(--dim); font-size: 11px; line-height: 1.25; max-height: 3.8em; overflow: hidden; } .vg-lanes .on { background: #2b2a3d; } .vg-lanes .on b::after { content: " ●"; color: var(--idle); } .vg-lanes .pick { box-shadow: inset 0 0 0 2px #fff; }
-.vg-cards { position: absolute; left: 0; top: 0; background: repeating-linear-gradient(transparent 0 131px, var(--line) 131px 132px); z-index: -0; }
-.vg-map svg { z-index: 1; pointer-events: none; }
+.vg-cards { position: absolute; left: 0; top: 0; }
+.vg-map svg { pointer-events: none; background: repeating-linear-gradient(transparent 0 131px, var(--line) 131px 132px); }
 .vg-card { position: absolute; width: 206px; height: 112px; padding: 7px 10px; border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 8px; background: var(--panel-2); font-size: 12px; line-height: 1.35; text-align: left; overflow: hidden; }
 .vg-card b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .vg-card span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; } .vg-card i { display: block; font-style: normal; color: var(--dim); }
 .vg-card.open { height: auto; min-height: 112px; width: 330px; z-index: 4; box-shadow: 0 8px 30px #000a; border-color: #fff; } .vg-card.open span { display: block; } .vg-card.open b { white-space: normal; }
-.vg-card.think { background: #33284a; border-radius: 16px; font-style: italic; } .vg-card.objection, .vg-card.no { background: #47232b; } .vg-card.accord, .vg-card.yes { background: #23392a; } .vg-card.question { background: #21363f; } .vg-card.prop { background: #443a1f; } .vg-card.tool { opacity: .75; }
+.vg-card.think { background: #33284a; border-radius: 16px; font-style: italic; } .vg-card.deep { background: #1f2f4a; font-style: normal; } .vg-card.objection, .vg-card.no { background: #47232b; } .vg-card.accord, .vg-card.yes { background: #23392a; } .vg-card.question { background: #21363f; } .vg-card.prop { background: #443a1f; } .vg-card.tool { opacity: .75; }
 .vg-kinds { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 0; } .vg-kinds button { border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--dim); padding: 2px 11px; font-size: 12px; } .vg-kinds [aria-pressed=true] { background: var(--panel-2); color: var(--text); }
 /* in the office */
 .council { position: relative; border-top: 6px solid #3c2919; }

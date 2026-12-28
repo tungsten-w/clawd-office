@@ -7,8 +7,8 @@
 //   p <n> <text>   sentence n so far
 //   c <n> <text>   sentence n, corrected (no text: nothing better)
 //
-// Started ahead of time, it loads both models and waits for sound. The large
-// weights are mapped, not copied: what waits is about 250 MB.
+// Started ahead of time, it loads both models and waits for sound. It then
+// takes about 900 MB.
 // It exits when stdin ends and every sentence is corrected. Built by
 // scripts/install-voice.sh against the C library of sherpa-onnx.
 #define _GNU_SOURCE
@@ -72,11 +72,14 @@ static void *corrector(void *unused) {
   memset(&c, 0, sizeof c);
   c.feat_config.sample_rate = RATE;
   c.feat_config.feature_dim = 80;
-  c.model_config.transducer.encoder = file("model", "encoder.int8.onnx");
-  c.model_config.transducer.decoder = file("model", "decoder.int8.onnx");
-  c.model_config.transducer.joiner = file("model", "joiner.int8.onnx");
-  c.model_config.tokens = file("model", "tokens.txt");
-  c.model_config.model_type = "nemo_transducer";
+  c.model_config.cohere_transcribe.encoder = file("corrector", "cohere-encoder.int8.onnx");
+  c.model_config.cohere_transcribe.decoder = file("corrector", "cohere-decoder.int8.onnx");
+  // Told, not guessed: a model that guesses turns short pieces of French into
+  // English. English words and sentences still come out in English.
+  c.model_config.cohere_transcribe.language = "fr";
+  c.model_config.cohere_transcribe.use_punct = 1;
+  c.model_config.cohere_transcribe.use_itn = 1;
+  c.model_config.tokens = file("corrector", "tokens.txt");
   c.model_config.provider = "cpu";
   c.model_config.num_threads = 2;
   c.decoding_method = "greedy_search";
@@ -105,6 +108,21 @@ static void *corrector(void *unused) {
   }
 }
 
+// Where to end a sentence: the quietest tenth of a second near its end. The
+// words are recognised with a delay, so the next sentence may have begun.
+static int quietest(const float *pcm, int len) {
+  const int w = RATE / 10, hop = RATE / 100;
+  int from = len - RATE * 7 / 4, best = len;
+  float low = 1e30f;
+  if (from < len / 2) from = len / 2;
+  for (int i = from; i + w <= len; i += hop) {
+    float e = 0;
+    for (int k = 0; k < w; k++) e += pcm[i + k] * pcm[i + k];
+    if (e < low) low = e, best = i + w / 2;
+  }
+  return best;
+}
+
 int main(int argc, char **argv) {
   if (argc != 2) {
     fprintf(stderr, "usage: voice-live DIR < pcm\n");
@@ -124,15 +142,16 @@ int main(int argc, char **argv) {
   c.decoding_method = "greedy_search";
   c.enable_endpoint = 1;
   c.rule1_min_trailing_silence = 3;
-  c.rule2_min_trailing_silence = 0.7f;
-  c.rule3_min_utterance_length = 18;
+  // The corrector needs context, but takes about as long as the sound lasts.
+  c.rule2_min_trailing_silence = 0.8f;
+  c.rule3_min_utterance_length = 13;
   const SherpaOnnxOnlineRecognizer *rec = SherpaOnnxCreateOnlineRecognizer(&c);
   if (!rec) return 1;
   const SherpaOnnxOnlineStream *st = SherpaOnnxCreateOnlineStream(rec);
   puts("r");
   fflush(stdout);
   pthread_t th;
-  fetch("model", "encoder.int8.weights");
+  fetch("corrector", "cohere-encoder.int8.onnx");
   if (pthread_create(&th, NULL, corrector, NULL)) return 1;
   int started = 0;
 
@@ -144,7 +163,6 @@ int main(int argc, char **argv) {
   while (more) {
     size_t got = fread(in, 2, RATE / 10, stdin);
     if (got) {
-      if (!started) fetch("model", "encoder.int8.weights"); // maybe dropped while waiting
       started = 1;
       if (len + (int)got > cap && !(seg = realloc(seg, (cap = cap * 2 + RATE * 4) * sizeof *seg))) return 1;
       for (size_t i = 0; i < got; i++) seg[len++] = pcm[i] = in[i] / 32768.f;
@@ -164,10 +182,15 @@ int main(int argc, char **argv) {
     }
     SherpaOnnxDestroyOnlineRecognizerResult(r);
     if (more && !SherpaOnnxOnlineStreamIsEndpoint(rec, st)) continue;
+    // What follows the cut goes to the next sentence, for both models.
+    int cut = !more ? len : last[0] ? quietest(seg, len) : len > RATE / 2 ? len - RATE / 2 : 0;
+    int rest = len - cut;
+    static float keep[RATE * 2];
+    if (rest) memcpy(keep, seg + cut, rest * sizeof *keep);
     if (last[0]) {
       job *j = malloc(sizeof *j);
       if (!j) return 1;
-      *j = (job){n++, len, seg, NULL};
+      *j = (job){n++, cut, seg, NULL};
       pthread_mutex_lock(&mu);
       if (tail) tail->next = j; else head = j;
       tail = j;
@@ -178,7 +201,13 @@ int main(int argc, char **argv) {
       last[0] = 0;
     }
     len = 0;
-    if (more) SherpaOnnxOnlineStreamReset(rec, st);
+    if (!more) break;
+    SherpaOnnxOnlineStreamReset(rec, st);
+    if (!rest) continue;
+    if (rest > cap && !(seg = realloc(seg, (cap = RATE * 4) * sizeof *seg))) return 1;
+    memcpy(seg, keep, rest * sizeof *seg);
+    len = rest;
+    SherpaOnnxOnlineStreamAcceptWaveform(st, RATE, keep, rest);
   }
   pthread_mutex_lock(&mu);
   finished = 1;

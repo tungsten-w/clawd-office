@@ -579,8 +579,8 @@ qui corrige le texte sur place. Tu peux modifier ou envoyer sans attendre. Dans
 l'Écran, les mots défilent à côté du micro et chaque phrase est tapée une fois
 relue. Avec « Envoyer dès que j'ai fini », le message part au plus tard 3 s après
 la fin. La reconnaissance se charge à l'ouverture de la page (5 à 15 s) et reste
-prête une heure, avec 250 Mo de mémoire environ ; si tu parles avant, rien n'est
-perdu, les mots arrivent après. À installer une fois sur le serveur web (x86-64, 750 Mo, avec `gcc`) :
+prête 20 minutes après ta dernière visite, avec 900 Mo de mémoire environ ; si tu parles avant, rien n'est
+perdu, les mots arrivent après. À installer une fois sur le serveur web (x86-64, 1 Go, avec `gcc`) :
 
 ```sh
 sh scripts/install-voice.sh
@@ -591,7 +591,8 @@ Les navigateurs n'ouvrent le micro qu'en https : la page est donc aussi servie
 sur `--https-port`, avec un certificat fabriqué sur place
 (`~/.config/clawd-office/https.pem`) que le navigateur demande d'accepter une
 fois. La reconnaissance (sherpa-onnx ; un petit modèle français pour le direct,
-Parakeet v3, 25 langues, pour la relecture) tourne sur
+Cohere Transcribe Nano pour la relecture, réglé sur le français mais qui garde les
+phrases en anglais) tourne sur
 le serveur, sans service extérieur ; le son n'est jamais écrit sur le disque.
 
 Avec `--trust mesh`, tes appareils NetBird entrent sans jeton (voir « Parler aux Claudes »). Les demandes de permission d'un Codex hors
@@ -632,12 +633,16 @@ table ouvre le schéma.
 **Le schéma (`/dialogue/#village:nom`).** Une ligne par agent, le temps vers la
 droite, et des flèches pour voir qui répond à qui et quel vote vise quelle
 proposition. On le filtre (pensées, paroles, votes, tâches, gestes) et on le
-rejoue de ×1 à ×8. Les pensées sont celles que l'agent choisit de dire (outil
-`penser`) : le raisonnement caché de Claude n'est pas enregistré.
+rejoue de ×1 à ×8. Les pensées 💭 sont
+celles que l'agent choisit de dire (outil `penser`) ; le raisonnement 🧠 est le
+résumé qu'en donne Claude Code (`showThinkingSummaries`), pas le texte brut.
 
 **La boucle.** Une proposition à la fois. Elle passe quand tous les membres sont
 d'accord ; sinon, quand tous ont voté, une nouvelle version doit régler chaque
 objection, et ainsi de suite. La fin suit la même règle.
+Un membre qui a eu trois tours pour voter sans le faire n'est plus attendu, tant
+que plus de la moitié a voté ; sinon l'essaim se met en pause et le dit. Si tu
+écris pendant le vote de la fin, ils te lisent avant de finir.
 
 **Lancer un essaim.** Le bouton « 🐝 Lancer un essaim » part d'une idée et d'un
 nombre d'agents (2 à 20). Ces Claudes sont égaux : mêmes droits, pas de chef,

@@ -389,6 +389,7 @@ $('auth').addEventListener('submit', async (e) => {
   e.preventDefault();
   const v = $('token').value.trim(); if (!v) return;
   setToken(v); $('token').value = ''; $('auth').hidden = true; warmVoice();
+  if (vg.name) { const n = vg.name; showCouncil(''); showCouncil(n); } // its stream was refused
   listen(); flush();
 });
 $('back').addEventListener('click', () => { location.hash = ''; });

@@ -3213,7 +3213,7 @@ function openCouncil(room) {
         const l = (await r.json()).swarms.filter((w) => w.auto).sort((a, b) => !!a.closed - !!b.closed || Date.parse(b.created) - Date.parse(a.created));
         if (l[0] && l[0].name !== vg.name) showCouncil(l[0].name);
         $('vg-full').href = l[0] ? 'dialogue/#village:' + encodeURIComponent(l[0].name) : 'dialogue/#equipe'; $('vg-full').textContent = l[0] ? '🧠 Schéma de leurs pensées' : '🐝 Lancer un essaim';
-      }
+      } else if (r.status === 401) $('vg-state').textContent = 'Appareil non reconnu : ouvre Dialogue et donne le jeton.';
     } catch (_) { /* the office works without it */ }
     setTimeout(look, 8000);
   };

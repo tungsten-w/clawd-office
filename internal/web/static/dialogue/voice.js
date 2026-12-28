@@ -185,7 +185,7 @@ function stopVoice() {
   r.btn.classList.remove('on'); r.btn.setAttribute('aria-pressed', 'false');
   voiceSay('Relecture…');
   // The words are there already: corrections get a moment, not more.
-  const late = setTimeout(r.finish, auto ? 3e3 : inTerminal(r) ? 8e3 : 20e3);
+  const late = setTimeout(r.finish, auto ? 3e3 : inTerminal(r) ? 15e3 : 30e3);
   r.over = r.finished.then(() => { clearTimeout(late); if (rec === r) settle(r, auto); });
 }
 function settle(r, auto) {

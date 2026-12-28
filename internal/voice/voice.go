@@ -32,11 +32,11 @@ const (
 )
 
 // How long a process waits for a recording after the last sign of a page.
-var standby = time.Hour
+var standby = 20 * time.Minute
 
 // Service serves /voice.
 type Service struct {
-	Dir       string // bin/, lib/, live/ (streaming model), model/ (corrector)
+	Dir       string // bin/, lib/, live/ (streaming model), corrector/
 	Gate      talk.Gate
 	HTTPSPort int // where the page can use the microphone, 0: nowhere
 
