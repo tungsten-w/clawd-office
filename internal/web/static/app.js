@@ -3195,8 +3195,32 @@ function applyView(view) {
   };
   if (!rooms.has('office')) rooms.set('office', new Room(office, roomsEl));
   else rooms.get('office').update(office);
+  if (!councilEl) openCouncil(rooms.get('office'));
   renderInspector();
 }
+
+// The council room, under the office: the last launched swarm.
+let councilEl = null;
+function openCouncil(room) {
+  councilEl = document.createElement('section'); councilEl.className = 'council'; councilEl.setAttribute('aria-label', 'Salle du conseil');
+  room.canvas.after(councilEl); vgMount(councilEl, true); vg.S = vgFresh();
+  const fit = () => { vgRoom(LW, 152); $('vg-stage').style.height = Math.round(room.canvas.clientWidth * 152 / LW) + 'px'; };
+  fit(); new ResizeObserver(fit).observe(room.canvas); vg.raf = requestAnimationFrame(vgFrame);
+  $('vg-pause').hidden = $('vg-stop').hidden = true;
+  const look = async () => {
+    if (!document.hidden) try {
+      fit(); const r = await api('office', 'GET'); if (r.ok) {
+        const l = (await r.json()).swarms.filter((w) => w.auto).sort((a, b) => !!a.closed - !!b.closed || Date.parse(b.created) - Date.parse(a.created));
+        if (l[0] && l[0].name !== vg.name) showCouncil(l[0].name);
+        $('vg-full').href = l[0] ? 'dialogue/#village:' + encodeURIComponent(l[0].name) : 'dialogue/#equipe'; $('vg-full').textContent = l[0] ? '🧠 Schéma de leurs pensées' : '🐝 Lancer un essaim';
+      }
+    } catch (_) { /* the office works without it */ }
+    setTimeout(look, 8000);
+  };
+  if (!new URLSearchParams(location.search).has('demo')) look();
+}
+function askToken() { /* the back room stays empty for a device the server does not know */ }
+function flash(msg) { $('vg-state').textContent = msg; }
 
 const conn = document.getElementById('conn');
 // Live updates over SSE; falls back to polling /mesh every 2 s if the

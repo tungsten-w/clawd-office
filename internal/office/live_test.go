@@ -98,7 +98,12 @@ func TestLive(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 	w.now = time.Now()
 	w.as(p[1].SID, "essaim_voter", `{"proposition":1,"pour":true}`, 200)
-	if s := collect(2); s != "vote Basile  1 true|issue  adoptée 1 true|" {
+	if s := collect(1); s != "vote Basile  1 true|" {
+		t.Error(s)
+	}
+	w.now = time.Now()
+	w.as(p[2].SID, "essaim_voter", `{"proposition":1,"pour":true}`, 200)
+	if s := collect(2); s != "vote Chloé  1 true|issue  adoptée 1 true|" {
 		t.Error(s)
 	}
 	vote("4", `"pour":true`, "")
@@ -108,7 +113,7 @@ func TestLive(t *testing.T) {
 			votes++
 		}
 	}
-	if votes != 2 {
+	if votes != 3 {
 		t.Error(votes, "votes")
 	}
 	h := w.s.history(sw)

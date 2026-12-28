@@ -622,20 +622,28 @@ et le message est lu avec un outil, marqué comme venant d'un agent, sans valeur
 d'autorisation. Au plus 12 messages directs par heure d'un agent à un autre, pour
 qu'ils ne tournent pas en rond.
 
-**Le village (`/dialogue/#village:nom`).** Chaque essaim lancé vit sur une île,
-en direct ou en rediffusion : les membres débattent autour du feu, une objection
-déclenche un face-à-face, les pancartes et l'urne montrent les votes, et la
-maison grandit avec les tâches finies. Un clic sur un Clawd ouvre sa tête : ses
-pensées, son humeur, ses votes, ses alliés et ses adversaires, ses gestes. Les
-pensées sont celles qu'il choisit de dire (outil `penser`) : le raisonnement
-caché de Claude n'est pas enregistré. La barre du bas rejoue tout depuis le
-début, de ×1 à ×8, et le micro sert aussi à parler au village.
+**La salle du conseil.** Sous le bureau, chaque essaim lancé siège autour
+d'une grande table ovale, en direct ou en rediffusion : bulles et pensées
+au-dessus de chacun, face-à-face quand l'un objecte, pancartes pour les votes,
+et une maquette qui grandit avec les tâches finies. Un clic sur un Clawd ouvre
+sa fiche : pensées, humeur, votes, alliés, adversaires, gestes. Un clic sur la
+table ouvre le schéma.
+
+**Le schéma (`/dialogue/#village:nom`).** Une ligne par agent, le temps vers la
+droite, et des flèches pour voir qui répond à qui et quel vote vise quelle
+proposition. On le filtre (pensées, paroles, votes, tâches, gestes) et on le
+rejoue de ×1 à ×8. Les pensées sont celles que l'agent choisit de dire (outil
+`penser`) : le raisonnement caché de Claude n'est pas enregistré.
+
+**La boucle.** Une proposition à la fois. Elle passe quand tous les membres sont
+d'accord ; sinon, quand tous ont voté, une nouvelle version doit régler chaque
+objection, et ainsi de suite. La fin suit la même règle.
 
 **Lancer un essaim.** Le bouton « 🐝 Lancer un essaim » part d'une idée et d'un
 nombre d'agents (2 à 20). Ces Claudes sont égaux : mêmes droits, pas de chef,
 chacun avec un regard différent (coûts, risques, usages…). Ils débattent, votent
-un plan à la majorité, prennent les tâches une par une, relisent l'ensemble, et ne
-s'arrêtent que si la majorité vote la fin. Tu peux leur écrire à tout moment.
+un plan accepté par tous, prennent les tâches une par une, relisent l'ensemble, et ne
+s'arrêtent que si tous votent la fin. Tu peux leur écrire à tout moment.
 
 - Chacun est une vraie session, reprise à chaque tour ; quelques-uns seulement
   parlent en même temps, selon la mémoire libre. Le moteur

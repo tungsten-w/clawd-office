@@ -3,63 +3,11 @@
 // on the right. Two live streams (mesh state, open conversation) reconnect on
 // their own; a message is kept in this browser until the server has it, then
 // in the server's outbox until its agent can take it.
-const $ = (id) => document.getElementById(id);
-const store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode */ } },
-};
-const TOKEN_KEY = 'clawd-talk-token'; // shared with the office page, stored raw
-let memToken = '';
-const token = () => { try { return memToken || localStorage.getItem(TOKEN_KEY) || ''; } catch (_) { return memToken; } };
-function setToken(v) { memToken = v; try { localStorage.setItem(TOKEN_KEY, v); } catch (_) { /* kept for this page */ } }
-
 const STATE = {
   waiting: ['attend ta réponse', '--waiting'], working: ['travaille', '--working'], thinking: ['réfléchit', '--thinking'],
   delegating: ['délègue', '--delegating'], error: ['erreur', '--error'], idle: ['disponible', '--idle'], sleeping: ['inactif', '--sleeping'],
 };
 const BUSY = new Set(['working', 'thinking', 'delegating']);
-const coarse = matchMedia('(pointer: coarse)').matches;
-
-// ─── live stream over fetch (EventSource cannot carry the token) ────────
-class Stream {
-  constructor(url, on, onStatus) { Object.assign(this, { url, on, onStatus, fails: 0, last: 0, closed: false }); this.run(); }
-  async run() {
-    while (!this.closed) {
-      this.ctl = new AbortController();
-      this.last = Date.now();
-      // Both servers write at least every 15 s: silence means a dead link.
-      const dog = setInterval(() => { if (Date.now() - this.last > 35e3) this.ctl.abort(); }, 5e3);
-      try {
-        const res = await fetch(this.url, { headers: { 'X-Clawd-Token': token() }, cache: 'no-store', signal: this.ctl.signal });
-        if (res.status === 401) { this.close(); askToken(token() ? 'Jeton refusé.' : ''); return; }
-        if (!res.ok) throw new Error((await res.text()).trim());
-        const rd = res.body.pipeThrough(new TextDecoderStream()).getReader();
-        let buf = '';
-        for (;;) {
-          const { value, done } = await rd.read();
-          if (done) break;
-          this.last = Date.now(); buf += value;
-          let i;
-          while ((i = buf.indexOf('\n\n')) >= 0) {
-            const ev = buf.slice(0, i); buf = buf.slice(i + 2);
-            const name = /^event: (.*)$/m.exec(ev), data = /^data: (.*)$/m.exec(ev);
-            if (!data || this.closed) continue;
-            if (this.fails >= 0) { this.fails = 0; this.onStatus(true); }
-            this.on(name ? name[1] : 'message', JSON.parse(data[1]));
-          }
-        }
-      } catch (err) { this.err = err; } finally { clearInterval(dog); }
-      if (this.closed) return;
-      this.onStatus(false);
-      // One fast retry, then 1 s, 2 s, 4 s… up to 15 s, spread by ±20 %.
-      const base = this.fails++ === 0 ? 250 : Math.min(15e3, 1e3 * 2 ** (this.fails - 2));
-      await new Promise((ok) => { this.skip = ok; setTimeout(ok, base * (0.8 + Math.random() * 0.4)); });
-    }
-  }
-  // The network or the page is back: do not wait for the timer.
-  wake() { if (Date.now() - this.last > 20e3) this.ctl?.abort(); this.fails = 0; this.skip?.(); }
-  close() { this.closed = true; this.ctl?.abort(); this.skip?.(); }
-}
 
 // ─── agents ─────────────────────────────────────────────────────────────
 let agents = new Map(); // "machine/sid" -> agent
@@ -163,17 +111,13 @@ function renderList() {
 // ─── one conversation ───────────────────────────────────────────────────
 const parts = (k) => { const i = k.indexOf('/'); return [k.slice(0, i), k.slice(i + 1)]; };
 const path = (k) => parts(k).map(encodeURIComponent).join('/');
-function api(url, method, body) {
-  return fetch(url, { method, headers: { 'X-Clawd-Token': token(), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(12e3) })
-    .then((r) => { if (r.status === 401) askToken(token() ? 'Jeton refusé.' : ''); return r; });
-}
 function route() {
   let k = ''; try { k = decodeURIComponent(location.hash.slice(1)); } catch (_) { /* not one of ours */ }
   if (k === current && $('team').hidden && $('village').hidden) return;
   current = /^[^/]+\/[^/]+$/.test(k) ? k : '';
   closeMenu(); backWhenDone = null; renderFiles();
   conv = null; link = null; serverBox = []; atEnd = true;
-  const team = k === 'equipe', village = /^village:(.+)$/.exec(k)?.[1] || ''; showTeam(team); showVillage(village);
+  const team = k === 'equipe', village = /^village:(.+)$/.exec(k)?.[1] || ''; showTeam(team); showCouncil(village);
   document.body.classList.toggle('open', !!current || team || !!village); document.body.classList.toggle('wide', !!village);
   $('empty').hidden = !!current || team || !!village; $('thread').hidden = !current;
   $('body').innerHTML = '<p class="note">Chargement…</p>'; delete $('body').dataset.html;

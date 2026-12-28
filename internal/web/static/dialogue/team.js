@@ -54,17 +54,17 @@ function teamSwarm(w) {
 function teamEngine(w) {
   const a = w.auto, lost = !a.paused && !w.closed && Date.now() - Date.parse(a.beat) > 60e3, on = a.peers.filter((p) => p.running).length;
   const ended = (w.proposals || []).find((p) => p.end && p.status === 'adoptée');
-  const st = w.closed ? (ended ? '✓ Terminé, à la majorité' : 'Arrêté par toi') : a.paused ? 'En pause' : lost ? 'Moteur arrêté' : !a.planned ? 'Ils débattent' : 'Au travail';
+  const st = w.closed ? (ended ? '✓ Terminé, tous d\'accord' : 'Arrêté par toi') : a.paused ? 'En pause' : lost ? 'Moteur arrêté' : !a.planned ? 'Ils débattent' : 'Au travail';
   const btn = (what, label) => `<button type="button" data-swarm="${esc(w.name)}" data-do="${what}">${label}</button>`;
   return `<p><b>${st}</b> <span class="t-dim">${w.closed ? '' : on + ' en train de parler · '}${a.turns}/${a.max} tours · ≈ ${a.cost.toFixed(2)} $ au tarif API · ${esc(a.model)}</span></p>
     ${a.why && !w.closed ? `<p class="t-clash">${esc(a.why)}</p>` : ''}${ended ? `<p class="t-end">${esc(ended.text)}</p>` : ''}
     ${a.dir ? `<p class="t-dim">Dossier : <code>${esc(a.dir)}</code></p>` : ''}
-    <p class="t-btns"><a class="t-launch" href="#village:${encodeURIComponent(w.name)}">🏝️ ${w.closed ? 'Revoir au village' : 'Voir en direct au village'}</a></p>
+    <p class="t-btns"><a class="t-launch" href="#village:${encodeURIComponent(w.name)}">🧠 ${w.closed ? 'Revoir, avec le schéma' : 'Voir en direct, avec le schéma'}</a></p>
     ${w.closed ? '' : `<p class="t-btns">${a.paused || lost ? btn('reprendre', 'Reprendre') : btn('pause', 'Pause')}${btn('arreter', 'Arrêter')}</p>`}`;
 }
 function teamProposal(w, p) {
   const v = Object.values(p.votes), yes = v.filter((x) => x.yes).length, n = Object.keys(w.members).length;
-  const head = `<b>${p.end ? 'Fin proposée' : 'Plan proposé'} par ${esc(p.by_name)}</b> <span class="t-dim">${esc(p.status || 'au vote')} · ${yes} pour, ${v.length - yes} contre, majorité à ${Math.floor(n / 2) + 1}</span>`;
+  const head = `<b>${p.end ? 'Fin proposée' : 'Plan proposé'} par ${esc(p.by_name)}</b> <span class="t-dim">${esc(p.status || 'au vote')} · ${yes} pour, ${v.length - yes} contre, il faut les ${n}</span>`;
   const body = `<p>${esc(p.text)}</p>${v.filter((x) => !x.yes && x.why).map((x) => `<p class="t-dim">✗ ${esc(x.name)} : ${esc(x.why)}</p>`).join('')}`;
   return p.status ? `<details class="t-vote" data-id="${esc(w.name + '#' + p.id)}"><summary>${head}</summary>${body}</details>` : `<div class="t-vote">${head}${body}</div>`;
 }

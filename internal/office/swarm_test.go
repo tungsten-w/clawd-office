@@ -2,6 +2,7 @@ package office
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -99,8 +100,30 @@ func TestLaunchedSwarm(t *testing.T) {
 	w.as(sids[2], "essaim_voter", `{"proposition":1,"pour":true}`, 200)
 	w.as(sids[2], "essaim_voter", `{"proposition":1,"pour":true}`, 200, "2 pour") // still one voice
 	w.as(sids[0], "essaim_prendre", `{}`, 200, "Toutes les tâches sont finies")
-	w.as(sids[1], "essaim_voter", `{"proposition":1,"pour":true}`, 200, "adopté") // changed its mind
-	w.as(sids[3], "essaim_voter", `{"proposition":1,"pour":true}`, 422)
+	w.as(sids[3], "essaim_proposer", `{"texte":"autre plan","taches":[{"texte":"x"}]}`, 422, "déjà au vote")
+	w.as(sids[3], "essaim_voter", `{"proposition":1,"pour":true}`, 200)
+	w.as(sids[4], "essaim_voter", `{"proposition":1,"pour":true}`, 200, "4 pour, 1 contre", "rejetée") // one no is enough
+	// Again, with the objection to solve, until all agree.
+	for i := 0; ; i++ {
+		re := w.ask(`{"libres":1}`)
+		if len(re.Turns) == 1 && strings.Contains(re.Turns[0].Prompt, "Basile : et la clim ?") {
+			break
+		}
+		if i == 40 {
+			t.Fatalf("nobody is told the objections: %+v", re)
+		}
+	}
+	w.as(sids[0], "essaim_proposer", `{"texte":"mon plan, avec clim","taches":[{"texte":"plans"},{"texte":"budget","apres":[1]}]}`, 200)
+	all := func(n int) {
+		w.Helper()
+		for _, sid := range sids {
+			if _, voted := w.s.st.Swarms[0].Proposals[n-1].Votes["helium/"+sid]; !voted {
+				w.as(sid, "essaim_voter", fmt.Sprintf(`{"proposition":%d,"pour":true}`, n), 200)
+			}
+		}
+	}
+	all(2)
+	w.as(sids[3], "essaim_voter", `{"proposition":2,"pour":true}`, 422)
 	// Only as many members as free tasks.
 	if re := w.ask(`{"libres":1}`); len(re.Turns) != 1 || !strings.Contains(re.Turns[0].Prompt, "libres") {
 		t.Errorf("%+v", re.Turns)
@@ -123,16 +146,17 @@ func TestLaunchedSwarm(t *testing.T) {
 	}
 	// A second plan counts its own tasks from 1.
 	w.as(sids[1], "essaim_proposer", `{"texte":"piscine","taches":[{"texte":"piscine"},{"texte":"relire","apres":[1]}]}`, 200)
-	w.as(sids[2], "essaim_voter", `{"proposition":2,"pour":true}`, 200)
-	w.as(sids[3], "essaim_voter", `{"proposition":2,"pour":true}`, 200, "adopté")
+	all(3)
 	w.as(sids[3], "essaim_voir", `{}`, 200, "4. [attend les tâches 3]")
 	for _, want := range []string{"piscine", "relire"} {
 		w.as(sids[1], "essaim_prendre", `{}`, 200, want)
 		w.as(sids[1], "essaim_finir", `{"resultat":"ok"}`, 200)
 	}
 	w.as(sids[0], "essaim_proposer", `{"texte":"ouvrez plans.md","fin":true}`, 200)
-	w.as(sids[1], "essaim_voter", `{"proposition":3,"pour":true}`, 200)
-	w.as(sids[2], "essaim_voter", `{"proposition":3,"pour":true}`, 200, "a terminé")
+	for _, sid := range sids[1:4] {
+		w.as(sid, "essaim_voter", `{"proposition":4,"pour":true}`, 200)
+	}
+	w.as(sids[4], "essaim_voter", `{"proposition":4,"pour":true}`, 200, "a terminé") // the last one too
 	if re := w.ask(`{"libres":1}`); !re.Closed || re.Stop || len(re.Turns) != 0 {
 		t.Errorf("%+v", re)
 	}

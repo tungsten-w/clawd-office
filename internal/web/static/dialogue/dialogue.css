@@ -64,9 +64,9 @@ a { color: var(--delegating); }
 .head .who b { font-size: 15px; }
 .head .who > span { font-size: 12px; color: var(--dim); }
 .back { display: none; font-size: 26px; line-height: 1; width: 40px; height: 40px; border: 0; background: none; }
-.tabs { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.tabs button { border: 0; background: none; padding: 5px 12px; color: var(--dim); }
-.tabs button[aria-selected=true] { background: var(--line); color: var(--text); }
+.tabs, .vg-tabs { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.tabs button, .vg-tabs button { border: 0; background: none; padding: 5px 12px; color: var(--dim); }
+.tabs button[aria-selected=true], .vg-tabs button[aria-selected=true] { background: var(--line); color: var(--text); }
 .stop, .acts button, .keys button, .q-options button { border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); padding: 5px 12px; }
 .stop { border-color: var(--error); color: var(--error); background: none; }
 .stop:hover, .acts button:hover, .keys button:hover, .q-options button:hover { border-color: var(--text); }
@@ -250,7 +250,7 @@ a { color: var(--delegating); }
   #team-form { flex-wrap: wrap; }
   #team-to { flex: 1 0 100%; max-width: none; padding: 8px; }
   .head { padding: 8px 12px; gap: 8px; }
-  .tabs button { padding: 7px 9px; font-size: 13px; }
+  .tabs button, .vg-tabs button { padding: 7px 9px; font-size: 13px; }
   .composer textarea, #search, .auth input, #nouveau select, #nouveau textarea, #team-to, #lancer textarea, #lancer select { font-size: 16px; } /* no zoom on focus */
   .keys button, .q-options button, .acts button { min-height: 38px; }
 }

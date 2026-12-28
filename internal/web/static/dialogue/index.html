@@ -7,7 +7,7 @@
 <title>Dialogue · clawd-office</title>
 <link rel="stylesheet" href="xterm/xterm.css">
 <link rel="stylesheet" href="dialogue.css">
-<link rel="stylesheet" href="village.css">
+<link rel="stylesheet" href="../council.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 9' shape-rendering='crispEdges'%3E%3Crect x='2' width='11' height='7' fill='%23d77757'/%3E%3Crect y='3' width='15' height='2' fill='%23d77757'/%3E%3Crect x='5' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='11' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='3' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='5' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='9' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='11' y='7' width='1' height='2' fill='%23d77757'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -33,36 +33,7 @@
       <button type="submit">Envoyer</button>
     </form>
   </section>
-  <section id="village" class="village" aria-label="Village" hidden>
-    <header class="head">
-      <button id="vg-back" class="back" aria-label="Retour à l'équipe">‹</button>
-      <div class="who"><b id="vg-name"></b><span id="vg-state"></span></div>
-      <button id="vg-cam" type="button" aria-pressed="true" title="La caméra suit celui qui parle">🎥 Suivre</button>
-      <button id="vg-pause" type="button" hidden></button><button id="vg-stop" type="button" class="stop" hidden>Arrêter</button>
-    </header>
-    <div class="vg-main">
-      <div id="vg-stage" class="vg-stage">
-        <canvas id="vg-canvas" aria-label="Les membres de l'essaim dans leur village"></canvas>
-        <div id="vg-over" class="vg-over" aria-live="polite"></div>
-        <div id="vg-vote" class="vg-vote" hidden></div>
-        <div id="vg-cut" class="vg-cut" aria-hidden="true" hidden></div>
-        <button id="vg-again" type="button" class="vg-again" hidden>▶ Revoir depuis le début</button>
-      </div>
-      <aside id="vg-side" class="vg-side" tabindex="0" aria-label="Ce qui se passe"></aside>
-      <div class="vg-time">
-        <button id="vg-play" type="button" aria-label="Lecture"></button>
-        <input id="vg-seek" type="range" min="0" value="0" aria-label="Moment de l'essaim">
-        <span id="vg-clock"></span>
-        <button id="vg-speed" type="button" title="Vitesse">×1</button>
-        <button id="vg-live" type="button">● Direct</button>
-      </div>
-      <div class="vg-say"><form id="vg-form" class="composer">
-        <textarea id="vg-text" rows="1" aria-label="Message à l'essaim" placeholder="Parler à tout le village" data-voice="tout le village"></textarea>
-        <button type="button" class="mic" data-for="vg-text" hidden aria-pressed="false" aria-label="Parler" title="Parler (clic pour commencer et finir, ou maintenir)"></button>
-        <button type="submit">Envoyer</button>
-      </form></div>
-    </div>
-  </section>
+  <section id="village" class="village" aria-label="Essaim" hidden></section>
   <section id="thread" hidden>
     <header class="head">
       <button id="back" class="back" aria-label="Retour à la liste">‹</button>
@@ -128,7 +99,7 @@
 <form id="lancer" class="auth" role="dialog" aria-labelledby="l-t" hidden>
   <div>
     <h2 id="l-t">Lancer un essaim</h2>
-    <p>Des Claudes égaux, sans chef : ils débattent de ton idée, votent un plan, se partagent les tâches et continuent jusqu'à ce que la majorité juge le travail fini.</p>
+    <p>Des Claudes égaux, sans chef : ils débattent de ton idée, votent un plan, se partagent les tâches et recommencent en boucle jusqu'à ce que tous soient d'accord que c'est parfait.</p>
     <div class="l-idea composer"><label>L'idée<textarea id="l-goal" rows="4" required placeholder="Concevoir une maison de luxe climatisée sur une île…" data-voice="ton idée"></textarea></label><button type="button" class="mic" data-for="l-goal" hidden aria-pressed="false" aria-label="Parler" title="Parler (clic pour commencer et finir, ou maintenir)"></button></div>
     <label>Nom court<input id="l-name" required pattern="[\p{L}\p{N}][\p{L}\p{N}._\-]{0,39}" placeholder="villa" autocomplete="off" spellcheck="false"></label>
     <div class="l-row">
@@ -167,11 +138,12 @@
 <script src="../machines.js"></script>
 <script src="../pixels.js"></script>
 <script src="conversation.js"></script>
+<script src="../base.js"></script>
+<script src="../council.js"></script>
 <script src="dialogue.js"></script>
 <script src="terminal.js"></script>
 <script src="compose.js"></script>
 <script src="team.js"></script>
-<script src="village.js"></script>
 <script src="voice.js"></script>
 </body>
 </html>
