@@ -60,6 +60,7 @@ async function startVoice(field = null, btn = $('mic')) {
 }
 function tick(r) {
   if (rec !== r || r.stopped) return;
+  if (inTerminal(r) && !r.shown) pasteReady(r);
   const s = Math.floor((Date.now() - r.t0) / 1e3), t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   // A dead input gives exact or near silence, not background noise.
   if (s >= 4 && r.peak < 0.002) voiceSay(`${t} · No sound received: check which microphone the browser uses`, true);
@@ -145,8 +146,7 @@ const heardText = (r, from) => r.seg.slice(from).map((g) => (g.skip && /\S/.test
 // Puts the text where it belongs, in place of its previous version.
 function writeHeard(r) {
   if (inTerminal(r) && !r.shown) { // a terminal takes no corrections: whole sentences
-    while (r.seg[r.pasted]?.fixed) pasteNext(r);
-    tick(r); return;
+    pasteReady(r); tick(r); return;
   }
   const el = r.field || (r.key === current ? $('input') : null), s = el ? el.value : drafts[r.key] || '';
   if (r.shown && s.slice(r.start, r.start + r.shown.length) !== r.shown) {
@@ -170,6 +170,17 @@ function writeHeard(r) {
     r.shown = text; el.dispatchEvent(new Event('input')); el.scrollTop = el.scrollHeight;
   } else { r.shown = text; drafts[r.key] = s.slice(0, r.start) + text + s.slice(end); store.set('dialogue-drafts', drafts); }
 }
+// A corrected sentence, or one whose correction is late: a slow server must
+// not keep back words that are already there.
+const PATIENCE = 4e3;
+function pasteReady(r) {
+  for (let g; (g = r.seg[r.pasted]);) {
+    const over = r.seg[r.pasted + 1]; // the next one began: this one is complete
+    if (over) g.over ||= Date.now();
+    if (!g.fixed && !(g.over && Date.now() - g.over > PATIENCE)) return;
+    pasteNext(r);
+  }
+}
 function pasteNext(r) {
   const t = r.seg[r.pasted++].text.trim();
   if (t) { termPaste((r.inTerm ? ' ' : '') + t); r.inTerm = true; }
@@ -185,7 +196,7 @@ function stopVoice() {
   r.btn.classList.remove('on'); r.btn.setAttribute('aria-pressed', 'false');
   voiceSay('Checking…');
   // The words are there already: corrections get a moment, not more.
-  const late = setTimeout(r.finish, auto ? 3e3 : inTerminal(r) ? 15e3 : 30e3);
+  const late = setTimeout(r.finish, auto ? 3e3 : inTerminal(r) ? PATIENCE : 30e3);
   r.over = r.finished.then(() => { clearTimeout(late); if (rec === r) settle(r, auto); });
 }
 function settle(r, auto) {

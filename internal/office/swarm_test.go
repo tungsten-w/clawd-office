@@ -165,8 +165,8 @@ func TestLaunchedSwarm(t *testing.T) {
 	for _, sid := range sids[1:4] {
 		w.as(sid, "essaim_voter", `{"proposition":3,"pour":true}`, 200)
 	}
-	w.as(sids[4], "essaim_voter", `{"proposition":3,"pour":true}`, 200, "has finished") // up to 6 members, the end needs all
-	if re := w.ask(`{"libres":1}`); !re.Closed || re.Stop || len(re.Turns) != 0 {
+	w.as(sids[4], "essaim_voter", `{"proposition":3,"pour":true}`, 200, "has finished")                      // up to 6 members, the end needs all
+	if re := w.ask(`{"libres":1}`); re.Closed || re.Stop || len(re.Turns) != 1 || re.Turns[0].Schema == "" { // then the judge
 		t.Errorf("%+v", re)
 	}
 }

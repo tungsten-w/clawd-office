@@ -68,6 +68,21 @@ function teamProposal(w, p) {
   const body = `<p>${esc(p.text)}</p>${v.filter((x) => !x.yes && x.why).map((x) => `<p class="t-dim">✗ ${esc(x.name)} : ${esc(x.why)}</p>`).join('')}`;
   return p.status ? `<details class="t-vote" data-id="${esc(w.name + '#' + p.id)}"><summary>${head}</summary>${body}</details>` : `<div class="t-vote">${head}${body}</div>`;
 }
+// Who comes back in the next swarm, who was put out, and what is broken in
+// the harness (internal/office/judge.go).
+function teamCareers(l) {
+  if (!l.length) return '<p class="none">No points yet. When a swarm ends, a judge apart from it gives each member points: the last quarter leaves, the others go on to the next swarm.</p>';
+  const s = [...l].sort((a, b) => !!a.out - !!b.out || b.level - a.level || b.points / b.swarms - a.points / a.swarms);
+  return `<table class="t-points"><thead><tr><th>Agent</th><th>Average</th><th>Total</th><th>Swarms</th><th></th></tr></thead><tbody>${s.map((c) => `<tr class="${c.out ? 'out' : ''}" title="${esc(c.angle)}"><td>${esc(c.name)} ${'⭐'.repeat(Math.min(5, c.level))}</td><td>${Math.round(c.points / c.swarms)}</td><td>${+c.points}</td><td>${+c.swarms}</td><td>${c.out ? '📦 Fired' : 'In the next swarm'}</td></tr>`).join('')}</tbody></table>`;
+}
+const teamOpenTroubles = () => (teamData?.troubles || []).filter((t) => !t.solved);
+function teamTroubles() {
+  const l = teamOpenTroubles();
+  if (!l.length) return '<p class="none">No known problem.</p>';
+  return `<p class="t-dim">Found by the judge in the conversations. The next swarm is told how to get round them. Nothing is repaired by itself.</p>${l.map((t) => `<details class="t-card" data-id="harness-${+t.id}"><summary><b>${esc(t.text)}</b> <span class="t-dim">${+t.seen} swarm${t.seen > 1 ? 's' : ''}, last: ${esc(t.swarm)}</span></summary>
+    ${t.proof ? `<p><b>Proof:</b> ${esc(t.proof)}</p>` : ''}${t.fix ? `<p><b>To repair it:</b> ${esc(t.fix)}</p>` : ''}${t.hint ? `<p><b>Meanwhile:</b> ${esc(t.hint)}</p>` : ''}<p class="t-btns"><button type="button" data-solved="${+t.id}">Solved</button></p></details>`).join('')}
+    <p class="t-btns"><button type="button" id="l-repair">🔧 Prepare a swarm to repair them</button></p>`;
+}
 function teamDebate(w) {
   const l = teamData.messages.filter((m) => m.to === 'essaim:' + w.name || (w.members[m.from] && w.members[m.to]));
   return `<h4>Debate</h4>${l.length ? l.slice(-60).reverse().map((m) => `<div class="t-msg${m.from ? '' : ' me'}"><div class="t-dim"><b>${m.from ? esc(m.from_name) : 'You'}</b>${m.to.startsWith('essaim:') ? '' : ' → ' + esc(m.to_name)} · ${new Date(m.created).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>${esc(m.text)}</div>`).join('') : '<p class="t-dim">Nobody has spoken yet.</p>'}`;
@@ -86,6 +101,8 @@ function renderTeam() {
     const swarms = [...d.swarms].sort((a, b) => !!a.closed - !!b.closed || Date.parse(b.created) - Date.parse(a.created));
     html += `<h2>Who does what</h2><div class="t-grid">${teamWho(d)}</div>
       <h2>Swarms <button type="button" id="l-open" class="t-launch">🐝 Launch a swarm</button></h2>${swarms.length ? swarms.map(teamSwarm).join('') : '<p class="none">No swarm. Launch one with your goal.</p>'}
+      <h2>Points</h2>${teamCareers(d.careers || [])}
+      <h2>Harness problems</h2>${teamTroubles()}
       <h2>Messages</h2>${talk.length ? `<div class="t-msgs">${talk.reverse().map(teamMessage).join('')}</div>` : '<p class="none">No messages yet.</p>'}`;
     const to = $('team-to'), opts = [['tous', 'Everyone'], ...d.swarms.filter((w) => !w.closed).map((w) => ['essaim:' + w.name, 'Swarm ' + w.name]), ...[...new Set(d.agents.map((a) => a.project))].map((p) => ['projet:' + p, 'Project ' + p]), ...d.agents.map((a) => [a.key, a.name])];
     const o = opts.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('');
@@ -113,6 +130,15 @@ $('team-form').addEventListener('submit', async (e) => {
 // Buttons live in a part of the page that is drawn again and again.
 $('team-body').addEventListener('click', async (e) => {
   if (e.target.id === 'l-open') { openLaunch(); return; }
+  if (e.target.id === 'l-repair') {
+    $('l-goal').value = 'Repair these problems of clawd-office, the harness of the swarms. Work on a copy of its repository in the shared folder, test, and deliver patches with how to apply them.\n' + teamOpenTroubles().map((t) => `- ${t.text}${t.fix ? ' Idea: ' + t.fix : ''}`).join('\n').slice(0, 3000);
+    $('l-goal').dispatchEvent(new Event('input')); openLaunch(); return;
+  }
+  if (e.target.dataset.solved) {
+    e.target.disabled = true;
+    try { const r = await api(`../office/harnais/${e.target.dataset.solved}/resolu`, 'POST'); if (!r.ok) flash((await r.text()).trim(), 9e3); } catch (_) { flash('The server is not answering.', 9e3); }
+    pollTeam(); return;
+  }
   const b = e.target.closest('[data-do]'); if (!b) return;
   const { swarm, do: what } = b.dataset;
   if (what === 'effectif') return manageStaff(swarm, pollTeam);
@@ -128,8 +154,9 @@ function openLaunch() { $('lancer').hidden = false; $('l-err').textContent = '';
 function launchNote() {
   const n = +$('l-count').value || 0;
   $('l-max').min = Math.max(2, n * 4); // minTurns in swarm.go
+  const back = (teamData?.careers || []).filter((c) => !c.out).length;
   // Half: debateShare in internal/office/swarm.go.
-  $('l-note').textContent = `${n} agents, each with its own memory; ${$('l-once').value || 1} speak at the same time to spare the machine. A turn is one agent called once. At most half of the turns go to the debate, the rest is kept to vote and to build. At ${$('l-max').value || 0} turns, the swarm pauses and asks you whether to go on. More turns, more loops, and more of your Claude plan used: start small to see.${n > 6 || $('l-model').value === 'opus' ? ' ⚠ This many agents, or Opus, can use up the 5-hour limit of a Pro plan in minutes; the swarm and your other Claudes then wait for the reset.' : ''}`;
+  $('l-note').textContent = `${n} agents, each with its own memory; ${$('l-once').value || 1} speak at the same time to spare the machine. A turn is one agent called once. At most half of the turns go to the debate, the rest is kept to vote and to build. At ${$('l-max').value || 0} turns, the swarm pauses and asks you whether to go on. More turns, more loops, and more of your Claude plan used: start small to see.${back ? ` ${Math.min(back, n)} of them come from the swarms before, chosen by their points.` : ''} At the end, a judge gives points: the last quarter is fired.${n > 6 || $('l-model').value === 'opus' ? ' ⚠ This many agents, or Opus, can use up the 5-hour limit of a Pro plan in minutes; the swarm and your other Claudes then wait for the reset.' : ''}`;
 }
 let nameTouched = false;
 $('l-name').addEventListener('input', () => { nameTouched = !!$('l-name').value; });

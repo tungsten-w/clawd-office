@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tungsten-w/clawd-office/internal/sprites"
 )
 
 // State is the coarse activity of an agent, used to pick its animation.
@@ -34,7 +36,7 @@ const (
 type Agent struct {
 	AppServerPID int       `json:"app_server_pid,omitempty"`
 	Provider     string    `json:"provider,omitempty"`
-	Brain        string    `json:"brain,omitempty"` // the model family behind it when it is a guest: "deepseek"
+	Brain        string    `json:"brain,omitempty"` // the model behind it when it is a guest with its own character: "deepseek", "kimi-k3"...
 	SessionID    string    `json:"session_id"`
 	Name         string    `json:"name"`
 	Cwd          string    `json:"cwd"`
@@ -54,25 +56,25 @@ type Agent struct {
 	LimitType   string     `json:"limit_type,omitempty"`
 }
 
-// Look names the character that plays the agent: "deepseek", "codex" or ""
-// (Clawd). The model wins over the program that runs it.
+// Look names the character that plays the agent: "deepseek", a model of
+// OpenCode Go ("kimi-k3"), "codex", "opencode" or "" (Clawd). The model wins over the program that runs it.
 func (a Agent) Look() string {
 	if a.Brain != "" {
 		return a.Brain
 	}
-	if a.Provider == "codex" {
+	if a.Provider == "codex" || a.Provider == "opencode" {
 		return a.Provider
 	}
 	return ""
 }
 
-// brainOf recognizes a guest model. Only a fixed word is published, never the
-// model name itself.
+// brainOf recognizes a guest model. Only a word of our own list is
+// published, never a model name we do not know.
 func brainOf(model string) string {
 	if strings.Contains(strings.ToLower(model), "deepseek") {
 		return "deepseek"
 	}
-	return ""
+	return sprites.GoChibi(model)
 }
 
 // Snapshot is the state of every live session on one host.

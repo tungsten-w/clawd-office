@@ -659,6 +659,29 @@ que plus de la moitié a voté ; sinon l'essaim se met en pause et le dit. Une t
 gardée quatre tours sans résultat redevient libre. Si tu écris pendant le vote de la
 fin, ils te lisent avant de finir.
 
+**Les points.** Quand la fin est votée, un juge note chaque membre de 0 à 100.
+C'est une session Claude à part : il ne fait pas partie de l'essaim, ne peut que
+lire, n'a aucun moyen de parler aux membres et ne connaît pas leurs notes d'avant.
+Il compte le résultat (il ouvre les fichiers), les arguments et les défauts
+trouvés, l'aide aux autres ; pas la quantité de messages.
+
+- Le dernier quart est viré et ne revient plus (personne dans une équipe de moins
+  de 4) ; le premier quart est promu (⭐).
+- Tous ceux qui restent passent à l'essaim suivant, les promus d'abord, avec leurs
+  points et le conseil du juge. Des nouveaux complètent l'équipe. C'est le
+  personnage qui revient, pas sa conversation : elle coûterait trop cher.
+- Un essaim arrêté à la main n'est pas noté tout seul : « 👨‍⚖️ Have this swarm
+  judged » sur sa page le demande.
+
+**Les pannes du harnais.** Un membre gêné par un outil, les tours ou le dossier
+commun le dit avec `essaim_signaler` ; le bureau note aussi les tours ratés, les
+limites d'usage et un moteur muet. Tout s'affiche en direct. À la fin, le juge
+relit les appels d'outils ratés dans les conversations et garde les vrais
+problèmes, avec une preuve, une réparation et un contournement. L'essaim suivant
+reçoit les contournements ; rien n'est réparé tout seul. La page Team liste les
+problèmes : « Solved » les ferme, « 🔧 Prepare a swarm to repair them » remplit le
+formulaire de lancement.
+
 **Lancer un essaim.** Le bouton « 🐝 Lancer un essaim » demande un objectif, un
 nombre d'agents (2 à 20) et, si tu veux, à quoi tu verras que c'est réussi. Ces
 Claudes sont égaux : mêmes droits, pas de chef, chacun avec un regard différent

@@ -897,6 +897,7 @@ func (s *Service) board() any {
 		rows = append(rows, x)
 	}
 	// Copies: the encoding happens after the lock is released.
-	b, _ := json.Marshal(map[string]any{"agents": rows, "messages": append([]*Message{}, s.st.Messages[max(0, len(s.st.Messages)-400):]...), "swarms": append([]*Swarm{}, s.st.Swarms...)})
+	b, _ := json.Marshal(map[string]any{"agents": rows, "messages": append([]*Message{}, s.st.Messages[max(0, len(s.st.Messages)-400):]...), "swarms": append([]*Swarm{}, s.st.Swarms...),
+		"careers": append([]*Career{}, s.st.Careers...), "troubles": append([]*Trouble{}, s.st.Troubles...)})
 	return json.RawMessage(b)
 }

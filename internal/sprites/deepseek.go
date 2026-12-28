@@ -10,11 +10,10 @@ import (
 // without the arms (outside l..r) and the legs (below b).
 type torso struct{ l, r, t, b int }
 
-// deepseek dresses the embedded stickers as the little blue whale maid: frilled
-// headband, blue hair, a face, navy dress with a white apron, fin ears and a
-// whale tail. Grid, poses, props and timing stay those of the source (see
-// data/NOTICE.md).
-func deepseek(r rawAnim) rawAnim {
+// deepseekSmall is the terminal version, on the grid of the source stickers:
+// cream hat, blue hair, a face, cream sweater, navy skirt, fin ears and a
+// whale tail. The web office uses the detailed one (deepseek_art.go).
+func deepseekSmall(r rawAnim) rawAnim {
 	index := slices.Index(r.Palette, "d77757")
 	if index < 0 || len(r.Palette)+8 > len(paletteChars) {
 		return r
@@ -26,7 +25,7 @@ func deepseek(r rawAnim) rawAnim {
 	}
 	extra := paletteChars[len(r.Palette):]
 	r.Palette = slices.Clone(r.Palette)
-	r.Palette[index] = "3f63cf"
+	r.Palette[index] = "4a55b4"
 	if r.Name == "ultrathink" {
 		// The body heats up through a gradient of its own colours. Swapping
 		// red and blue makes the hair glow from blue instead of from orange.
@@ -49,7 +48,7 @@ func deepseek(r rawAnim) rawAnim {
 			}
 		}
 	}
-	r.Palette = append(r.Palette, "f7f8ff", "7dbcf8", "2f4aa8", "27315f", "ffe3d6", "ff9fae", "43b9f5", "16245c")
+	r.Palette = append(r.Palette, "fdf3ef", "6aa3f0", "2d3070", "2d3070", "ffe3d6", "ff9fae", "43b9f5", "16245c")
 	frill, tip, fin, navy, skin, blush, bow, iris := extra[0], extra[1], extra[2], extra[3], extra[4], extra[5], extra[6], extra[7]
 
 	frames := make([][]torso, len(r.Frames))
@@ -117,10 +116,10 @@ func deepseek(r rawAnim) rawAnim {
 					case edge && y > fb:
 						put(x, y, tip)
 					case y > fb && y >= b.b-1:
-						if m := (b.l + b.r) / 2; x >= m-2 && x <= m+2 && y == b.b {
-							put(x, y, frill)
-						} else {
+						if y == b.b {
 							put(x, y, navy)
+						} else {
+							put(x, y, frill)
 						}
 					}
 				}
@@ -148,7 +147,7 @@ func deepseek(r rawAnim) rawAnim {
 					}
 					for y := b.t - 3; y <= b.b+1; y++ {
 						if own(x+d, y) {
-							put(x, y, navy)
+							put(x, y, frill)
 						} else {
 							put(x, y, skin)
 						}

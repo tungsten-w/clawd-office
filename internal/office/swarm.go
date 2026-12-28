@@ -56,6 +56,10 @@ type Auto struct {
 	Paid          map[string]float64 `json:"paid,omitempty"`           // the same, in dollars
 	Frames        int                `json:"frames,omitempty"`         // turns given to frame the goal
 	DoneMark      int                `json:"done_mark,omitempty"`      // tasks done when this loop began
+
+	Judge  *Judgement `json:"judge,omitempty"`  // after the end (judge.go)
+	Faults []*Fault   `json:"faults,omitempty"` // of the harness, in this swarm
+	Hints  []string   `json:"hints,omitempty"`  // those of the swarms before
 }
 
 // Peer is one member.
@@ -72,6 +76,11 @@ type Peer struct {
 	Talked  int    `json:"talked,omitempty"` // last loop in which it had a free debate turn
 	Review  int    `json:"review,omitempty"` // tasks done when it last examined the result
 	Backs   int    `json:"backs,omitempty"`  // track it supports now; at first, its own
+
+	Level  int    `json:"level,omitempty"`  // promotions it came with
+	Points int    `json:"points,omitempty"` // and points
+	Advice string `json:"advice,omitempty"` // of the judge
+	From   string `json:"from,omitempty"`   // the swarm it comes from
 
 	Hired time.Time `json:"hired,omitzero"` // joined after the launch
 	Fired time.Time `json:"fired,omitzero"` // then it is in Auto.Former
@@ -267,7 +276,7 @@ func (w *Swarm) rules(p *Peer) string {
 	if c := a.criteria(); c != "" {
 		frame += "\nCriteria of success:\n" + strings.TrimRight(c, "\n")
 	}
-	return fmt.Sprintf(rules, p.Name, w.Name, n, p.Angle, w.Goal, frame, w.Name, planNeed(n), n, w.endNeed(n))
+	return fmt.Sprintf(rules, p.Name, w.Name, n, p.Angle, w.Goal, frame, w.Name, planNeed(n), n, w.endNeed(n)) + p.career() + a.harness()
 }
 
 func (a *Auto) criteria() string {
@@ -1177,6 +1186,7 @@ func (s *Service) settle(w *Swarm, p *Proposal) {
 		p.Status = "adoptée"
 		if p.End {
 			w.Closed = s.now()
+			a.Judge = &Judgement{SID: uuid()}
 			return
 		}
 		from := len(w.Tasks)
@@ -1250,6 +1260,7 @@ type Turn struct {
 	Name   string `json:"nom"`
 	Rules  string `json:"regles"`
 	Prompt string `json:"demande"`
+	Schema string `json:"schema,omitempty"` // the judge: reads only, and answers in this form
 	kind   string // doFrame...
 }
 
@@ -1259,6 +1270,8 @@ type Ended struct {
 	Cost  float64 `json:"cout"`
 	Error string  `json:"erreur"`
 	Limit bool    `json:"limite"` // usage limit: not the fault of anybody
+	// What the judge answered.
+	Result string `json:"resultat,omitempty"`
 }
 
 // EngineAsk is what the engine says: who runs, who ended, how many more it
@@ -1316,6 +1329,10 @@ func (s *Service) tick(w *Swarm) {
 
 func (s *Service) engine(w *Swarm, q *EngineAsk) EngineReply {
 	a := w.Auto
+	// Seen alive by this very server, then nothing: the engine was dead.
+	if gap := s.now().Sub(a.Beat); a.Beat.After(s.born) && gap > silentAfter && !a.Paused && w.Closed.IsZero() {
+		s.fault(w, "", fmt.Sprintf("the engine gave no sign of life for %s", gap.Round(time.Minute)))
+	}
 	a.Beat = s.now()
 	if !a.Paused { // else the reason of the pause stays
 		a.Why = q.Why
@@ -1366,9 +1383,15 @@ func (s *Service) engine(w *Swarm, q *EngineAsk) EngineReply {
 		if e.Error == "" {
 			a.Fails = 0
 		} else if !e.Limit {
+			if m != nil {
+				s.fault(w, "", "a turn of "+m.Name+" failed: "+e.Error)
+			}
 			a.Fails++
 			if a.Fails >= maxFails && !a.Paused {
 				a.Paused = true
+			}
+			if e.Limit {
+				s.fault(w, "", "usage limit reached, the swarm waited")
 			}
 			a.Why = "erreur : " + short(e.Error, 200)
 		}
@@ -1746,6 +1769,21 @@ func init() { // the new tools; ops.go lists the others
 	ops["essaim_piste"] = (*Service).track
 	ops["essaim_objecter"] = (*Service).object
 	ops["essaim_repondre"] = (*Service).answer
+	ops["essaim_signaler"] = (*Service).report
+}
+
+// report: a member says that something in the harness is broken.
+func (s *Service) report(_ context.Context, me Agent, r *Request) (string, error) {
+	w, err := s.auto(me, r.Swarm)
+	if err != nil {
+		return "", err
+	}
+	text, err := piece("texte", r.Text, maxPiece, true)
+	if err != nil {
+		return "", err
+	}
+	s.fault(w, w.Members[me.Key], text)
+	return "Noted: the user sees it, and the judge will examine it for the next swarm. Go on if you can.", s.save()
 }
 
 // --- the user's side
@@ -1810,13 +1848,16 @@ func (s *Service) launch(q *launch) (*Swarm, error) {
 		if w.Auto != nil && w.Closed.IsZero() && !w.Auto.Paused {
 			return nil, fmt.Errorf("the swarm “%s” is already running: wait for it to end, or pause it", w.Name)
 		}
+		if w.Auto != nil && w.judging() && s.now().Sub(w.Auto.Beat) < silentAfter {
+			return nil, fmt.Errorf("the judge is giving the points of “%s”: launch in a few minutes, its best members will be in", w.Name)
+		}
 	}
 	machine := s.self()
 	w := &Swarm{Name: q.Name, Goal: q.Goal, Members: map[string]string{}, Tasks: []*Task{}, Created: s.now(),
 		Auto: &Auto{Machine: machine, Model: q.Model, Rights: q.Rights, Max: q.Max, AtOnce: q.AtOnce, Beat: s.now(),
-			Debate: debateRules, Loop: 1, Criteria: criteria, UserCriteria: len(criteria) > 0}}
-	for i := range q.Count {
-		p := &Peer{SID: uuid(), Name: cast[i][0], Angle: cast[i][1]}
+			Debate: debateRules, Loop: 1, Criteria: criteria, UserCriteria: len(criteria) > 0, Hints: s.hints()}}
+	for _, p := range s.recruits(q.Count) {
+		p.SID = uuid()
 		p.Key = machine + "/" + p.SID
 		w.Members[p.Key] = p.Name
 		w.Auto.Peers = append(w.Auto.Peers, p)
@@ -1837,7 +1878,8 @@ func (s *Service) self() string {
 // registerSwarms adds:
 //
 //	POST /office/essaims                 launch one
-//	POST /office/essaims/{name}/{what}   pause, reprendre, arreter
+//	POST /office/essaims/{name}/{what}   pause, reprendre, arreter, juger
+//	POST /office/harnais/{id}/resolu     a problem of the harness is solved
 //	GET  /office/essaims/{name}/direct   SSE: "etat", and "suite", all that
 //	                                     happened then what happens (live.go)
 //	POST /office/moteur/{name}           its engine: EngineAsk -> EngineReply
@@ -1876,6 +1918,45 @@ func (s *Service) registerSwarms(mux *http.ServeMux, guard func(http.HandlerFunc
 		}
 		s.save()
 		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("POST /office/essaims/{name}/juger", guard(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		sw := byName(r.PathValue("name"))
+		switch {
+		case sw == nil || sw.Closed.IsZero():
+			http.Error(w, "only a swarm that has ended can be judged", http.StatusUnprocessableEntity)
+			return
+		case sw.Auto.Judge != nil && !sw.Auto.Judge.At.IsZero():
+			http.Error(w, "this swarm already has its points", http.StatusConflict)
+			return
+		case s.Launch == nil:
+			http.Error(w, "this server cannot launch swarms", http.StatusNotFound)
+			return
+		}
+		if err := s.Launch(sw.Name); err != nil {
+			http.Error(w, "the judge does not start: "+err.Error(), http.StatusBadGateway)
+			return
+		}
+		if !sw.judging() {
+			sw.Auto.Judge = &Judgement{SID: uuid()}
+		}
+		sw.Auto.Beat = s.now()
+		s.save()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("POST /office/harnais/{id}/resolu", guard(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, t := range s.st.Troubles {
+			if fmt.Sprint(t.ID) == r.PathValue("id") {
+				t.Solved = s.now()
+				s.save()
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		http.Error(w, "unknown problem", http.StatusNotFound)
 	}))
 	mux.HandleFunc("GET /office/essaims/{name}/effectif", guard(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -1967,7 +2048,29 @@ func (s *Service) registerSwarms(mux *http.ServeMux, guard func(http.HandlerFunc
 			return string(b)
 		}
 		was := state()
+		var verdict []Ended // of the judge: the engine only counts the members
+		if j := sw.Auto.Judge; j != nil {
+			q.Ended = slices.DeleteFunc(q.Ended, func(e Ended) bool {
+				if e.SID == j.SID {
+					verdict = append(verdict, e)
+				}
+				return e.SID == j.SID
+			})
+		}
 		out := s.engine(sw, &q)
+		if sw.judging() {
+			var events []Event
+			clues := ""
+			if len(q.Running) == 0 && q.Free > 0 && len(verdict) == 0 {
+				s.mu.Unlock() // it reads the conversations
+				events = append([]Event{}, s.history(sw)...)
+				clues = s.clues(sw)
+				s.mu.Lock()
+			}
+			if sw.judging() {
+				out = s.judgeStep(sw, &q, verdict, events, clues)
+			}
+		}
 		if state() != was {
 			s.save()
 		}

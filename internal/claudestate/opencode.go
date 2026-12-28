@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -96,8 +97,12 @@ var openCodeNotTUI = map[string]bool{
 }
 
 type openCodeInfo struct {
-	Title    string `json:"title"`
-	Outcome  string `json:"outcome"`
+	Title   string `json:"title"`
+	Outcome string `json:"outcome"`
+	Model   struct {
+		ID         string `json:"id"`
+		ProviderID string `json:"providerID"`
+	} `json:"model"` // the one selected now, known before the first reply
 	Location struct {
 		Directory string `json:"directory"`
 	} `json:"location"`
@@ -109,13 +114,21 @@ type openCodeInfo struct {
 	} `json:"time"`
 }
 
+// The last answer about each session: when the API is slow for a moment, the
+// session must not change character or state.
+var openCodeLast sync.Map
+
 func openCodeMeta(o Options, id string) openCodeInfo {
 	var resp struct {
 		Data openCodeInfo `json:"data"`
 	}
 	if openCodeGet(o, "/api/session/"+url.PathEscape(id), &resp) != nil {
+		if last, ok := openCodeLast.Load(id); ok {
+			return last.(openCodeInfo)
+		}
 		return openCodeInfo{}
 	}
+	openCodeLast.Store(id, resp.Data)
 	return resp.Data
 }
 
@@ -195,6 +208,7 @@ func opencodeAgent(o Options, s Session, now time.Time) Agent {
 		a.Version = sanitizeShort(resp)
 	}
 	info := openCodeMeta(o, s.SessionID)
+	a.Brain = brainOf(info.Model.ProviderID + "/" + info.Model.ID)
 	if info.Location.Directory != "" && a.Cwd == "" {
 		a.Cwd = info.Location.Directory
 		project = filepath.Base(a.Cwd)

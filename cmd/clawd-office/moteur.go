@@ -180,6 +180,9 @@ func (e *engine) turn(ctx context.Context, t office.Turn) (x office.Ended) {
 			env[v] = s
 		}
 	}
+	if t.Schema != "" {
+		return e.judge(ctx, t)
+	}
 	mcp, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"clawd-office": map[string]any{"command": e.self, "args": []string{"mcp"}, "env": env}}})
 	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--model", e.model, "--append-system-prompt", t.Rules,
 		"--strict-mcp-config", "--mcp-config", string(mcp), "--setting-sources", "project",
@@ -189,6 +192,17 @@ func (e *engine) turn(ctx context.Context, t office.Turn) (x office.Ended) {
 	} else { // files of its folder and the web, no commands
 		args = append(args, "--permission-mode", "acceptEdits", "--tools", "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch", "--allowedTools", "mcp__clawd-office,WebSearch,WebFetch")
 	}
+	return e.claudeRun(ctx, t, args)
+}
+
+// judge runs the judge: it can read the shared folder and nothing else, and
+// has no tool to reach the members.
+func (e *engine) judge(ctx context.Context, t office.Turn) office.Ended {
+	return e.claudeRun(ctx, t, []string{"-p", "--output-format", "stream-json", "--verbose", "--model", e.model, "--append-system-prompt", t.Rules,
+		"--strict-mcp-config", "--setting-sources", "project", "--tools", "Read,Glob,Grep", "--json-schema", t.Schema})
+}
+
+func (e *engine) claudeRun(ctx context.Context, t office.Turn, args []string) office.Ended {
 	if old, _ := filepath.Glob(filepath.Join(e.home, ".claude", "projects", "*", t.SID+".jsonl")); len(old) > 0 {
 		args = append(args, "--resume", t.SID)
 	} else {
@@ -206,13 +220,14 @@ func (e *engine) turn(ctx context.Context, t office.Turn) (x office.Ended) {
 
 func readTurn(out []byte, errs string, err error) (x office.Ended) {
 	var res struct {
-		Error  bool    `json:"is_error"`
-		Result string  `json:"result"`
-		Cost   float64 `json:"total_cost_usd"`
+		Error  bool            `json:"is_error"`
+		Result string          `json:"result"`
+		Cost   float64         `json:"total_cost_usd"`
+		Output json.RawMessage `json:"structured_output"` // the judge
 	}
 	out = bytes.TrimSpace(out) // one JSON object per line, the result last
 	bad := json.Unmarshal(out[bytes.LastIndexByte(out, '\n')+1:], &res) != nil
-	x.Cost = res.Cost
+	x.Cost, x.Result = res.Cost, string(res.Output)
 	switch {
 	case res.Error || err != nil && res.Result != "":
 		x.Error = res.Result

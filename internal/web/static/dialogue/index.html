@@ -5,15 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#11121b">
 <title>Dialogue · clawd-office</title>
+<script src="../theme.js"></script>
 <link rel="stylesheet" href="xterm/xterm.css">
 <link rel="stylesheet" href="dialogue.css">
 <link rel="stylesheet" href="../council.css">
+<link rel="stylesheet" href="../theme.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 9' shape-rendering='crispEdges'%3E%3Crect x='2' width='11' height='7' fill='%23d77757'/%3E%3Crect y='3' width='15' height='2' fill='%23d77757'/%3E%3Crect x='5' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='11' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='3' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='5' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='9' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='11' y='7' width='1' height='2' fill='%23d77757'/%3E%3C/svg%3E">
 </head>
 <body>
 <aside class="list" aria-label="Agents">
   <header>
     <nav class="modes" aria-label="Mode"><a href="../" title="See the agents in the office">🏢 Office</a><a href="./" aria-current="page">💬 Dialogue</a></nav>
+    <span class="theme"></span>
     <span id="conn" class="conn" role="status">connecting…</span>
   </header>
   <input id="search" type="search" placeholder="Search for an agent" aria-label="Search for an agent" autocomplete="off">
@@ -139,6 +142,8 @@
   </div>
 </div>
 <script src="../machines.js"></script>
+<script src="../deepseek-art.js"></script>
+<script src="../go-chibis.js"></script>
 <script src="../pixels.js"></script>
 <script src="conversation.js"></script>
 <script src="../base.js"></script>

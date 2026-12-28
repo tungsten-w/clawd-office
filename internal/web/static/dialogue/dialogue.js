@@ -60,15 +60,18 @@ function ago(t) {
 }
 // Use the office sprite, including the agent's glasses and tie.
 function clawd(a) {
-  const who = whoOf(a), tall = who === 'Codex' ? 28 : 18; // Codex is taller than the others
-  return `<canvas class="clawd" width="30" height="${tall}" style="height:${tall}px" role="img" aria-label="${who}" data-key="${esc(a.key)}" data-tie="${esc(a.label?.tie || '')}"></canvas>`;
+  // Some are taller than a Clawd, or hold something beside them: that part
+  // goes over the margins.
+  const who = whoOf(a), r = ROBOTS[lookOf(a)], left = 2 * (r?.left || 0), right = 2 * (r?.right || 0);
+  const tall = who === 'DeepSeek' ? 32 : 18 + 2 * ((r?.high || 0) + (r?.long || 0));
+  return `<canvas class="clawd" width="${30 + left + right}" height="${tall}" style="width:${30 + left + right}px;height:${tall}px;margin:0 ${-right}px 0 ${-left}px" role="img" aria-label="${who}" data-key="${esc(a.key)}" data-tie="${esc(a.label?.tie || '')}"></canvas>`;
 }
 function drawAvatars() {
   for (const canvas of $('agents').querySelectorAll('canvas.clawd')) {
     const a = agents.get(canvas.dataset.key);
     const g = canvas.getContext('2d');
     g.scale(2, 2);
-    drawClawd(g, 7, canvas.height / 2, { look: lookOf(a), t: 1, noShadow: true,
+    drawClawd(g, 7 + (ROBOTS[lookOf(a)]?.left || 0), canvas.height / 2, { look: lookOf(a), t: 1, noShadow: true,
       boss: isBoss(a), tie: a.label?.tie });
   }
 }

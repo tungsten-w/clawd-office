@@ -1,0 +1,271 @@
+{
+ "w": 30,
+ "h": 32,
+ "palette": {
+  "K": "1c1d4a",
+  "H": "4a55b4",
+  "h": "7388e0",
+  "t": "6aa3f0",
+  "W": "fdf3ef",
+  "w": "e2d2da",
+  "S": "ffe6db",
+  "P": "ff9fae",
+  "E": "1f2a78",
+  "e": "4f93f2",
+  "G": "ffffff",
+  "N": "2d3070",
+  "n": "5b64b0",
+  "F": "2b2f70",
+  "f": "eef0ff",
+  "M": "d9687a"
+ },
+ "parts": {
+  "head": {
+   "x": 0,
+   "y": 2,
+   "rows": [
+    "........KKKKKKKKKKKK........",
+    "......KKWWWWWWWWWWWWKK......",
+    ".....KWWwWWWwWWwWWWwWWK.....",
+    "....KWWwWWWwWWWWwWWWwWWK....",
+    "...KWWwWWwwwwwwwwwwWWwWWK...",
+    "...KWwWwKKHHHHHHHHKKwWwWK...",
+    "..KWWwKHHHHhhHHhhHHHHKwWWK..",
+    "..KWWKHHHHhhHHHHhhHHHHKWWK..",
+    "..KWwHHHHHHHHHHHHHHHHHHwWK..",
+    "..KwKHHHHHHHHHHHHHHHHHHKwK..",
+    "..KKHHHHHHHHHHHHHHHHHHHHKK..",
+    "..KHHHHHSHHHHHHHHHHSHHHHHK..",
+    "KKKHHHHSSHHSHHHHSHHSSHHHHKKK",
+    "KFFKHHSSSSSSSSSSSSSSSSHHKFFK",
+    "KFFFKHSSSSSSSSSSSSSSSSHKFFFK",
+    ".KffKHSSSSSSSSSSSSSSSSHKffK.",
+    "..KKKHSSSSSSSSSSSSSSSSHKKK..",
+    "..KtHHSSSSSSSSSSSSSSSSHHtK..",
+    "..KtHHKSSSSSSSSSSSSSSKHHtK..",
+    "...KtHHKKSSSSSSSSSSKKHHtK..."
+   ]
+  },
+  "cowlick": {
+   "x": 10,
+   "y": 0,
+   "rows": [
+    ".KKKK...",
+    "KHhHHK..",
+    ".KK.KHK."
+   ]
+  },
+  "badge": {
+   "x": 20,
+   "y": 6,
+   "rows": [
+    "NNN",
+    "NfN"
+   ]
+  },
+  "bow": {
+   "x": 23,
+   "y": 10,
+   "rows": [
+    "NKN",
+    ".f.",
+    "fff",
+    ".f."
+   ]
+  },
+  "body": {
+   "x": 0,
+   "y": 22,
+   "rows": [
+    "...KtHHHKwwwwwwwwwwKHHHtK...",
+    "..KttHHKWwWWWWWWWWwWKHHttK..",
+    "..KttHHKWWWNNWWNWWWWKHHttK..",
+    "..KttHHKWWNNNNNWWWWWKHHttK..",
+    "...KttHKwwwwwwwwwwwwKHttK...",
+    "....KtKNNnNNnNNnNNnNNKtK....",
+    ".....KKNNnNNnNNnNNnNNKK....."
+   ]
+  },
+  "tail0": {
+   "x": 20,
+   "y": 25,
+   "rows": [
+    ".....KK.K",
+    "....KtKtK",
+    "....KHtHK",
+    "K..KHHKK.",
+    "HKKHHK...",
+    "tHHHK....",
+    "KKKK....."
+   ]
+  },
+  "tail1": {
+   "x": 20,
+   "y": 25,
+   "rows": [
+    ".........",
+    "....KKKK.",
+    "...KtKtHK",
+    "K..KHtKK.",
+    "HKKHHK...",
+    "tHHHK....",
+    "KKKK....."
+   ]
+  },
+  "legs": {
+   "x": 8,
+   "y": 29,
+   "rows": [
+    ".KSSK..KSSK.",
+    ".KWWK..KWWK.",
+    "KNNNKKKNNNKK"
+   ]
+  },
+  "legsA": {
+   "x": 8,
+   "y": 29,
+   "rows": [
+    ".KSSK..KWWK.",
+    ".KWWK..KNNNK",
+    "KNNNK...KKK."
+   ]
+  },
+  "legsB": {
+   "x": 8,
+   "y": 29,
+   "rows": [
+    ".KWWK..KSSK.",
+    "KNNNK..KWWK.",
+    ".KKK...KNNNK"
+   ]
+  },
+  "legsSit": {
+   "x": 8,
+   "y": 29,
+   "rows": [
+    "KWWWKKKWWWK.",
+    "KNNNKKKNNNK."
+   ]
+  },
+  "armDown": {
+   "x": 5,
+   "y": 23,
+   "rows": [
+    ".KWK",
+    "KWWK",
+    "KWwK",
+    "KSSK",
+    ".KK."
+   ]
+  },
+  "armOut": {
+   "x": 1,
+   "y": 22,
+   "rows": [
+    ".KKKKKK",
+    "KSWWWWW",
+    "KSWwwww",
+    ".KKKKKK"
+   ]
+  },
+  "armUp": {
+   "x": 2,
+   "y": 17,
+   "rows": [
+    ".KK...",
+    "KSSK..",
+    "KWWK..",
+    "KWWWK.",
+    ".KWWWK",
+    "..KwWW",
+    "...KKK"
+   ]
+  },
+  "armFwd": {
+   "x": 6,
+   "y": 23,
+   "rows": [
+    "KWWK..",
+    "KWWWKK",
+    ".KWWSS",
+    "..KKKK"
+   ]
+  },
+  "eyeOpen": {
+   "x": 7,
+   "y": 14,
+   "rows": [
+    ".KKK",
+    "KEGE",
+    ".EEe",
+    ".eee"
+   ]
+  },
+  "eyeUp": {
+   "x": 7,
+   "y": 14,
+   "rows": [
+    "KEGE",
+    ".EEe",
+    ".eee"
+   ]
+  },
+  "eyeClosed": {
+   "x": 7,
+   "y": 16,
+   "rows": [
+    "K..K",
+    ".KK."
+   ]
+  },
+  "eyeHappy": {
+   "x": 7,
+   "y": 15,
+   "rows": [
+    ".KK.",
+    "K..K"
+   ]
+  },
+  "eyeX": {
+   "x": 7,
+   "y": 14,
+   "rows": [
+    "K..K",
+    ".KK.",
+    ".KK.",
+    "K..K"
+   ]
+  },
+  "eyeSqueeze": {
+   "x": 7,
+   "y": 15,
+   "rows": [
+    "KK..",
+    "..KK",
+    "KK.."
+   ]
+  },
+  "blush": {
+   "x": 6,
+   "y": 18,
+   "rows": [
+    "PP"
+   ]
+  },
+  "mouth": {
+   "x": 13,
+   "y": 18,
+   "rows": [
+    "MM"
+   ]
+  },
+  "mouthOpen": {
+   "x": 12,
+   "y": 18,
+   "rows": [
+    "KMMK",
+    ".MM."
+   ]
+  }
+ }
+}

@@ -11,6 +11,15 @@ import (
 // Adapt the embedded stickers on their original grid. Preserve the props,
 // expressions and timing (see data/NOTICE.md for attribution and licence).
 func codex(r rawAnim) rawAnim {
+	return robot(r, "f4fbff", "17274b", "59ffda", "a4c7fc", "5284ec")
+}
+
+// opencode is the same robot as a grey terminal with green lights.
+func opencode(r rawAnim) rawAnim {
+	return robot(r, "aeb6bf", "14161b", "8dfc9b", "737d87", "3b414b")
+}
+
+func robot(r rawAnim, shell string, parts ...string) rawAnim {
 	index := slices.Index(r.Palette, "d77757")
 	if index < 0 || len(r.Palette)+4 > len(paletteChars) {
 		return r
@@ -22,8 +31,8 @@ func codex(r rawAnim) rawAnim {
 	}
 	extra := paletteChars[len(r.Palette):]
 	r.Palette = slices.Clone(r.Palette)
-	r.Palette[index] = "f4fbff"
-	r.Palette = append(r.Palette, "17274b", "59ffda", "a4c7fc", "5284ec")
+	r.Palette[index] = shell
+	r.Palette = append(r.Palette, parts...) // visor, light, rim, boots
 	visor, led, rim, boot := extra[0], extra[1], extra[2], extra[3]
 	r.Frames = slices.Clone(r.Frames)
 	for k, frame := range r.Frames {
@@ -96,11 +105,17 @@ func codex(r rawAnim) rawAnim {
 var moments sync.Map
 
 // variants are the other characters: each one redraws the source stickers.
-var variants = map[string]func(rawAnim) rawAnim{"codex": codex, "deepseek": deepseek}
+var variants = map[string]func(rawAnim) rawAnim{"codex": codex, "opencode": opencode, "deepseek": deepseekSmall}
+
+// webVariants replace a variant in the browser, which can show more detail.
+var webVariants = map[string]func(rawAnim) rawAnim{"deepseek": deepseek}
 
 // Moment returns a sticker redrawn as one of the variants.
 func Moment(variant, name string) ([]byte, error) {
-	redraw := variants[variant]
+	redraw := webVariants[variant]
+	if redraw == nil {
+		redraw = redrawAs(variant)
+	}
 	if redraw == nil {
 		return nil, fs.ErrNotExist
 	}

@@ -32,7 +32,7 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 3px; }
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: .5px; }
 .brand canvas { width: 30px; height: 18px; image-rendering: pixelated; }
-.stats { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; }
+.stats { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 380px; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px;
   border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--dim);
@@ -40,7 +40,7 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 3px; }
 }
 .chip b { color: var(--text); font-weight: 600; }
 .dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
-.right { display: flex; align-items: center; gap: 14px; }
+.right { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
 .toggle { color: var(--dim); cursor: pointer; user-select: none; }
 .conn { color: var(--dim); }
 .conn.ok::before { content: "● "; color: var(--idle); }
@@ -72,7 +72,7 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 3px; }
 .hidden { display: none; }
 
 .insp-body { display: flex; gap: 14px; padding: 12px; align-items: flex-start; }
-#sticker { width: 115px; height: 120px; image-rendering: pixelated; background: #262a35; border-radius: 8px; flex: none; }
+#sticker { width: 115px; height: 120px; object-fit: contain; image-rendering: pixelated; background: #262a35; border-radius: 8px; flex: none; }
 dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; min-width: 0; }
 dt { color: var(--dim); }
 dd { margin: 0; overflow-wrap: anywhere; }

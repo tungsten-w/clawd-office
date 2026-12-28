@@ -134,6 +134,9 @@ func (s *Service) resizeSwarm(w *Swarm, q staffingRequest) error {
 	for _, p := range oldFormer {
 		used[p.Name] = true
 	}
+	for _, c := range s.st.Careers { // whoever was put out stays out
+		used[c.Name] = used[c.Name] || !c.Out.IsZero()
+	}
 	for _, p := range oldPeers {
 		used[p.Name] = true
 		if slices.Contains(q.Selected, p.Key) {

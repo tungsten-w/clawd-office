@@ -45,6 +45,7 @@ type Event struct {
 	Plan      int      `json:"plan,omitempty"`
 	Position  string   `json:"position,omitempty"`
 	Change    string   `json:"change,omitempty"`
+	Notes     []Note   `json:"notes,omitempty"` // of the judge
 }
 
 const (
@@ -62,6 +63,8 @@ const (
 	evClose   = "ferme"
 	evFrame   = "cadre"
 	evTrack   = "piste"
+	evFault   = "panne"
+	evJudge   = "juge"
 	evOpen    = "ouvre"
 	evObject  = "objecte"
 	evReply   = "replique"
@@ -77,8 +80,13 @@ type feed struct {
 	off    int64
 	calls  map[string]call
 	events []Event
+	names  map[string]string // tool calls waiting for their result
+	bad    []badCall
 	looked time.Time
 }
+
+// badCall is a tool call that failed.
+type badCall struct{ tool, text string }
 
 type call struct {
 	name string
@@ -99,7 +107,7 @@ func (f *feed) read(home, sid, name string) []Event {
 		if len(l) == 0 {
 			return nil
 		}
-		f.path, f.calls = l[0], map[string]call{}
+		f.path, f.calls, f.names = l[0], map[string]call{}, map[string]string{}
 	}
 	h, err := os.Open(f.path)
 	if err != nil {
@@ -159,6 +167,7 @@ func (f *feed) line(l []byte, name string) {
 		Input json.RawMessage `json:"input"`
 		For   string          `json:"tool_use_id"`
 		Bad   bool            `json:"is_error"`
+		Out   json.RawMessage `json:"content"`
 	}
 	if json.Unmarshal(r.Message.Content, &parts) != nil {
 		return
@@ -174,6 +183,7 @@ func (f *feed) line(l []byte, name string) {
 				add(i, Event{Kind: evNote, Text: short(t, 4000)})
 			}
 		case "tool_use":
+			f.names[p.ID] = strings.TrimPrefix(p.Name, officeTool)
 			if n, ok := strings.CutPrefix(p.Name, officeTool); ok {
 				c := call{name: n}
 				json.Unmarshal(p.Input, &c.in)
@@ -186,6 +196,10 @@ func (f *feed) line(l []byte, name string) {
 			tone, t := gesture(p.Name, p.Input)
 			add(i, Event{Kind: evTool, Tone: tone, Text: t})
 		case "tool_result":
+			if p.Bad {
+				f.bad = append(f.bad, badCall{f.names[p.For], short(plain(p.Out), 300)})
+			}
+			delete(f.names, p.For)
 			c, ok := f.calls[p.For]
 			delete(f.calls, p.For)
 			if !ok || p.Bad { // refused: it did not happen
@@ -201,6 +215,22 @@ func (f *feed) line(l []byte, name string) {
 			}
 		}
 	}
+}
+
+// plain is the text of a tool result: a string, or a list of parts.
+func plain(raw json.RawMessage) string {
+	var t string
+	if json.Unmarshal(raw, &t) == nil {
+		return t
+	}
+	var l []struct {
+		Text string `json:"text"`
+	}
+	json.Unmarshal(raw, &l)
+	for _, p := range l {
+		t += p.Text + " "
+	}
+	return t
 }
 
 // gesture says what a tool call looks like from outside.
@@ -333,6 +363,7 @@ func (s *Service) history(sw *Swarm) []Event {
 		}
 	}
 	out = append(out, sw.debateEvents()...)
+	out = append(out, sw.judgeEvents()...)
 	if !sw.Closed.IsZero() {
 		out = append(out, Event{ID: "f", T: ms(sw.Closed) + 2, Kind: evClose, Yes: !sw.stopped()})
 	}
@@ -456,6 +487,7 @@ func (s *Service) picture(sw *Swarm) map[string]any {
 		Awake bool   `json:"eveille"`
 		Hired int64  `json:"embauche,omitempty"` // ms
 		Fired int64  `json:"vire,omitempty"`
+		Level int    `json:"etoiles,omitempty"`
 	}
 	date := func(t time.Time) int64 {
 		if t.IsZero() {
@@ -465,10 +497,10 @@ func (s *Service) picture(sw *Swarm) map[string]any {
 	}
 	peers, former := []peer{}, []peer{}
 	for _, p := range a.Peers {
-		peers = append(peers, peer{p.Name, p.Angle, p.SID, p.Turns, p.Running && sw.Closed.IsZero(), date(p.Hired), 0})
+		peers = append(peers, peer{p.Name, p.Angle, p.SID, p.Turns, p.Running && sw.Closed.IsZero(), date(p.Hired), 0, p.Level})
 	}
 	for _, p := range a.Former {
-		former = append(former, peer{p.Name, p.Angle, p.SID, p.Turns, false, date(p.Hired), date(sw.firedAt(p))})
+		former = append(former, peer{p.Name, p.Angle, p.SID, p.Turns, false, date(p.Hired), date(sw.firedAt(p)), p.Level})
 	}
 	tasks := []map[string]any{}
 	for _, t := range sw.Tasks {
@@ -502,7 +534,11 @@ func (s *Service) picture(sw *Swarm) map[string]any {
 	for _, o := range a.Objections {
 		count[names[o.State]]++
 	}
-	return map[string]any{"nom": sw.Name, "but": sw.Goal, "debut": sw.Created.UnixMilli(), "membres": peers, "anciens": former, "taches": tasks, "machine": a.Machine,
+	why := ""
+	if a.Judge != nil {
+		why = a.Judge.Error
+	}
+	return map[string]any{"juge": sw.judgeState(), "juge_erreur": why, "pannes": a.Faults, "nom": sw.Name, "but": sw.Goal, "debut": sw.Created.UnixMilli(), "membres": peers, "anciens": former, "taches": tasks, "machine": a.Machine,
 		"modele": a.Model, "tours": a.Turns, "max": a.Max, "cout": a.Cost, "pause": a.Paused, "attente": a.Why, "dossier": a.Dir,
 		"fini": !sw.Closed.IsZero(), "perdu": sw.Closed.IsZero() && !a.Paused && time.Since(a.Beat) > time.Minute,
 		"debat": a.fresh(), "compris": a.Understood, "criteres": a.Criteria, "scelle": sw.sealed(), "pistes": tracks, "boucle": a.loop(), "sterile": a.Barren,

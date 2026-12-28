@@ -103,6 +103,10 @@ body.wide .back { display: block; margin-left: -10px; }
 .vg-verdict { margin: 0 -4px 14px; padding: 12px; border: 2px solid var(--idle); border-radius: 12px; background: var(--panel-2); } .vg-verdict h2 { margin: 0; font-size: 13px; color: var(--idle); } .vg-answer { font-size: 18px; font-weight: 700; line-height: 1.3; }
 .vg-checks { margin: 0; padding: 0; list-style: none; } .vg-checks li { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); } .vg-checks li > span { font-weight: 700; } .vg-checks p { margin: 0; }
 .vg-checks .atteint > span { color: var(--idle); } .vg-checks .partiel > span { color: #ebcb8b; } .vg-checks .non > span { color: #f0a5ab; }
+/* the judge */
+.vg-points { margin-bottom: 14px; } .vg-points ol { margin: 0; padding: 0; list-style: none; } .vg-points li { padding: 7px 0; border-bottom: 1px solid var(--line); } .vg-points li p { margin: 3px 0 0; font-size: 12px; }
+.vg-points .vg-who { justify-self: start; } .vg-points li > div { display: grid; grid-template-columns: minmax(0, 1fr) auto 84px; gap: 8px; align-items: center; } .vg-points li > div span { font-size: 12px; } .vg-points li > i { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: #88c0d0; }
+.vg-points .promoted > i { background: #ebcb8b; } .vg-points .out > i { background: #e06c75; } .vg-points .out > div span { color: #f0a5ab; } .vg-points .promoted > div span { color: #ebcb8b; }
 /* the map */
 .vg-map { grid-area: 1 / 1; position: relative; overflow: auto; background: #14151f; }
 .village:not(.table) .vg-stage { visibility: hidden; grid-area: 1 / 1; } .village.table .vg-stage { grid-area: 1 / 1; }

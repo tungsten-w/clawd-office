@@ -1,0 +1,61 @@
+/* The theme switch, and the light colours of both pages (theme.js puts
+   data-theme on <html>). Loaded last. The office picture keeps its own
+   colours: they follow the time of day. So do the terminals, always dark. */
+.theme { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+.theme button { font: inherit; font-size: 13px; line-height: 1; padding: 5px 8px; border: 0; border-radius: 999px; background: none; cursor: pointer; opacity: .6; }
+.theme button:hover { opacity: 1; }
+.theme button[aria-pressed=true] { background: var(--line); opacity: 1; }
+
+:root[data-theme=light] {
+  --bg: #f4f2ec; --panel: #fffefb; --panel-2: #eceae2; --line: #d3cfc3; --text: #23242f; --dim: #51536a;
+  --accent: #a84826; --working: #a1530c; --thinking: #7d4a96; --delegating: #1f6f85; --waiting: #80600a;
+  --idle: #3c7330; --sleeping: #5c6478; --error: #b52f3b;
+  color-scheme: light;
+}
+[data-theme=light] :is(.composer button[type=submit], .auth button:not(.plain), .auth .go, .t-launch, .team-body a.t-launch, .vg-again, .chef, .composer .mic.on,
+  .vg-chips .yes, .vg-chips .no, .vg-tag.concedee, .vg-tag.retiree) { color: #fff; }
+
+/* the office */
+[data-theme=light] .top { background: linear-gradient(#fffefb, #f1eee5); }
+[data-theme=light] .room { background: radial-gradient(ellipse at 50% 30%, #fffefb, #e6e2d6 70%); }
+[data-theme=light] #sticker { background: #dfe3ec; }
+[data-theme=light] .chip.limit-ok { color: #1c7a3c; }
+[data-theme=light] .feed li .srv { box-shadow: 0 0 0 1px #0004; }
+[data-theme=light] .feed li.new { animation-name: flash-light; }
+@keyframes flash-light { from { background: #ffe2b8; } to { background: transparent; } }
+[data-theme=light] body.red-alert .top { animation-name: redhead-light; }
+@keyframes redhead-light { 50% { background: #ffc9c9; } }
+[data-theme=light] body.fs { background: #000; }
+[data-theme=light] body.fs .room { background: #000; }
+[data-theme=light] body.fs .fs-exit { background: #fffefbcc; }
+[data-theme=light] .talk { box-shadow: 0 12px 40px #0003; }
+
+/* conversations */
+[data-theme=light] :is(.talk-body .msg.user:not(.again), .t-msg.me) { background: #fbe5da; border-color: #e5b9a3; }
+[data-theme=light] :is(.talk-body pre.code, .talk-body pre.diff, .talk-body .step-more pre.cmd) { background: #f1eee5; }
+[data-theme=light] .diff .add { background: #d9f0d3; color: #1f4d1a; }
+[data-theme=light] .diff .del { background: #fbdcdc; color: #7a1d25; }
+[data-theme=light] :is(.talk-body pre.screen, .question pre) { background: #0b0c12; color: #e6e6e6; }
+[data-theme=light] .auth { background: #f4f2ece6; }
+[data-theme=light] .agent.boss { border-color: #b8901f88; background: #f7e7b455; }
+[data-theme=light] :is(.down, .toast, .pop > div) { box-shadow: 0 6px 20px #0003; }
+
+/* the council */
+[data-theme=light] :is(.vg-vote, .vg-vote em, .vg-duel) { background: #fffefbf5; }
+[data-theme=light] .village .vg-stage { background: #ddd3c4; }
+[data-theme=light] .vg-bar s { background: var(--text); }
+[data-theme=light] .vg-b.you { background: #fbe5da; }
+[data-theme=light] .vg-cut p { color: #fff; }
+[data-theme=light] :is(.vg-duel li.fair, .vg-fair) { background: #dff0da; }
+[data-theme=light] :is(.vg-l.objection, .vg-checks .non > span, .staff .leaving, .staff .staff-error) { color: #a32632; }
+[data-theme=light] .vg-checks .partiel > span { color: var(--waiting); }
+[data-theme=light] :is(.vg-tag.maintenue, .vg-tag.sans_reponse) { background: #f6cfd2; }
+[data-theme=light] .vg-map { background: #ebe8de; }
+[data-theme=light] .vg-lanes .on { background: #e3dcf0; }
+[data-theme=light] .vg-lanes .pick { box-shadow: inset 0 0 0 2px var(--text); }
+[data-theme=light] .vg-card.open { border-color: var(--text); box-shadow: 0 8px 30px #0003; }
+[data-theme=light] .vg-card.think { background: #efe6fb; } [data-theme=light] .vg-card.deep { background: #e0eafb; }
+[data-theme=light] :is(.vg-card.objection, .vg-card.no) { background: #fbdede; } [data-theme=light] :is(.vg-card.accord, .vg-card.yes) { background: #dff0da; }
+[data-theme=light] .vg-card.question { background: #d9edf3; } [data-theme=light] .vg-card.prop { background: #f8ecc4; }
+[data-theme=light] .staff::backdrop { background: #23242f77; }
+[data-theme=light] .vg-points .out > div span { color: #a32632; } [data-theme=light] .vg-points .promoted > div span { color: var(--waiting); }

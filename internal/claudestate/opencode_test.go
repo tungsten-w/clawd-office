@@ -24,7 +24,7 @@ func TestOpenCodeSession(t *testing.T) {
 		case "/api/session/active":
 			w.Write([]byte(`{"data":{"ses_abc":{"type":"running"}}}`))
 		case "/api/session/ses_abc":
-			w.Write([]byte(`{"data":{"title":"T","location":{"directory":"/home/u/proj"},"time":{"idle":1000,"busy":5000}}}`))
+			w.Write([]byte(`{"data":{"title":"T","model":{"id":"deepseek-v4.1-flash-free","providerID":"opencode"},"location":{"directory":"/home/u/proj"},"time":{"idle":1000,"busy":5000}}}`))
 		case "/api/session/ses_abc/message":
 			var msgs []map[string]any
 			msgs = append(msgs, map[string]any{
@@ -75,6 +75,9 @@ func TestOpenCodeSession(t *testing.T) {
 	if a.Provider != "opencode" || a.State != Working || a.Tool != "Edit" || a.File != "/home/u/proj/a.go" || a.Version != "2.3.0" || a.Project != "proj" {
 		t.Fatalf("agent: %+v", a)
 	}
+	if a.Look() != "deepseek" {
+		t.Fatalf("an OpenCode session on DeepSeek is drawn as %q", a.Look())
+	}
 	sess, ok := FindSession(opts, "ses_abc")
 	if !ok || sess.Provider != "opencode" || sess.PID != 4242 {
 		t.Fatalf("session: %+v %v", sess, ok)
@@ -82,5 +85,20 @@ func TestOpenCodeSession(t *testing.T) {
 	ms := OpenCodeConversation(opts, "ses_abc", 10)
 	if len(ms) != 2 || ms[0].Role != "user" || ms[1].Role != "tool" || ms[1].Tool != "Edit" {
 		t.Fatalf("messages: %+v", ms)
+	}
+	// The API no longer answers: same character, same place.
+	srv.Close()
+	snap, err = Scan(opts, now)
+	if err != nil || len(snap.Agents) != 1 || snap.Agents[0].Look() != "deepseek" || snap.Agents[0].Cwd != "/home/u/proj" {
+		t.Fatalf("API down: %+v %v", snap.Agents, err)
+	}
+}
+
+// Each model of OpenCode Go has its own character; an unknown one is not named.
+func TestOpenCodeGoLook(t *testing.T) {
+	for model, look := range map[string]string{"opencode-go/kimi-k3": "kimi-k3", "opencode/hy4-flash-free": "hy4-flash", "opencode-go/deepseek-v4-pro": "deepseek", "acme/secret-model": "opencode"} {
+		if got := (Agent{Provider: "opencode", Brain: brainOf(model)}).Look(); got != look {
+			t.Errorf("%s is drawn as %q, want %q", model, got, look)
+		}
 	}
 }

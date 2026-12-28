@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-//go:embed data/*.json data/moments/*.json
+//go:embed data/*.json data/moments/*.json data/deepseek/parts.json data/go/chibis.json
 var dataFS embed.FS
 
 // DataFS exposes the raw embedded animation files (data/<state>.json),
@@ -35,6 +35,7 @@ type rawAnim struct {
 	Name    string   `json:"name"`
 	W       int      `json:"w"`
 	H       int      `json:"h"`
+	Scale   int      `json:"scale,omitempty"` // drawn pixels per source pixel, 1 when absent
 	Palette []string `json:"palette"`
 	Delays  []int    `json:"delays"`
 	Frames  []string `json:"frames"`
@@ -55,6 +56,9 @@ func Get(name string) *Anim {
 		panic(loadErr) // embedded data is validated by tests
 	}
 	if a, ok := anims[name]; ok {
+		return a
+	}
+	if a := goAnim(name); a != nil {
 		return a
 	}
 	return anims["idle"]

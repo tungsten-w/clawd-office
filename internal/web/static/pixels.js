@@ -148,206 +148,145 @@ function trunc(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n -
 
 // ─── Clawd ──────────────────────────────────────────────────────────────
 const BODY = '#d77757', BODY_HI = '#e38a69', BODY_LO = '#b9603f', EYE = '#1a1a1a';
-const SHELL = '#f4fbff', RIM = '#a4c7fc', BOOT = '#5284ec', VISOR = '#17274b', LED = '#59ffda';
-// Same 15×9 footprint and attachment points for hands, props and desk.
-function codexHead(g, x, y, shell, look, blink, eyes) {
-  rect(g, x + 4, y, 7, 1, shell);
-  rect(g, x + 3, y + 1, 9, 6, shell);
-  rect(g, x + 2, y + 2, 11, 4, shell);
-  rect(g, x + 3, y + 2, 9, 5, RIM);
-  rect(g, x + 4, y + 2, 7, 4, VISOR);
-  rect(g, x + 3, y + 3, 9, 2, VISOR);
-  for (const i of [5, 9]) {
-    const u = x + i + look;
-    if (blink) rect(g, u - (i === 9 ? 0 : 1), y + 4, 2, 1, '#65b9c9');
-    else rect(g, u, y + (eyes === 'up' ? 2 : 3), 1, 2, eyes === 'x' ? '#ff817d' : LED);
-  }
-  rect(g, x + 6, y + 6, 3, 1, LED);
-}
-// DeepSeek: the little blue whale maid, on the same footprint.
-const HAIR = '#3f63cf', HAIR_HI = '#5b80e6', TIP = '#7dbcf8', FIN = '#2f4aa8', NAVY = '#27315f', FRILL = '#f7f8ff', LACE = '#cdd5f2', SKIN = '#ffe3d6', BOW = '#43b9f5', IRIS = '#1b3fae';
-// Which character plays an agent: OpenCode has its own chibi; otherwise the
-// model wins over the program running it.
-function lookOf(a) { return a?.provider === 'opencode' ? 'opencode' : a?.brain === 'deepseek' ? 'deepseek' : a?.provider === 'codex' ? 'codex' : ''; }
-function whoOf(a) { return { deepseek: 'DeepSeek', codex: 'Codex', opencode: 'OpenCode' }[lookOf(a)] || 'Claude'; }
-// ─── haloHive harness chibis (Codex and OpenCode) ───────────────────────
-// Pixel maps from luniiya/haloHive apps/web/src/office/chibis.ts. Each cell is
-// drawn on half a logical pixel so the 16-wide map has the same footprint as
-// Clawd (15×9 logical units).
-const CODEX_PAL = { D: '#1f2f8f', b: '#6f8cff', B: '#4563e6', f: '#3148b8', K: '#151a3a', c: '#62e6f5', s: '#9fb3ff' };
-const CODEX_MAP = [
-  '....DDD..DDD....', '..DDbbbDDbbbDD..', '.DbbBBBbbBBBBbD.', 'DbBBBBBBBBBBBBBD',
-  'DBBKKKKKKKKKKBBD', 'DBKKKKKKKKKKKKBD', 'DBKKcKKKKKKKKKBD', 'DBKKKcKKKKKKKKBD',
-  'DBKKcKKKKcccKKBD', 'DBKKKKKKKKKKKKBD', 'DBBKKKKKKKKKKBBD', '.DBBBBBBBBBBBBD.',
-  '..DDBBBBBBBBDD..', '.DBDBBBBBBBBDBD.', '.DBDBsBssBBBDBD.', '..DDBBBBBBBBDD..',
-  '...DBBDDDDBBD...', '...DDD....DDD...',
-];
-const OPENCODE_PAL = { k: '#24262d', h: '#f1f4f5', s: '#c9d0d4', g: '#98a2a9', G: '#737d85', K: '#14161b', i: '#4b545d', w: '#ffffff', e: '#7df3c4', E: '#3fae88' };
-const OPENCODE_BODY = [
-  '..kkkkkkkkkkkk..', '.khhhhhhhhhhhsk.', '.khssssssssssgk.', '.khsKKKKKKKKsgk.',
-  '.khsKwwKKwwKsgk.', '.khsKeeKKeeKsgk.', '.khsKeeKKeeKsgk.', '.khsKKKKKKKKsgk.',
-  '.khsiiiiiiiisgk.', 'kkhsiiiiiiiisgkk', 'kshsiiiiiiiisggk', 'kkhssssssssssgkk',
-  '.ksggggggggggGk.', '..kkkkkkkkkkkk..',
-];
-const OPENCODE_MAP = [...OPENCODE_BODY, '...ksgk..ksgk...', '...kkkk..kkkk...'];
-function mapEdit(map, rows) { return map.map((row, i) => i in rows ? rows[i] : row); }
-function mapMirror(map) { return map.map((row) => [...row].reverse().join('')); }
-const codexFace = (rows) => ({ 6: rows[0], 7: rows[1], 8: rows[2] });
-const CODEX_BACK = mapEdit(CODEX_MAP, {
-  4: 'DBBBBBBBBBBBBBBD', 5: 'DBBBBBBBBBBBBBfD', 6: 'DbBBBBBBBBBBBBfD', 7: 'DbBBBBBBBBBBBBfD',
-  8: 'DBBBBBBBBBBBBffD', 9: 'DBBBBBBBBBBBBffD', 10: 'DBBBBBBBBBBBfffD', 11: '.DBfffffffffffD.',
-});
-const CODEX_SIDE = mapEdit(CODEX_MAP, {
-  4: 'DBBBBBKKKKKKKKBD', 5: 'DBBBBKKKKKKKKKKD', 6: 'DBBBBKKcKKKKKKKD', 7: 'DBBBBKKKcKKKKKKD',
-  8: 'DBBBBKKcKKcccKKD', 9: 'DBBBBKKKKKKKKKKD', 10: 'DBBBBBKKKKKKKKBD',
-});
-const CODEX_ARM_DOWN = ['...DBBDbbDBBD...', '...DBBDbbDBBD...', '...DDBBDDBBDD...'];
-const CODEX_FRONT_WALK = [
-  { torso: ['DBBDBBBBBBBBDBD.', '.DDDBsBssBBBDBD.', '..DDBBBBBBBBDBD.'], legs: ['...DBBDDDDBBDD..', '...DDD....DD....'] },
-  { torso: ['DBBDBBBBBBBBDBD.', '.DDDBsBssBBBDBD.', '..DDBBBBBBBBDBD.'], legs: ['...DBBDDDDBBDD..', '...DBBD...DD....', '....DD..........'] },
-  { torso: ['.DBDBBBBBBBBDBBD', '.DBDBsBssBBBDDD.', '.DBDBBBBBBBBDD..'], legs: ['..DDBBDDDDBBD...', '....DD....DDD...'] },
-  { torso: ['.DBDBBBBBBBBDBBD', '.DBDBsBssBBBDDD.', '.DBDBBBBBBBBDD..'], legs: ['..DDBBDDDDBBD...', '....DD...DBBD...', '..........DD....'] },
-];
-const CODEX_SIDE_WALK = [
-  { torso: ['...DBDbbDBBBD...', '...DDbbDBBBBD...', '...DDDDBBBBDD...'], legs: ['...DffD..DBBD...', '....DD....DDD...'] },
-  { torso: CODEX_ARM_DOWN, legs: ['....DffDBBD.....', '.....DDDBBD.....', '........DD......'] },
-  { torso: ['...DBBBDbbDBD...', '...DBBBBDbbDD...', '...DDBBBBDDDD...'], legs: ['...DBBD..DffD...', '....DD....DDD...'] },
-  { torso: CODEX_ARM_DOWN, legs: ['....DBBDffD.....', '.....DDDffD.....', '........DD......'] },
-];
-function codexWalk(step, facing) {
-  const side = facing === 'left' || facing === 'right';
-  const fr = (side ? CODEX_SIDE_WALK : CODEX_FRONT_WALK)[step % 4];
-  const head = (side ? CODEX_SIDE : facing === 'up' ? CODEX_BACK : CODEX_MAP).slice(0, 13);
-  const body = facing === 'up' ? fr.torso.map((row) => row.replaceAll('s', 'B')) : fr.torso;
-  const frame = [...(fr.legs.length === 2 ? ['................'] : []), ...head, ...body, ...fr.legs];
-  return facing === 'left' ? mapMirror(frame) : frame;
-}
-function fourStep(body, legs, step, facing) {
-  const along = facing === 'left' || facing === 'right';
-  const under = (along ? legs.side : legs.front)[step % 4];
-  const upper = along ? body.side : facing === 'up' ? body.back : body.front;
-  const frame = [...(under.length === 2 ? ['................'] : []), ...upper, ...under];
-  return facing === 'left' ? mapMirror(frame) : frame;
-}
-const OPENCODE_SIDES = {
-  front: OPENCODE_BODY,
-  back: mapEdit(OPENCODE_BODY, {
-    3: '.khssssssssssgk.', 4: '.khsskkkkkkssgk.', 5: '.khsskggggkssgk.', 6: '.khsskgkkgkssgk.',
-    7: '.khsskgiigkssgk.', 8: '.khsskggggkssgk.', 9: 'kkhsskkkkkkssgkk', 10: 'kshssssssssssggk',
-  }),
-  side: mapEdit(OPENCODE_BODY, {
-    3: '.kggssKKKKKKKKk.', 4: '.kggssKKwwKwwKk.', 5: '.kggssKKeeKeeKk.', 6: '.kggssKKeeKeeKk.',
-    7: '.kggssKKKKKKKKk.', 8: '.kggssiiiiiiiik.', 9: '.kggsskkkiiiiik.', 10: '.kggsskhskiiiik.', 11: '.kggsskkksssssk.',
-  }),
+// The robots share one body, on the 15×9 footprint of the Clawds: a shell, a
+// dark visor, two lights for eyes and one for the mouth, and boots.
+const ROBOTS = {
+  // Codex: a white helmet.
+  codex: { shell: '#f4fbff', rim: '#a4c7fc', boot: '#5284ec', visor: '#17274b', led: '#59ffda', shut: '#65b9c9', bad: '#ff817d' },
+  // OpenCode: a grey terminal, square, with a title bar and a prompt.
+  opencode: { shell: '#aeb6bf', rim: '#737d87', boot: '#3b414b', visor: '#14161b', led: '#8dfc9b', shut: '#4f9a63', bad: '#ff817d', square: true },
 };
-const OPENCODE_LEGS = {
-  front: [
-    ['...ksgk..ksgk...', '...kkkk...kk....'],
-    ['...ksgk...kk....', '...ksgk.........', '....kk..........'],
-    ['...ksgk..ksgk...', '....kk...kkkk...'],
-    ['....kk...ksgk...', '.........ksgk...', '..........kk....'],
-  ],
-  side: [
-    ['..kGGk....ksgk..', '...kk.....kkkk..'],
-    ['....kGGkksgk....', '.....kkkksgk....', '.........kk.....'],
-    ['..ksgk....kGGk..', '..kkkk.....kk...'],
-    ['....ksgkkGGk....', '.....kkkkGGk....', '.........kk.....'],
-  ],
-};
-function codexChibiFrame(pose, step, facing) {
-  if (pose === 'sleep') return mapEdit(CODEX_MAP, codexFace(['DBKKKKKKKKKKKKBD', 'DBKKccKKKKccKKBD', 'DBKKKKKKKKKKKKBD']));
-  if (pose === 'work') {
-    const face = mapEdit(CODEX_MAP, codexFace(['DBKKKcKKKKcKKKBD', 'DBKKKcKKKKcKKKBD', 'DBKKKcKKKKcKKKBD']));
-    return step % 2 ? mapEdit(face, { 13: '.DBDBBBBBBBBDBD.', 14: 'DBBDBsBssBBBDBBD' }) : face;
+// The models of OpenCode Go are the same robot with their own colours, face and
+// accessories (internal/sprites/data/go/chibis.json).
+for (const c of GO_CHIBIS.chibis) {
+  const deco = c.deco.flatMap((d) => GO_CHIBIS.deco[d].flatMap(([x, y, rows]) => rows.flatMap((row, j) => [...row].flatMap((k, i) => k === '.' ? [] : [{ x: x + i, y: y + j, k, back: d === 'cape' }]))));
+  ROBOTS[c.id] = { ...c, boot: c.feet, shut: c.led, bad: '#ff817d', face: GO_CHIBIS.faces[c.face], deco, long: c.long || 0,
+    high: -Math.min(0, ...deco.map((p) => p.y)), left: -Math.min(0, ...deco.map((p) => p.x)), right: Math.max(0, ...deco.map((p) => p.x - 14)) };
+}
+function robotColour(r, k, shell) { return { S: shell, R: r.rim, L: r.led }[k] || GO_CHIBIS.colours[k]; }
+// Accessories; those below the head are hidden with the legs.
+function robotDeco(g, x, y, r, shell, back, noLegs) {
+  for (const p of r.deco || []) if (p.back === back && !(noLegs && p.y > 6)) rect(g, x + p.x, y + p.y, 1, 1, robotColour(r, p.k, shell));
+}
+function robotHead(g, x, y, r, shell, look, blink, eyes, t) {
+  if (r.square) {
+    rect(g, x + 2, y, 11, 7, shell);
+    rect(g, x + 2, y, 11, 1, shade(shell, 0.45));
+    ['#ff7b72', '#f2c14e', '#8dfc9b'].forEach((c, k) => fine(g, x + 3 + k, y + 0.5, 0.5, 0.5, c));
+    rect(g, x + 2, y + 6, 11, 1, r.rim);
+    rect(g, x + 3, y + 1, 9, 5, r.visor);
+  } else {
+    rect(g, x + 4, y, 7, 1, shell);
+    rect(g, x + 3, y + 1, 9, 6, shell);
+    rect(g, x + 2, y + 2, 11, 4, shell);
+    rect(g, x + 3, y + 2, 9, 5, r.rim);
+    rect(g, x + 4, y + 2, 7, 4, r.visor);
+    rect(g, x + 3, y + 3, 9, 2, r.visor);
   }
-  if (pose === 'walk') return codexWalk(step, facing);
-  return CODEX_MAP;
-}
-function opencodeChibiFrame(pose, step, facing) {
-  if (pose === 'walk') return fourStep(OPENCODE_SIDES, OPENCODE_LEGS, step, facing);
-  if (pose === 'sleep') return mapEdit(OPENCODE_MAP, { 4: '.khsKKKKKKKKsgk.', 5: '.khsKKKKKKKKsgk.', 6: '.khsKEEKKEEKsgk.' });
-  if (pose === 'work') {
-    const code = ['.khsieiiiiiisgk.', '.khsieeeiiiisgk.', '.khsieeeeiiisgk.', '.khsieeeeeeisgk.'][step % 4];
-    const typing = mapEdit(OPENCODE_MAP, { 9: code.replace(/^./, 'k').replace(/.$/, 'k') });
-    return step % 2 ? mapEdit(typing, { 8: 'kkhsiiiiiiiisgkk', 9: code.replace(/^../, 'ks').replace(/..$/, 'gk'), 10: 'kkhsiiiiiiiisgkk', 11: '.khssssssssssgk.' }) : typing;
-  }
-  if (pose === 'idle' && step % 8 === 7) return mapEdit(OPENCODE_MAP, { 4: '.khsKKKKKKKKsgk.', 6: '.khsKKKKKKKKsgk.' });
-  return OPENCODE_MAP;
-}
-// Codex next to the Clawds: the same drawing half as big again. The map is
-// tripled with rounded steps (scale3x), then every second pixel is kept, so
-// the result still sits on the half-pixel grid of the office.
-const biggerMaps = new Map();
-function bigger(map) {
-  const key = map.join();
-  let out = biggerMaps.get(key);
-  if (out) return out;
-  const H = map.length, W = map[0].length, at = (x, y) => map[y]?.[x] ?? '.';
-  const w = Math.round(W * 1.5), h = Math.round(H * 1.5);
-  out = Array.from({ length: h }, (_, r) => Array.from({ length: w }, (_, c) => {
-    const X = c < w / 2 ? c * 2 : c * 2 + 1, Y = r * 2; // same choice on both sides: the face stays symmetric
-    const x = Math.floor(X / 3), y = Math.floor(Y / 3), i = X % 3, j = Y % 3, e = at(x, y);
-    const u = at(x, y - 1), d = at(x, y + 1), l = at(x - 1, y), q = at(x + 1, y);
-    if (i !== 1 && j !== 1) { const s = i ? q : l, v = j ? d : u; if (s === v && (i ? l : q) !== s && (j ? u : d) !== v) return s; }
-    return e;
-  }).join(''));
-  biggerMaps.set(key, out);
-  return out;
-}
-// Draws a haloHive chibi with its feet at sy, centred on sx. Returns nothing.
-function drawHarnessChibi(g, look, pose, step, facing, sx, sy, lift) {
-  const pal = look === 'codex' ? CODEX_PAL : OPENCODE_PAL;
-  const map = look === 'codex' ? bigger(codexChibiFrame(pose, step, facing)) : opencodeChibiFrame(pose, step, facing);
-  const x = Math.round(sx) - map[0].length / 4, y = Math.round(sy) - map.length * 0.5 - (lift || 0);
-  for (let r = 0; r < map.length; r++) {
-    const row = map[r];
-    for (let c = 0; c < row.length; c++) {
-      const col = pal[row[c]];
-      if (col) fine(g, x + c * 0.5, y + r * 0.5, 0.5, 0.5, col);
-    }
-  }
-}
-function deepseekTail(g, x, y, side, t) {
-  // Behind the body, the flukes swaying slowly.
-  const at = (dx, dy, w, h, c) => fine(g, side > 0 ? x + 7.5 + dx : x + 7.5 - dx - w, y + dy, w, h, c);
-  const s = Math.sin(t * 2.2) > 0 ? 0.5 : 0;
-  at(4.5, 6, 2, 1.5, FIN); at(5.5, 6.5, 2, 1, FIN); at(5.5, 7.5, 1.5, 0.5, TIP); at(7, 5.5 - s, 1, 1.5 + s, FIN);
-  at(6, 4.5 - s, 1.5, 1, FIN); at(7.5, 4.5 - s, 1.5, 1, FIN); at(6, 4 - s, 0.5, 0.5, FIN); at(8.5, 4 - s, 0.5, 0.5, FIN);
-}
-function deepseekHead(g, x, y, hair, look, blink, eyes) {
-  const hi = hair === HAIR ? HAIR_HI : shade(hair, 0.15);
-  // Cowlick, hair, frilled headband, bows and fin ears.
-  fine(g, x + 7, y - 0.5, 0.5, 0.5, hair); fine(g, x + 7, y - 1, 2, 0.5, hair); fine(g, x + 9, y - 0.5, 0.5, 0.5, hair);
-  rect(g, x + 2, y + 1, 11, 5, hair); rect(g, x + 4, y + 1, 5, 1, hi);
-  rect(g, x + 3, y, 9, 1, FRILL);
-  for (let k = 0; k < 4; k++) fine(g, x + 4 + k * 2, y + 0.5, 0.5, 0.5, LACE);
-  for (const s of [-1, 1]) {
-    const at = (dx, dy, w, h, c) => fine(g, s > 0 ? x + 7.5 + dx : x + 7.5 - dx - w, y + dy, w, h, c);
-    at(5.5, 1.5, 1.5, 1, FIN); at(6.5, 2, 1, 1, FIN); at(5.5, 2.5, 1, 0.5, LACE);
-    at(4.5, 1, 1, 1, BOW);
-    at(4.5, 5, 1, 2, TIP); at(5.5, 6, 0.5, 1, TIP);
-  }
-  // Face under the fringe.
-  rect(g, x + 3, y + 2, 9, 3, SKIN);
-  for (const dx of [3, 6.5, 11.5]) fine(g, x + dx, y + 2, dx === 6.5 ? 1.5 : 0.5, 0.5, hair);
-  for (const i of [4, 10]) {
+  const e = r.square ? 2 : 3;
+  if (r.face && !blink && eyes !== 'x') {
+    const up = eyes === 'up' && !/[^.]/.test(r.face[0]) ? 1 : 0;
+    r.face.forEach((row, j) => [...row].forEach((k, i) => {
+      const u = i + look, v = j - up, edge = v === 0 || v === 3 ? 1 : 0; // the visor has round corners
+      if (k !== '.' && u >= edge && u <= 8 - edge) rect(g, x + 3 + u, y + 2 + v, 1, 1, robotColour(r, k, shell));
+    }));
+  } else for (const i of [5, 9]) {
     const u = x + i + look;
-    if (blink) fine(g, u - 0.5, y + 3, 2, 0.5, IRIS);
-    else {
-      const v = y + (eyes === 'up' ? 1.5 : 2);
-      rect(g, u, y + 2, 1, 2, IRIS);
-      fine(g, u, v + (eyes === 'up' ? 0.5 : 0), 0.5, 0.5, '#ffffff'); fine(g, u, y + 3.5, 1, 0.5, eyes === 'x' ? '#ff817d' : BOW);
-    }
+    if (blink) rect(g, u - (i === 9 ? 0 : 1), y + e + 1, 2, 1, r.shut);
+    else rect(g, u, y + (eyes === 'up' ? e - 1 : e), 1, 2, eyes === 'x' ? r.bad : r.led);
   }
-  fine(g, x + 3, y + 4, 1.5, 0.5, '#ff9fae'); fine(g, x + 10.5, y + 4, 1.5, 0.5, '#ff9fae');
-  if (!blink) fine(g, x + 7 + look, y + 4, 1, 0.5, '#e8707c');
-  // Dress, brooch and apron.
-  rect(g, x + 3, y + 5, 9, 2, NAVY);
-  fine(g, x + 5.5, y + 5, 4, 0.5, FRILL); fine(g, x + 7, y + 5, 1, 1, BOW);
-  rect(g, x + 5, y + 6, 5, 1, FRILL);
+  // Mouth: a light, or the blinking cursor of the terminal.
+  if (r.mute) return;
+  if (!r.square) rect(g, x + 6, y + 6, 3, 1, r.led);
+  else if (Math.floor(t * 1.6) % 2 || blink) fine(g, x + 6 + look, y + 5, 3, 0.5, r.led);
+}
+// Which character plays an agent: that of its model wherever it runs, otherwise
+// the chibi of the program.
+function lookOf(a) { return a?.brain === 'deepseek' || Object.hasOwn(ROBOTS, a?.brain) ? a.brain : a?.provider === 'opencode' ? 'opencode' : a?.provider === 'codex' ? 'codex' : ''; }
+function whoOf(a) { const look = lookOf(a); return { deepseek: 'DeepSeek', codex: 'Codex', opencode: 'OpenCode' }[look] || ROBOTS[look]?.name || 'Claude'; }
+// ─── DeepSeek ───────────────────────────────────────────────────────────
+// The little blue whale in her winter outfit, assembled from the parts of
+// DEEPSEEK_ART (internal/sprites/data/deepseek/parts.json) on half pixels.
+// deepseek_art.go assembles the same parts for the stickers.
+const DS_PAD = 4, DS_W = 28 + 2 * DS_PAD, DS_H = 32;
+const dsPoses = new Map();
+function deepseekPose(o) {
+  const key = [o.eye, o.look, o.left, o.right, o.legs, o.tail, o.flip, o.open, o.tint].join();
+  let c = dsPoses.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = DS_W; c.height = DS_H;
+  const g = c.getContext('2d'), pal = DEEPSEEK_ART.palette;
+  const put = (name, dx = 0, mirror = false) => {
+    const p = DEEPSEEK_ART.parts[name];
+    p.rows.forEach((row, j) => [...row].forEach((ch, i) => {
+      if (ch === '.') return;
+      const x = mirror ? 27 - p.x - i : p.x + i;
+      g.fillStyle = o.tint && 'Hht'.includes(ch) ? shade(o.tint, { H: 0, h: 0.25, t: 0.4 }[ch]) : '#' + pal[ch];
+      g.fillRect(DS_PAD + x + dx, p.y + j, 1, 1);
+    }));
+  };
+  put(o.tail, 0, o.flip); if (o.legs) put(o.legs); put('body');
+  if (o.left !== 'armUp') put(o.left);
+  if (o.right !== 'armUp') put(o.right, 0, true);
+  for (const n of ['head', 'cowlick', 'badge', 'bow']) put(n);
+  for (const n of ['blush', o.eye]) { put(n, o.look); put(n, o.look, true); }
+  put(o.open ? 'mouthOpen' : 'mouth', o.look);
+  if (o.left === 'armUp') put('armUp');
+  if (o.right === 'armUp') put('armUp', 0, true);
+  if (dsPoses.size > 600) dsPoses.clear();
+  dsPoses.set(key, c);
+  return c;
+}
+// Same poses as drawClawd, feet centre at (sx, sy).
+function drawDeepseek(g, sx, sy, o) {
+  const pose = o.pose || 'stand', t = o.t || 0, beat = (f) => Math.floor(t * f) % 2;
+  const look = o.face > 0 ? 2 : o.face < 0 ? -2 : 0;
+  const blink = ((t + (o.seed || 0)) % 4.2) < 0.13 || o.eyes === 'closed';
+  const seated = pose === 'sit' || pose === 'type' || pose === 'think' || pose === 'sleep';
+  let left = 'armDown', right = 'armDown', legs = seated ? 'legsSit' : 'legs', lift = 0, dx = 0;
+  let eye = blink ? 'eyeClosed' : o.eyes === 'up' ? 'eyeUp' : o.eyes === 'x' ? 'eyeX' : 'eyeOpen', open = false;
+  switch (pose) {
+    case 'walk': legs = ['legs', 'legsA', 'legs', 'legsB'][Math.floor(t * 8) % 4]; lift = beat(8) ? 0.5 : 0; break;
+    case 'hop': lift = Math.max(0, Math.round(Math.sin(t * 9) * 6) / 2); left = right = 'armUp'; eye = 'eyeHappy'; open = true; break;
+    case 'shake': dx = beat(20) ? 0.5 : -0.5; eye = 'eyeSqueeze'; open = true; break;
+    case 'type': case 'play': left = beat(8) ? 'armFwd' : 'armDown'; right = beat(8) ? 'armDown' : 'armFwd'; break;
+    case 'stretch': left = right = beat(1.5) ? 'armUp' : 'armOut'; if (left === 'armUp') eye = 'eyeClosed'; break;
+    case 'swing': right = beat(3) ? 'armUp' : 'armOut'; break;
+    case 'wave': right = beat(4) ? 'armUp' : 'armOut'; open = true; break;
+    case 'draw': right = beat(3) ? 'armOut' : 'armUp'; break;
+    case 'sleep': eye = 'eyeClosed'; break;
+  }
+  const reach = (h) => (h <= 0 ? 'armUp' : h < 3 ? 'armOut' : 'armFwd');
+  if (o.panic) { left = beat(12) ? 'armUp' : 'armOut'; right = beat(12) ? 'armOut' : 'armUp'; eye = 'eyeSqueeze'; open = true; }
+  else if (o.arms) [left, right] = o.arms.map(reach);
+  const c = deepseekPose({ eye, look, left, right, legs, open, tail: beat(1.7) ? 'tail1' : 'tail0', flip: look > 0, tint: o.tint });
+  // Breathing: the head and shoulders settle by one pixel now and then.
+  const breath = pose !== 'walk' && pose !== 'hop' && Math.sin(t * (pose === 'sleep' ? 1.6 : 2.6) + (o.seed || 0)) > 0.3 ? 1 : 0;
+  const cx = Math.round(sx), yb = Math.round(sy), x = cx + 0.5 - DS_W / 4 + dx, drop = seated ? 0.5 : 0;
+  if (!o.noShadow) { g.globalAlpha *= 0.28; rect(g, cx - 6, yb - 1, 13, 2, '#000'); g.globalAlpha /= 0.28; }
+  const smooth = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false;
+  const y = yb - DS_H / 2 - lift + drop, hip = 27;
+  g.drawImage(c, 0, 0, DS_W, hip - breath, x, y + breath / 2, DS_W / 2, (hip - breath) / 2);
+  g.drawImage(c, 0, hip, DS_W, DS_H - hip, x, y + hip / 2, DS_W / 2, (DS_H - hip) / 2);
+  g.imageSmoothingEnabled = smooth;
+  if (o.boss || o.tie) deepseekKit(g, x + DS_PAD / 2, y + breath / 2, look / 2, o.boss, o.tie);
+  return { x: cx - 8, y: y, w: 17, h: yb - y };
+}
+// Glasses and tie, at the place of her own eyes and collar.
+function deepseekKit(g, x, y, look, boss, tie) {
+  const F = '#1b1d29', main = /^#[0-9a-fA-F]{6}$/.test(tie || '') ? tie : '#d1303d';
+  if (boss) {
+    for (const lx of [x + 3 + look, x + 8.5 + look]) {
+      fine(g, lx, y + 6.5, 2.5, 0.5, F); fine(g, lx, y + 9, 2.5, 0.5, F);
+      fine(g, lx, y + 6.5, 0.5, 3, F); fine(g, lx + 2, y + 6.5, 0.5, 3, F);
+    }
+    fine(g, x + 5.5 + look, y + 7.5, 3, 0.5, F);
+  }
+  fine(g, x + 6.5, y + 11, 1, 0.5, shadeHex(main, 0.75)); fine(g, x + 6.5, y + 11.5, 1, 1, main); fine(g, x + 6, y + 12.5, 2, 0.5, main);
 }
 // Draws a 15×9 Clawd whose feet centre is at (sx, sy).
 function drawClawd(g, sx, sy, o) {
+  if (o.look === 'deepseek') return drawDeepseek(g, sx, sy, o);
   const x0 = Math.round(sx) - 7, yb = Math.round(sy);
   const pose = o.pose || 'stand', t = o.t || 0;
   let lift = 0, dx = 0;
@@ -355,28 +294,21 @@ function drawClawd(g, sx, sy, o) {
   if (pose === 'hop') lift = Math.max(0, Math.round(Math.sin(t * 9) * 3));
   if (pose === 'shake') dx = (Math.floor(t * 20) % 2) ? 1 : -1;
   const seated = pose === 'sit' || pose === 'type' || pose === 'think';
-  const top = yb - 9 - lift - (seated ? 0 : 0);
   const X = x0 + dx;
-  const body = o.tint || ({ codex: SHELL, deepseek: HAIR }[o.look] || BODY);
+  const robot = ROBOTS[o.look], body = o.tint || (robot ? robot.shell : BODY);
+  const long = seated ? 0 : robot?.long || 0; // a longer trunk, when it is not behind a desk
+  const top = yb - 9 - lift - long;
   if (!o.noShadow) { g.globalAlpha = 0.28; rect(g, x0 + 2, yb - 1, 11, 2, '#000'); g.globalAlpha = 1; }
-  if (o.look === 'codex' || o.look === 'opencode') {
-    const facing = o.face > 0 ? 'right' : o.face < 0 ? 'left' : 'down';
-    let fpose = 'idle', fstep = Math.floor(t * 2) % 8;
-    if (pose === 'sleep') { fpose = 'sleep'; fstep = 0; }
-    else if (pose === 'walk') { fpose = 'walk'; fstep = Math.floor(t * 8) % 4; }
-    else if (pose === 'type' || pose === 'play' || pose === 'draw') { fpose = 'work'; fstep = Math.floor(t * 4) % 4; }
-    drawHarnessChibi(g, o.look, fpose, fstep, facing, Math.round(sx), yb, fpose === 'idle' ? lift : 0);
-    const tall = o.look === 'codex' ? 14 : 9;
-    if (fpose !== 'sleep' && (o.boss || o.tie)) drawBossKit(g, Math.round(sx) - 7, yb - tall + (o.look === 'codex' ? 3 : 0), 0, o.boss, o.tie);
-    return { x: Math.round(sx) - 8, y: yb - tall - 1, w: 17, h: tall + 1 };
-  }
   if (pose === 'sleep') {
-    if (o.look) {
-      if (o.look === 'deepseek') { deepseekTail(g, X, yb - 8, 1, t); deepseekHead(g, X, yb - 7, body, 0, true); }
-      else codexHead(g, X, yb - 7, body, 0, true);
-      rect(g, X + 7, yb - 8, 6, 1, BOOT);
-      rect(g, X + 10, yb - 9, 3, 1, BOOT);
-      rect(g, X + 13, yb - 9, 2, 2, SHELL);
+    if (robot) {
+      robotHead(g, X, yb - 7, robot, body, 0, true, undefined, t);
+      if (robot.deco) { // keeps its accessories instead of the nightcap
+        robotDeco(g, X, yb - 7, robot, body, false, true);
+        return { x: X, y: yb - 7 - robot.high, w: 15, h: 7 + robot.high };
+      }
+      rect(g, X + 7, yb - 8, 6, 1, ROBOTS.codex.boot);
+      rect(g, X + 10, yb - 9, 3, 1, ROBOTS.codex.boot);
+      rect(g, X + 13, yb - 9, 2, 2, ROBOTS.codex.shell);
       return { x: X, y: yb - 9, w: 15, h: 9 };
     }
     // Curled up: flatter body, closed eyes, nightcap.
@@ -388,26 +320,14 @@ function drawClawd(g, sx, sy, o) {
   }
   const blink = ((t + (o.seed || 0)) % 4.2) < 0.13 || o.eyes === 'closed';
   const ex = o.face > 0 ? 1 : o.face < 0 ? -1 : 0;
-  if (o.look === 'deepseek') {
-    deepseekTail(g, X, top, ex > 0 ? -1 : 1, t);
-    deepseekHead(g, X, top, body, ex, blink, o.eyes);
-    if (!seated) {
-      rect(g, X + 3, top + 7, 9, 1, NAVY); rect(g, X + 5, top + 7, 5, 1, FRILL);
-      for (const [dx, w] of [[3, 2], [10, 2]]) fine(g, X + dx, top + 7.5, w, 0.5, LACE);
-      // The whale printed on the apron.
-      fine(g, X + 6.5, top + 7, 1.5, 0.5, HAIR); fine(g, X + 8, top + 6.5, 0.5, 0.5, HAIR);
-      for (const leg of [0, 1]) {
-        const up = pose === 'walk' && Math.floor(t * 7) % 2 === leg ? 0.5 : 0;
-        fine(g, X + 4 + leg * 5, top + 8 - up, 2, 0.5, FRILL);
-        fine(g, X + 4 + leg * 5, top + 8.5 - up, 2, 0.5, FIN);
-      }
-    }
-  } else if (o.look === 'codex') {
-    codexHead(g, X, top, body, ex, blink, o.eyes);
+  if (robot) {
+    robotDeco(g, X, top, robot, body, true, seated);
+    robotHead(g, X, top, robot, body, ex, blink, o.eyes, t);
+    if (long) rect(g, X + 4, top + 7, 7, long, body);
     if (!seated) for (const leg of [0, 1]) {
       const up = pose === 'walk' && Math.floor(t * 7) % 2 === leg ? 1 : 0;
-      rect(g, X + 4 + leg * 5, top + 7, 2, 1, RIM);
-      rect(g, X + 3 + leg * 6, top + 8 - up, 3, 1, BOOT);
+      rect(g, X + 4 + leg * 5, top + 7 + long, 2, 1, robot.rim);
+      rect(g, X + 3 + leg * 6, top + 8 + long - up, 3, 1, robot.boot);
     }
   } else {
     // legs
@@ -431,23 +351,19 @@ function drawClawd(g, sx, sy, o) {
   // Panic: both claws raised and flailing (row -1 still touches the body).
   if (o.panic) { const f = Math.floor(t * 12) % 2; la = f ? -1 : 0; ra = f ? 0 : -1; }
   else if (o.arms) [la, ra] = o.arms;
-  if (o.look !== 'deepseek') { rect(g, X, top + la, 2, 2, body); rect(g, X + 13, top + ra, 2, 2, body); }
-  if (o.look === 'deepseek') {
-    // Navy sleeves, lace cuffs and small hands.
-    for (const [hand, cuff, sleeve, y] of [[0, 0.5, 1, top + la], [14.5, 14, 13, top + ra]]) {
-      fine(g, X + sleeve, y, 1, 2, NAVY); fine(g, X + cuff, y, 0.5, 2, FRILL); fine(g, X + hand, y + 0.5, 0.5, 1, SKIN);
-    }
-  } else if (o.look === 'codex') {
-    rect(g, X, top + la + 1, 2, 1, RIM);
-    rect(g, X + 13, top + ra + 1, 2, 1, RIM);
+  rect(g, X, top + la, 2, 2, body); rect(g, X + 13, top + ra, 2, 2, body);
+  if (robot) {
+    rect(g, X, top + la + 1, 2, 1, robot.rim);
+    rect(g, X + 13, top + ra + 1, 2, 1, robot.rim);
+    robotDeco(g, X, top, robot, body, false, seated);
   } else {
     const ey = o.eyes === 'up' ? 0 : 1;
     if (blink) { rect(g, X + 5 + ex, top + 2, 1, 1, EYE); rect(g, X + 11 + ex - 2, top + 2, 1, 1, EYE); }
     else { rect(g, X + 4 + ex, top + ey, 1, 2, EYE); rect(g, X + 10 + ex, top + ey, 1, 2, EYE); }
     if (o.eyes === 'x') { rect(g, X + 4, top + 1, 1, 1, '#fff'); rect(g, X + 10, top + 1, 1, 1, '#fff'); }
   }
-  if (o.boss || o.tie) drawBossKit(g, X, top + (o.look === 'deepseek' ? 1 : 0), ex, o.boss, o.tie);
-  const up = o.panic ? 2 : 1; // raised claws reach one row higher
+  if (o.boss || o.tie) drawBossKit(g, X, top, ex, o.boss, o.tie);
+  const up = Math.max(o.panic ? 2 : 1, robot?.high || 0); // raised claws reach one row higher
   return { x: X - 1, y: top - up, w: 17, h: yb - top + up };
 }
 // The boss wears round-ish glasses and a red tie, so you spot him at once.
@@ -486,7 +402,7 @@ function bossPose(task, t) {
 }
 // Props in the boss's claws. (X, top): the Clawd's body origin.
 function drawBossProps(g, task, X, top, t, bt, look) {
-  const claw = { codex: SHELL, deepseek: SKIN }[look] || BODY;
+  const claw = ROBOTS[look]?.shell || (look === 'deepseek' ? '#ffe6db' : BODY);
   switch (task) {
     case 'phone': {
       // Old-school handset at the right claw, curly cord down to the desk.
@@ -523,29 +439,24 @@ function drawMiniClawd(g, sx, sy, t, look) {
   const step = Math.floor(t * 10) % 2;
   g.globalAlpha = 0.25; rect(g, x - 3, y, 7, 1, '#000'); g.globalAlpha = 1;
   if (look === 'deepseek') {
-    rect(g, x - 2, y - 4, 5, 3, HAIR); fine(g, x - 1.5, y - 4, 4, 0.5, FRILL);
-    rect(g, x - 2, y - 3, 5, 1, SKIN); rect(g, x - 3, y - 3, 1, 1, FIN); rect(g, x + 3, y - 3, 1, 1, FIN);
-    rect(g, x - 1, y - 2, 3, 1, NAVY); fine(g, x, y - 2, 1, 1, FRILL);
-    fine(g, x + 3, y - 1.5, 1, 0.5, FIN); fine(g, x + 3.5, y - 2, 1, 0.5, FIN);
-    for (const dx of [-1, 1]) { rect(g, x + dx, y - 3, 1, 1, IRIS); rect(g, x + dx + step - (dx > 0 ? 1 : 0), y - 1, 1, 1, FIN); }
+    // Cream hat, blue hair, a face, and the tail.
+    const c = (k) => '#' + DEEPSEEK_ART.palette[k];
+    rect(g, x - 2, y - 5, 5, 4, c('H')); fine(g, x - 1.5, y - 5.5, 4, 1, c('W')); fine(g, x - 2, y - 5, 5, 0.5, c('W'));
+    fine(g, x - 1.5, y - 3.5, 4, 1.5, c('S'));
+    for (const dx of [-1, 1.5]) { fine(g, x + dx, y - 3.5, 0.5, 1, c('E')); fine(g, x + (dx < 0 ? -3 : 3), y - 3.5, 1, 0.5, c('F')); }
+    fine(g, x - 1, y - 2, 3, 0.5, c('W')); fine(g, x - 1, y - 1.5, 3, 0.5, c('N')); fine(g, x + 3, y - 1.5, 1, 0.5, c('t'));
+    for (const dx of [-1, 1]) fine(g, x + dx, y - 1 - (step === (dx > 0 ? 1 : 0) ? 0.5 : 0), 1, 1, c('N'));
     return;
   }
-  if (look === 'codex') {
-    // Small blue cloud with a dark screen face and cyan >_
-    rect(g, x - 2, y - 4, 5, 2, CODEX_PAL.B); rect(g, x - 3, y - 3, 7, 1, CODEX_PAL.B);
-    fine(g, x - 2, y - 4.5, 2, 0.5, CODEX_PAL.b); fine(g, x + 0.5, y - 4.5, 2, 0.5, CODEX_PAL.b);
-    rect(g, x - 2, y - 3, 5, 2, CODEX_PAL.K);
-    fine(g, x - 1, y - 2.5, 1, 0.5, CODEX_PAL.c); fine(g, x, y - 2, 1, 0.5, CODEX_PAL.c);
-    fine(g, x, y - 1.5, 1, 0.5, CODEX_PAL.c);
-    rect(g, x - 2 + step, y - 1, 2, 1, CODEX_PAL.B); rect(g, x + 1 - step, y - 1, 2, 1, CODEX_PAL.B);
-    return;
-  }
-  if (look === 'opencode') {
-    // Small silver terminal with a lit lower screen.
-    rect(g, x - 2, y - 4, 5, 3, OPENCODE_PAL.s); rect(g, x - 3, y - 3, 7, 1, OPENCODE_PAL.h);
-    rect(g, x - 1.5, y - 3.5, 4, 2, OPENCODE_PAL.K); rect(g, x - 1.5, y - 2, 4, 0.5, OPENCODE_PAL.i);
-    fine(g, x - 1, y - 3, 1, 0.5, OPENCODE_PAL.e); fine(g, x + 0.5, y - 3, 1, 0.5, OPENCODE_PAL.e);
-    rect(g, x - 1.5 + step, y - 1, 1, 1, OPENCODE_PAL.g); rect(g, x + 0.5 - step, y - 1, 1, 1, OPENCODE_PAL.g);
+  const robot = ROBOTS[look];
+  if (robot) {
+    rect(g, x - 2, y - 4, 5, 3, robot.shell);
+    rect(g, x - 3, y - 3, 7, 1, robot.rim);
+    rect(g, x - 2, y - 3, 5, 2, robot.visor);
+    for (const dx of [-1, 1]) {
+      rect(g, x + dx, y - 3, 1, 1, robot.led);
+      rect(g, x + dx + step - 1, y - 1, 2, 1, robot.boot);
+    }
     return;
   }
   rect(g, x - 2, y - 4, 5, 3, BODY); rect(g, x - 3, y - 3, 7, 1, BODY);

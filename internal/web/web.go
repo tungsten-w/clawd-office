@@ -4,6 +4,7 @@ package web
 
 import (
 	"embed"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"path/filepath"
@@ -45,6 +46,17 @@ func registerAssets(mux *http.ServeMux) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(data)
+	})
+	// A script, not data to fetch: the first frame drawn already needs it.
+	mux.HandleFunc("GET /deepseek-art.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		fmt.Fprintf(w, "const DEEPSEEK_ART = %s;\n", sprites.DeepseekParts())
+	})
+	mux.HandleFunc("GET /go-chibis.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		fmt.Fprintf(w, "const GO_CHIBIS = %s;\n", sprites.GoChibis())
 	})
 	mux.Handle("GET /sprites/", spriteFiles)
 }

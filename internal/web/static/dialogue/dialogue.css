@@ -210,6 +210,7 @@ a { color: var(--delegating); }
 .t-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 10px; align-items: start; }
 .t-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
 .t-grid .t-card { margin: 0; }
+.t-points { width: 100%; border-collapse: collapse; } .t-points :is(th, td) { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; } .t-points th { color: var(--dim); font-size: 12px; font-weight: 600; } .t-points :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4)) { text-align: right; font-variant-numeric: tabular-nums; } .t-points .out { color: var(--dim); }
 .t-card h3 { margin: 0 0 4px; font-size: 13px; color: var(--dim); font-weight: 600; }
 .t-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 6px 0; }
 .t-row .sym { margin-top: 2px; align-self: start; }

@@ -497,9 +497,10 @@ func simulate(t *testing.T, h simHabits, members, atOnce, turns int, seed int64)
 			t.Fatal(rec.Code, rec.Body.String())
 		}
 		m.count()
-		if re.Closed || re.Paused && len(run) == 0 {
+		judge := len(re.Turns) == 1 && re.Turns[0].Name == "the judge" // the end was adopted
+		if re.Closed || judge || re.Paused && len(run) == 0 {
 			m.res.ended = "end adopted"
-			if !re.Closed {
+			if !re.Closed && !judge {
 				m.res.ended = "paused: " + m.b.Auto.Why
 			}
 			break

@@ -107,6 +107,8 @@ type state struct {
 	Works    map[string]*Work `json:"works"`
 	Messages []*Message       `json:"messages"`
 	Swarms   []*Swarm         `json:"swarms"`
+	Careers  []*Career        `json:"careers,omitempty"`  // of the members of the launched swarms
+	Troubles []*Trouble       `json:"troubles,omitempty"` // of the harness
 }
 
 // Service is the meeting place.
@@ -118,6 +120,7 @@ type Service struct {
 	Path   string                              // board.json, "" keeps it in memory
 
 	now     func() time.Time
+	born    time.Time
 	mu      sync.Mutex
 	st      state
 	missing map[string]time.Time
@@ -129,7 +132,7 @@ type Service struct {
 
 // New loads the board.
 func New(view func() mesh.View, notify func(id, machine, sid, text string), path string) *Service {
-	s := &Service{View: view, Notify: notify, Path: path, now: time.Now, missing: map[string]time.Time{}, noticed: map[string]bool{}, waiting: map[string]int{}, changed: make(chan struct{})}
+	s := &Service{View: view, Notify: notify, Path: path, now: time.Now, born: time.Now(), missing: map[string]time.Time{}, noticed: map[string]bool{}, waiting: map[string]int{}, changed: make(chan struct{})}
 	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &s.st) != nil {
 		s.st = state{}
 		os.Rename(path, path+".bad")

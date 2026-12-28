@@ -2180,12 +2180,13 @@ function preloadMoments(prefix = '') {
 function drawMoment(g, an, sx, sy, ms) {
   let r = ms % an.total, f = 0;
   while (r >= an.delays[f]) { r -= an.delays[f]; f++; }
-  const fr = an.frames[f], x0 = Math.round(sx) - 11, y0 = Math.round(sy) - 22;
+  // Some characters are drawn finer (an.scale pixels per logical pixel) and taller.
+  const z = an.scale || 1, fr = an.frames[f], x0 = Math.round(sx) - 11, y0 = Math.round(sy) + 2 - an.h / z;
   for (let i = 0; i < fr.length; i++) {
     const k = PAL_CHARS.indexOf(fr[i]);
-    if (k >= 0) { g.fillStyle = an.colors[k]; g.fillRect(x0 + (i % an.w), y0 + Math.floor(i / an.w), 1, 1); }
+    if (k >= 0) { g.fillStyle = an.colors[k]; g.fillRect(x0 + (i % an.w) / z, y0 + Math.floor(i / an.w) / z, 1 / z, 1 / z); }
   }
-  return { x: x0, y: y0 + an.top, w: an.w, h: an.h - an.top };
+  return { x: x0, y: y0 + an.top / z, w: an.w / z, h: (an.h - an.top) / z };
 }
 
 // How hot a rack runs (red LEDs, racing fan from 80 %, smoke from 85 %): 0 below 80 % CPU, then 0.4 (80 %) to 1 (100 %).
@@ -2439,7 +2440,6 @@ class Bot {
 
   startMoment(kind, t) {
     const look = lookOf(this.agent);
-    if (look === 'opencode') return false; // OpenCode has its own chibi, no sticker moments
     const name = pick(MOMENTS[kind] || MOMENTS.idle);
     const an = moment(look ? look + '/' + name : name);
     if (!an) return false;
@@ -3258,25 +3258,10 @@ function age(ms) {
   if (s < 60) return `${Math.floor(s)}s`; if (s < 3600) return `${Math.floor(s / 60)} min`;
   if (s < 172800) return `${Math.floor(s / 3600)} h`; return `${Math.floor(s / 86400)} d`;
 }
-// OpenCode has no sticker-moment sprites: its inspector shows the chibi itself.
-function drawOpenCodeSticker(t, a) {
-  const c = document.getElementById('sticker'), g = c.getContext('2d');
-  const pose = a.state === 'working' ? 'work' : a.state === 'sleeping' ? 'sleep' : 'idle';
-  const step = pose === 'work' ? Math.floor(t * 4) % 4 : Math.floor(t * 2) % 8;
-  const map = opencodeChibiFrame(pose, step, 'down');
-  const cell = 2, pad = 4;
-  c.width = 16 * cell + pad * 2; c.height = map.length * cell + pad * 2;
-  g.clearRect(0, 0, c.width, c.height);
-  for (let r = 0; r < map.length; r++) for (let x = 0; x < map[r].length; x++) {
-    const col = OPENCODE_PAL[map[r][x]];
-    if (col) { g.fillStyle = col; g.fillRect(pad + x * cell, pad + r * cell, cell, cell); }
-  }
-}
 async function drawSticker(t) {
   if (!inspected) return;
   const bot = inspected.room.bots.get(inspected.id); if (!bot) return;
   const a = bot.agent, look = lookOf(a);
-  if (look === 'opencode') { drawOpenCodeSticker(t, a); return; }
   const an = bot.mom?.an || (look ? moment(look + '/' + (STATE_STICKERS[a.state] || 'coffee')) : await sticker(a.state));
   if (!an || inspected?.id !== bot.id) return;
   if (!an.total) { an.total = an.delays.reduce((a, b) => a + b, 0); }
@@ -3383,7 +3368,7 @@ function applyView(view) {
   assignMachineColors(view.machines.map((m) => m.name));
   // Everyone works in the same office: merge the Claudes of every machine.
   const online = view.machines.filter((m) => m.online);
-  for (const look of new Set(online.flatMap((m) => m.agents.map(lookOf)))) if ((look === 'codex' || look === 'deepseek') && !(look + '/coffee' in momentCache)) preloadMoments(look + '/');
+  for (const look of new Set(online.flatMap((m) => m.agents.map(lookOf)))) if (look && !(look + '/coffee' in momentCache)) preloadMoments(look + '/');
   const office = {
     name: 'office', title: 'The office', online: true, machines: online, all: view.machines,
     // Racks: every online machine, plus any machine whose daemon answered
@@ -3534,10 +3519,14 @@ function demo() {
   const tools = [['Edit', 'main.go'], ['Read', 'README.md'], ['Bash', ''], ['Write', 'mail.js'], ['Grep', 'src'], ['Edit', 'calendar.ts']];
   const mk = (name, n) => Array.from({ length: n }, (_, i) => {
     const vid = i % 3 === 0, codex = i === 2 || i === 3, brain = i === 4 || (name === 'fe' && i === 1) ? 'deepseek' : undefined;
-    return { provider: codex ? 'codex' : undefined, brain, session_id: `${name}-${i}`, name: `${name}-${i}`, cwd: vid ? '/home/u/film' : '/home/u/acme', project: vid ? 'film' : 'acme', state: 'idle',
-      label: { name: (brain ? 'DeepSeek' : codex ? 'Codex' : vid ? 'Film' : pick(['API', 'Demo', 'Mail', 'Calendar', 'Core'])) + ' ' + (i + 1), role: vid ? 'montage' : 'acme', service: vid ? 'film' : 'acme' }, since: new Date().toISOString() };
+    const open = name === 'he' && i === 0;
+    return { provider: codex ? 'codex' : open ? 'opencode' : undefined, brain, session_id: `${name}-${i}`, name: `${name}-${i}`, cwd: vid ? '/home/u/film' : '/home/u/acme', project: vid ? 'film' : 'acme', state: 'idle',
+      label: { name: (brain ? 'DeepSeek' : codex ? 'Codex' : open ? 'OpenCode' : vid ? 'Film' : pick(['API', 'Demo', 'Mail', 'Calendar', 'Core'])) + ' ' + (i + 1), role: vid ? 'montage' : 'acme', service: vid ? 'film' : 'acme' }, since: new Date().toISOString() };
   });
+  // ?demo&chibis: one OpenCode agent for each model of OpenCode Go.
+  const models = new URLSearchParams(location.search).has('chibis') ? GO_CHIBIS.chibis.map((c, i) => ({ ...mk('go', 1)[0], provider: 'opencode', brain: c.id, session_id: c.id, name: c.id, label: { name: c.name, role: c.tag, service: 'acme' }, i })) : [];
   const view = { machines: [
+    ...[0, 1, 2].map((k) => ({ name: 'go' + k, title: 'OpenCode Go ' + (k + 1), ip: '100.64.1.' + (k + 1), role: 'Models', service: 'acme-dev', online: true, agents: models.filter((a) => a.i % 3 === k) })).filter((m) => m.agents.length),
     { name: 'helium', title: 'Helium', ip: '100.64.0.1', role: 'Dev machine', service: 'acme-dev', self: true, online: true, agents: mk('he', 5).map((a, i) => i === 1 ? { ...a, label: { ...a.label, name: 'Boss', role: 'chef', boss: true } } : a) },
     { name: 'iron', title: 'Iron', ip: '100.64.0.2', role: 'Build · GPU', service: 'acme-api', online: true, agents: mk('fe', 3) },
     { name: 'neon', title: 'Neon', ip: '100.64.0.3', role: 'NAS · Pi', service: 'acme-prod', online: false, agents: [] },

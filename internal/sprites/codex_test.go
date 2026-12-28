@@ -41,3 +41,28 @@ func testVariant(t *testing.T, variant string) {
 		}
 	}
 }
+
+func TestDeepseekParts(t *testing.T) {
+	art := deepseekArt()
+	for _, n := range []string{"head", "cowlick", "badge", "bow", "body", "tail0", "tail1", "legs", "legsA", "legsB", "legsSit", "armDown", "armOut", "armUp", "armFwd", "eyeOpen", "eyeUp", "eyeClosed", "eyeHappy", "eyeX", "eyeSqueeze", "blush", "mouth", "mouthOpen"} {
+		p, ok := art.Parts[n]
+		if !ok {
+			t.Fatal("missing part", n)
+		}
+		for _, row := range p.Rows {
+			if len(row) != len(p.Rows[0]) {
+				t.Error(n, "uneven rows")
+			}
+			for _, c := range row {
+				if c != '.' && art.Palette[string(c)] == "" {
+					t.Errorf("%s: no colour %q", n, c)
+				}
+			}
+		}
+	}
+	b, err := Moment("deepseek", "todo.json")
+	var r rawAnim
+	if err != nil || json.Unmarshal(b, &r) != nil || r.Scale != 2 || r.W != 46 || r.H != 62 {
+		t.Fatal(err, r.Scale, r.W, r.H)
+	}
+}

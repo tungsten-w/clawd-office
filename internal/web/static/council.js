@@ -18,7 +18,7 @@ const vgCalm = matchMedia('(prefers-reduced-motion: reduce)');
 const vg = { name: '', office: false, set: null, stream: null, etat: null, events: [], ids: new Set(), at: 0, S: null, bots: new Map(), bits: [], leavers: [], hues: new Map(), gone: new Set(), bubbles: new Map(), play: true, live: true, speed: 1, until: 0, pick: '', dirty: true, raf: 0 };
 
 // ─── what is known at a moment of the story ─────────────────────────────
-const vgFresh = () => ({ who: new Map(), props: new Map(), tasks: new Map(), count: 0, rel: new Map(), log: [], closed: null, t: 0, frame: null, tracks: new Map(), opened: false, backs: new Map(), duels: new Map(), minds: [], flip: '', fired: new Map(), hired: new Set(), dents: new Map() });
+const vgFresh = () => ({ who: new Map(), props: new Map(), tasks: new Map(), count: 0, rel: new Map(), log: [], closed: null, t: 0, frame: null, tracks: new Map(), opened: false, backs: new Map(), duels: new Map(), minds: [], flip: '', fired: new Map(), hired: new Set(), dents: new Map(), points: null, judged: '' });
 const vgDent = (S, name) => S.dents.set(name, (S.dents.get(name) || 0) + 1); // a blow on the table
 const vgStaffed = (e) => e.k === 'vire' || e.k === 'embauche';
 // The entry of a duel. One born from a vote has no attack of its own: the
@@ -83,6 +83,8 @@ function vgApply(S, e) {
     case 'issue': { const p = S.props.get(e.n); if (!p) break; p.status = e.x; if (e.o && !p.end) S.count += p.tasks.length; S.log.push({ t: e.t, who: '', icon: '⚖️', text: `Proposal ${e.n} ${STATUS[e.x] || e.x}` }); break; }
     case 'prend': m.act = null; S.tasks.set(e.n, { by: e.q, text: e.x }); log('🔨', 'takes task ' + e.n + ': ' + e.x); break;
     case 'finit': m.act = null; S.tasks.set(e.n, { ...S.tasks.get(e.n), by: e.q, done: true, result: e.x }); log('🎉', 'finishes task ' + e.n + (e.x ? ': ' + e.x : '')); break;
+    case 'panne': S.log.push({ t: e.t, who: e.q, icon: '🔧', text: 'reports a harness problem: ' + e.x, tone: 'objection' }); break;
+    case 'juge': S.points = e.notes || []; S.judged = e.x; S.log.push({ t: e.t, who: '', icon: '👨‍⚖️', text: 'The judge gives the points. ' + (e.x || '') }); break;
     case 'ferme': S.closed = { ok: !!e.o }; S.log.push({ t: e.t, who: '', icon: '🏁', text: e.o ? 'Finished: the end is adopted' : 'Stopped by you' }); break;
   }
 }
@@ -138,6 +140,7 @@ function vgHear(ev, d) {
   for (const e of more) vg.ids.add(e.id);
   vg.events = [...vg.events.slice(0, vg.at), ...[...vg.events.slice(vg.at), ...more].sort((a, b) => a.t - b.t)];
   if (vg.first) { vg.first = false; vgSeek(vg.events.length); vg.play = !vg.etat?.fini; }
+  else if (vg.live && more.some((e) => e.k === 'juge')) vg.play = true; // the story had ended: the points, then those who leave
   else if (vg.live && more.some(vgStaffed)) { // the user has just decided it: before the speeches in wait
     const next = vg.events.slice(vg.at);
     vg.events = [...vg.events.slice(0, vg.at), ...next.filter(vgStaffed), ...next.filter((e) => !vgStaffed(e))]; vg.until = 0;
@@ -210,7 +213,7 @@ function vgSeat(i, n) { // evenly along the edge, not by angle: an oval would cr
 function vgPeople() {
   // Who sits there at this moment of the story: a member fired later is
   // still here, one hired later is not yet.
-  const S = vg.S, here = vg.first ? vg.etat.membres : [...vg.etat.membres, ...(vg.etat.anciens || []).filter((m) => m.vire && !S.fired.has(m.nom))].filter((m) => !m.embauche || S.hired.has(m.nom));
+  const S = vg.S, here = vg.first ? vg.etat.membres : [...vg.etat.membres, ...(vg.etat.anciens || []).filter((m) => m.vire && !S.fired.has(m.nom))].filter((m) => (!m.embauche || S.hired.has(m.nom)) && !S.fired.has(m.nom)); // the judge fires members still on the list
   if (here.length === vg.bots.size && here.every((m) => vg.bots.has(m.nom))) return;
   const l = [...[...vg.bots.keys()].map((k) => here.find((m) => m.nom === k)).filter(Boolean), ...here.filter((m) => !vg.bots.has(m.nom))]; // nobody changes place
   vgWipe();
@@ -286,6 +289,11 @@ function vgAct(e) {
     }
     case 'prend': vgBubble(b, 'small', '🔨 I\'m taking task ' + e.n, 2200 * quick); return 700;
     case 'finit': b.joy = 2; vgConfetti(vg.set.x, vg.set.y - 25, 40); vgBubble(b, 'small', '✅ Task ' + e.n + ' done!', 2600 * quick); return 1500;
+    case 'panne': vgFeel(b, 'agace'); vgBubble(b, 'say', '🔧 ' + e.x, vgRead(e.x) * quick, 'objection'); return 1500;
+    case 'juge': {
+      for (const n of e.notes || []) { const x = vg.bots.get(n.name); if (!x) continue; vgBubble(x, 'small', `${n.fate === 'promoted' ? '⭐ ' : ''}${n.points} pts`, 6000 * quick); if (n.fate === 'promoted') x.joy = 6; }
+      vgConfetti(vg.set.x, vg.set.y - 30, 70); return 5000;
+    }
     case 'ferme': if (e.o) { for (const x of vg.bots.values()) x.joy = 9; for (let i = 0; i < 7; i++) vg.bits.push({ kind: 'rocket', x: rnd(vg.set.w * 0.2, vg.set.w * 0.8), y: vg.set.y, y1: rnd(8, 40), t: -i * 0.55, d: 0.8, c: vgHue(i * 3) }); } return 6000;
   }
   return 0;
@@ -669,10 +677,20 @@ function vgVerdict(S) {
     ${v.bascules.length ? `<h3>Who changed their mind</h3>${vgMinds(v.bascules)}` : ''}
     <h3>Still contested</h3>${v.conteste.length ? v.conteste.map((c) => `<div class="vg-l">${vgName(c.q)} → ${vgName(c.a)} <span class="vg-tag ${c.etat}">${ENDS[c.etat] || esc(c.etat)}</span><br>${esc(c.x)}</div>`).join('') : '<p class="t-dim">Nothing: every objection was settled.</p>'}</section>`;
 }
+// What the judge decided: a session apart, which only reads.
+const FATES = { promoted: ['⭐', 'Promoted'], kept: ['✓', 'Stays'], out: ['📦', 'Fired'] };
+function vgPoints(S) {
+  const st = vg.etat.juge;
+  if (S.points) return `<section class="vg-points"><h3>👨‍⚖️ Points given by the judge</h3>${S.judged ? `<p>${esc(S.judged)}</p>` : ''}<ol>${S.points.map((n) => `<li class="${n.fate}"><div>${vgName(n.name)}<b>${+n.points}</b><span>${FATES[n.fate]?.join(' ') || ''}</span></div><i style="width:${+n.points}%"></i><p>${esc(n.why)}</p>${n.advice ? `<p class="t-dim">Advice: ${esc(n.advice)}</p>` : ''}</li>`).join('')}</ol></section>`;
+  if (!vg.etat.fini || !S.closed || st === 'done') return '';
+  if (st === 'work') return `<p class="t-dim">👨‍⚖️ ${vg.etat.attente ? 'The judge waits: ' + esc(vg.etat.attente) : 'The judge is reading everything to give the points…'}</p>`;
+  return `<p>${st === 'failed' ? `<span class="t-dim">The judge failed: ${esc(vg.etat.juge_erreur)}</span><br>` : ''}<button type="button" data-judge="1">👨‍⚖️ Have this swarm judged</button><br><span class="t-dim">One Claude reads everything and gives the points: it uses some of your plan.</span></p>`;
+}
+const vgFaults = () => (vg.etat.pannes?.length ? `<h3>🔧 Harness problems</h3>${vg.etat.pannes.slice().reverse().map((f) => `<div class="vg-l objection">${f.who ? vgName(f.who) : '<b>The office</b>'}${f.n > 1 ? ` <span class="t-dim">${+f.n}×</span>` : ''} ${esc(f.text)}</div>`).join('')}` : '');
 function vgWorld(S) {
   const ph = vgPhase(S), steps = Object.keys(PHASES).filter((k) => vg.etat.debat || k !== 'goal' && k !== 'seal'), now = steps.indexOf(ph), crit = S.frame?.criteria || [], barren = vg.live && !S.closed && vg.etat.sterile, won = S.closed?.ok ? vgVerdict(S) : '', texts = new Map((vg.etat.taches || []).map((x) => [x.n, x.texte])), tasks = Array.from({ length: S.count }, (_, i) => [i + 1, S.tasks.get(i + 1)]);
   const end = S.closed?.ok && [...S.props.values()].find((p) => p.end && p.status === 'adoptée');
-  return `${won}<h3>The goal</h3><p class="vg-goal">${esc(vg.etat.but)}</p>${S.frame && S.frame.text !== vg.etat.but ? `<p class="t-dim">Understood as: ${esc(S.frame.text)}</p>` : ''}${crit.length && !won ? `<ol class="vg-crit">${crit.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
+  return `${won}${vgPoints(S)}${vgFaults()}<h3>The goal</h3><p class="vg-goal">${esc(vg.etat.but)}</p>${S.frame && S.frame.text !== vg.etat.but ? `<p class="t-dim">Understood as: ${esc(S.frame.text)}</p>` : ''}${crit.length && !won ? `<ol class="vg-crit">${crit.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
     <ol class="vg-steps">${steps.map((k, i) => `<li class="${i < now ? 'past' : i === now ? 'now' : ''}"${i === now ? ' aria-current="step"' : ''}>${PHASES[k][0]}</li>`).join('')}</ol>
     <p><b>Loop ${vgLoop(S)}</b>${barren ? ` <span class="t-dim">${barren} in a row without any change</span>` : ''}</p>
     ${end && !won ? `<p class="t-end">${esc(end.text)}</p>` : ''}${vgSpent(vg.etat)}${vg.etat.dossier ? `<p class="t-dim">Folder: <code>${esc(vg.etat.dossier)}</code></p>` : ''}
@@ -694,7 +712,8 @@ function vgDoing(m) {
 function vgSkull(S, m) {
   const b = vg.bots.get(m.name), p = vg.etat.membres.find((x) => x.nom === m.name), rel = vgRels(S, m.name), key = `${vg.etat.machine}/${p?.sid}`, said = S.log.filter((l) => l.who === m.name && (l.duel || ['💬', '⚡', '📜'].includes(l.icon))), track = [...S.tracks.values()].find((k) => k.by === m.name && !k.sealed), mine = [...S.tasks].filter(([, k]) => k.by === m.name);
   return `<button type="button" class="vg-all" data-who="">‹ Whole swarm</button>
-    <div class="vg-id" style="--c:${b?.color}"><b>${esc(m.name)}</b><span>${MOODS[m.mood] ? MOODS[m.mood] + ' ' + esc(m.mood) : ''}</span><p>Watches over ${esc(p?.angle || '')}</p></div>
+    <div class="vg-id" style="--c:${b?.color}"><b>${esc(m.name)}</b><span>${MOODS[m.mood] ? MOODS[m.mood] + ' ' + esc(m.mood) : ''}</span><p>Watches over ${esc(p?.angle || '')}${p?.etoiles ? ` · ${'⭐'.repeat(Math.min(5, p.etoiles))} promoted ${+p.etoiles}×` : ''}</p></div>
+    ${(S.points || []).filter((n) => n.name === m.name).map((n) => `<p><b>${+n.points} points, ${FATES[n.fate]?.join(' ') || ''}.</b> ${esc(n.why)}</p>`).join('')}
     <p><b>Now:</b> ${esc(vgDoing(m))}</p>
     ${track ? `<h3>Its track</h3><p><b>${track.n}. ${esc(track.title)}</b></p><p class="vg-pre">${esc(track.text)}</p>` : ''}
     <h3>Inside its head</h3>${m.thoughts.slice().reverse().map((x) => `<div class="vg-th"><time>${vgHour(x.t).slice(0, 5)}</time> ${x.deep ? '🧠' : MOODS[x.mood] || '💭'} ${esc(x.text)}</div>`).join('') || '<p class="t-dim">Has not shared any thoughts yet.</p>'}
@@ -808,7 +827,7 @@ function vgMount(host, office) {
   if (office) $('vg-canvas').title = 'Click an agent for its card, or the table for all their thoughts';
   $('vg-canvas').addEventListener('pointermove', (e) => { vg.hover = vgUnder(e); $('vg-canvas').style.cursor = vg.hover || office ? 'pointer' : ''; });
   $('vg-canvas').addEventListener('pointerleave', () => { vg.hover = ''; });
-  $('vg-side').addEventListener('click', (e) => { const b = e.target.closest('[data-who]'); if (b) vgChoose(b.dataset.who); });
+  $('vg-side').addEventListener('click', async (e) => { const j = e.target.closest('[data-judge]'); if (j) { j.disabled = true; await vgDo('juger'); j.disabled = false; return; } const b = e.target.closest('[data-who]'); if (b) vgChoose(b.dataset.who); });
   $('vg-side').addEventListener('toggle', (e) => { const k = e.target.dataset.k; if (!k || !e.target.isConnected) return; if (e.target.open) vg.unfold.add(k); else vg.unfold.delete(k); vg.dirty = true; }, true);
   $('vg-back')?.addEventListener('click', () => { location.hash = 'equipe'; });
   $('vg-again').addEventListener('click', vgAgain);
