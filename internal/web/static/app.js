@@ -3408,10 +3408,14 @@ function applyView(view) {
 }
 
 // The members of the open swarms sit in the council room: they have no desk in
-// the office. A session borrowed by a swarm gets one again when it ends.
+// the office. A session borrowed by a swarm gets one again when it ends. The
+// judge, who comes after the end, has none either.
 let inCouncil = new Set();
 function seatSwarms(swarms) {
-  const next = new Set(swarms.filter((w) => w.auto && !w.closed).flatMap((w) => [...Object.keys(w.members || {}), ...(w.auto.peers || []).map((p) => w.auto.machine + '/' + p.sid)]));
+  const next = new Set(swarms.filter((w) => w.auto).flatMap((w) => {
+    const at = (x) => w.auto.machine + '/' + x.sid, judge = w.auto.judge ? [at(w.auto.judge)] : [];
+    return w.closed ? judge : [...Object.keys(w.members || {}), ...(w.auto.peers || []).map(at), ...judge];
+  }));
   const same = next.size === inCouncil.size && [...next].every((k) => inCouncil.has(k));
   inCouncil = next;
   const room = rooms.get('office');
