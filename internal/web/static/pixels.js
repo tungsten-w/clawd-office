@@ -208,7 +208,8 @@ function whoOf(a) { const look = lookOf(a); return { deepseek: 'DeepSeek', codex
 // ─── Codex ──────────────────────────────────────────────────────────────
 // The blue cloud with a >_ on its screen, from https://github.com/luniiya/haloHive
 // (apps/web/src/office/chibis.ts). MIT License, Copyright (c) 2026 Luniiya; full
-// notice in internal/sprites/data/NOTICE.md. Cells of half a logical pixel.
+// notice in internal/sprites/data/NOTICE.md. Cells of one logical pixel, so that it
+// is as tall as the other characters; codexPaint rounds them on half pixels.
 const CODEX_PAL = { D: '#1f2f8f', b: '#6f8cff', B: '#4563e6', f: '#3148b8', K: '#151a3a', c: '#62e6f5', s: '#9fb3ff' };
 const CODEX_MAP = [
   '....DDD..DDD....', '..DDbbbDDbbbDD..', '.DbbBBBbbBBBBbD.', 'DbBBBBBBBBBBBBBD',
@@ -258,6 +259,26 @@ function codexChibiFrame(pose, step, facing) {
   if (pose === 'walk') return codexWalk(step, facing);
   return CODEX_MAP;
 }
+// Each frame is painted once, twice as fine (Scale2x), then copied.
+const codexCache = new Map();
+function codexPaint(map, tint) {
+  const key = map.join() + (tint || '');
+  let c = codexCache.get(key);
+  if (c) return c;
+  const mix = tint && hex(tint), pal = {};
+  for (const k in CODEX_PAL) pal[k] = mix ? `rgb(${hex(CODEX_PAL[k]).map((v, i) => Math.round((v + mix[i]) / 2)).join()})` : CODEX_PAL[k];
+  c = document.createElement('canvas'); c.width = 32; c.height = map.length * 2;
+  const g = c.getContext('2d'), at = (i, j) => map[j]?.[i] || '.';
+  map.forEach((row, j) => [...row].forEach((p, i) => {
+    const u = at(i, j - 1), d = at(i, j + 1), l = at(i - 1, j), r = at(i + 1, j), soft = u !== d && l !== r;
+    [soft && l === u ? u : p, soft && u === r ? r : p, soft && l === d ? l : p, soft && d === r ? r : p].forEach((k, n) => {
+      if (pal[k]) { g.fillStyle = pal[k]; g.fillRect(i * 2 + n % 2, j * 2 + (n >> 1), 1, 1); }
+    });
+  }));
+  if (codexCache.size > 300) codexCache.clear();
+  codexCache.set(key, c);
+  return c;
+}
 // Same poses as drawClawd, feet centre at (sx, sy).
 function drawCodex(g, sx, sy, o) {
   const pose = o.pose || 'stand', t = o.t || 0, cx = Math.round(sx), yb = Math.round(sy);
@@ -271,18 +292,16 @@ function drawCodex(g, sx, sy, o) {
     : o.eyes === 'x' ? mapEdit(CODEX_MAP, codexFace(['DBKKcKcKKcKcKKBD', 'DBKKKcKKKKcKKKBD', 'DBKKcKcKKcKcKKBD']))
     : facing === 'right' ? CODEX_SIDE : facing === 'left' ? mapMirror(CODEX_SIDE) : CODEX_MAP;
   if (wave && !walk && Math.floor(t * 5) % 2) map = mapEdit(map, { 11: 'DDBBBBBBBBBBBBDD', 12: 'DBDDBBBBBBBBDDBD', 13: '.DDDBBBBBBBBDDD.', 14: '...DBsBssBBBD...' });
-  const x = cx - 4 + (pose === 'shake' ? (Math.floor(t * 20) % 2 ? 0.5 : -0.5) : 0);
+  const x = cx - 7.5 + (pose === 'shake' ? (Math.floor(t * 20) % 2 ? 1 : -1) : 0);
   const up = pose === 'hop' ? Math.max(0, Math.round(Math.sin(t * 9) * 3)) : o.panic ? Math.floor(t * 12) % 2 : 0;
-  if (!o.noShadow) { g.globalAlpha *= 0.28; rect(g, cx - 4, yb - 1, 9, 2, '#000'); g.globalAlpha /= 0.28; }
-  const mix = o.tint && hex(o.tint), y = yb - up - map.length / 2, pal = {};
-  for (const k in CODEX_PAL) pal[k] = mix ? `rgb(${hex(CODEX_PAL[k]).map((v, i) => Math.round((v + mix[i]) / 2)).join()})` : CODEX_PAL[k];
-  map.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (pal[row[i]]) fine(g, x + i / 2, y + j / 2, 0.5, 0.5, pal[row[i]]); });
+  if (!o.noShadow) { g.globalAlpha *= 0.28; rect(g, cx - 5, yb - 1, 11, 2, '#000'); g.globalAlpha /= 0.28; }
+  g.drawImage(codexPaint(map, o.tint), x, yb - up - map.length, 16, map.length);
   if (pose !== 'sleep' && (o.boss || o.tie)) {
-    const tie = /^#[0-9a-fA-F]{6}$/.test(o.tie || '') ? o.tie : '#d1303d', b = yb - up - 3;
-    fine(g, x + 3.5, b, 1, 0.5, shadeHex(tie, 0.75)); fine(g, x + 3.5, b + 0.5, 1, 1.5, tie);
-    if (o.boss) { const F = '#f4f1ea'; for (const l of [x + 1.5, x + 4.5]) { fine(g, l, b - 4, 2, 0.5, F); fine(g, l, b - 1.5, 2, 0.5, F); } fine(g, x + 3.5, b - 3, 1, 0.5, F); }
+    const tie = /^#[0-9a-fA-F]{6}$/.test(o.tie || '') ? o.tie : '#d1303d', b = yb - up - 6;
+    fine(g, x + 7, b, 2, 1, shadeHex(tie, 0.75)); fine(g, x + 7, b + 1, 2, 3, tie);
+    if (o.boss) { const F = '#f4f1ea'; for (const l of [x + 2, x + 9]) { fine(g, l, b - 8, 5, 0.5, F); fine(g, l, b - 3.5, 5, 0.5, F); fine(g, l, b - 8, 0.5, 5, F); fine(g, l + 4.5, b - 8, 0.5, 5, F); } fine(g, x + 7, b - 6, 2, 0.5, F); }
   }
-  return { x: cx - 8, y: yb - up - 9, w: 17, h: 9 + up };
+  return { x: cx - 8, y: yb - up - 18, w: 17, h: 18 + up };
 }
 // ─── DeepSeek ───────────────────────────────────────────────────────────
 // The little blue whale in her winter outfit, assembled from the parts of

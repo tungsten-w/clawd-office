@@ -2440,6 +2440,7 @@ class Bot {
 
   startMoment(kind, t) {
     const look = lookOf(this.agent);
+    if (look === 'codex') return false; // the stickers show a robot half as high
     if (Qwen.is(look)) { // plays its own scenes
       this.mom = { name: pick(Qwen.plays[kind] || Qwen.plays.idle), t0: t, until: t + 6 };
       return true;
@@ -3270,10 +3271,18 @@ function drawQwenSticker(t, a, mom) {
   const pose = { working: 'type', thinking: 'think', sleeping: 'sleep', waiting: 'wave' }[a.state] || 'stand';
   Qwen.draw(g, 12, 22, { look, pose, t, eyes: a.state === 'error' ? 'x' : undefined, boss: a.label?.boss, tie: a.label?.tie });
 }
+// Codex: the chibi itself, for the same reason as in startMoment.
+function drawCodexSticker(t, a) {
+  const c = document.getElementById('sticker'), g = c.getContext('2d');
+  const pose = { working: 'type', sleeping: 'sleep', waiting: 'wave' }[a.state] || 'stand';
+  c.width = 40; c.height = 42; g.scale(2, 2); // clears it
+  drawCodex(g, 10, 20, { pose, t, eyes: a.state === 'error' ? 'x' : undefined, boss: a.label?.boss, tie: a.label?.tie });
+}
 async function drawSticker(t) {
   if (!inspected) return;
   const bot = inspected.room.bots.get(inspected.id); if (!bot) return;
   const a = bot.agent, look = lookOf(a);
+  if (look === 'codex') { drawCodexSticker(t, a); return; }
   if (Qwen.is(look)) { drawQwenSticker(t, a, bot.mom); return; }
   const an = bot.mom?.an || (look ? moment(look + '/' + (STATE_STICKERS[a.state] || 'coffee')) : await sticker(a.state));
   if (!an || inspected?.id !== bot.id) return;
@@ -3381,7 +3390,7 @@ function applyView(view) {
   assignMachineColors(view.machines.map((m) => m.name));
   // Everyone works in the same office: merge the Claudes of every machine.
   const online = view.machines.filter((m) => m.online);
-  for (const look of new Set(online.flatMap((m) => m.agents.map(lookOf)))) if (look && !Qwen.is(look) && !(look + '/coffee' in momentCache)) preloadMoments(look + '/');
+  for (const look of new Set(online.flatMap((m) => m.agents.map(lookOf)))) if (look && !Qwen.is(look) && look !== 'codex' && !(look + '/coffee' in momentCache)) preloadMoments(look + '/');
   const office = {
     name: 'office', title: 'The office', online: true, machines: online, all: view.machines,
     // Racks: every online machine, plus any machine whose daemon answered

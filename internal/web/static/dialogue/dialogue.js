@@ -62,8 +62,8 @@ function ago(t) {
 function clawd(a) {
   // Some are taller than a Clawd, or hold something beside them: that part
   // goes over the margins.
-  const who = whoOf(a), qwen = Qwen.is(lookOf(a)), r = ROBOTS[lookOf(a)], left = qwen ? 8 : 2 * (r?.left || 0), right = qwen ? 8 : 2 * (r?.right || 0);
-  const tall = qwen ? 42 : who === 'DeepSeek' ? 32 : 18 + 2 * ((r?.high || 0) + (r?.long || 0));
+  const who = whoOf(a), qwen = Qwen.is(lookOf(a)), codex = lookOf(a) === 'codex', r = ROBOTS[lookOf(a)], left = qwen ? 8 : codex ? 2 : 2 * (r?.left || 0), right = qwen ? 8 : codex ? 2 : 2 * (r?.right || 0);
+  const tall = qwen ? 42 : codex ? 36 : who === 'DeepSeek' ? 32 : 18 + 2 * ((r?.high || 0) + (r?.long || 0));
   return `<canvas class="clawd" width="${30 + left + right}" height="${tall}" style="width:${30 + left + right}px;height:${tall}px;margin:0 ${-right}px 0 ${-left}px" role="img" aria-label="${who}" data-key="${esc(a.key)}" data-tie="${esc(a.label?.tie || '')}"></canvas>`;
 }
 function drawAvatars() {
@@ -71,7 +71,7 @@ function drawAvatars() {
     const a = agents.get(canvas.dataset.key);
     const g = canvas.getContext('2d');
     g.scale(2, 2);
-    drawClawd(g, 7 + (Qwen.is(lookOf(a)) ? 4 : ROBOTS[lookOf(a)]?.left || 0), canvas.height / 2, { look: lookOf(a), t: 1, noShadow: true,
+    drawClawd(g, 7 + (Qwen.is(lookOf(a)) ? 4 : lookOf(a) === 'codex' ? 1 : ROBOTS[lookOf(a)]?.left || 0), canvas.height / 2, { look: lookOf(a), t: 1, noShadow: true,
       boss: isBoss(a), tie: a.label?.tie });
   }
 }
