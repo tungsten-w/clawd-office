@@ -252,7 +252,7 @@ class Room {
     head.querySelector('h2').textContent = machine.title || machine.name;
     head.querySelector('.meta').innerHTML = (machine.machines || []).map((m) => `<span class="mtag"><span class="sym" style="background:${colorOf(m.name)}">${esc(element(m.name).symbol)}</span>${esc(m.title || m.name)} <b>${m.agents.length}</b></span>`).join(' ');
     head.querySelector('.count').textContent = `${machine.agents.length} agent(s)`;
-    const agents = machine.online ? machine.agents.filter((a) => !vg.gone.has(a.session_id)) : []; // the fired are at home
+    const agents = machine.online ? machine.agents.filter((a) => !vg.gone.has(a.session_id) && !inCouncil.has(a.session_id) && !vg.leavers.some((L) => L.key === a.session_id)) : []; // the fired are at home, the swarms in the council room
     this.ensureDesks(agents.length, machine.racks || machine.machines || [], agents.filter(isVideo).length);
     const seen = new Set();
     for (const a of agents) {
@@ -265,7 +265,8 @@ class Room {
       b.setAgent(a);
     }
     for (const [id, b] of this.bots) if (!seen.has(id)) {
-      if (vg.gone.has(id)) { b.release(); this.bots.delete(id); this.deskOf.delete(id); } // the council plays its way out
+      // The council plays their way out, or in.
+      if (vg.gone.has(id) || this.attending?.has(id)) { b.release(); this.bots.delete(id); this.deskOf.delete(id); }
       else b.leave();
     }
     if (machine.online) this.loaded = true;
@@ -1808,6 +1809,7 @@ class Room {
       if (b.arrival === undefined) {
         b.arrival = (live || !vg.live) && !vgCalm.matches ? t + (b.wait ?? b.i * Math.min(0.48, 10 / vg.bots.size)) : null;
         if (b.arrival != null) {
+          b.fromDesk = live && this.bots.has(b.key);
           b.route = this.councilRoute(b);
           [b.x, b.y] = b.route.shift();
         }
@@ -1815,7 +1817,7 @@ class Room {
       if (b.arrival == null || t < b.arrival) continue;
       if (!b.started) {
         b.started = true;
-        if (vg.etat.fini || !this.bots.has(b.key)) this.openDoor(t);
+        if (!b.fromDesk) this.openDoor(t);
       }
       const [x, y] = b.route[0], dx = x - b.x, dy = y - b.y;
       const step = Math.min(1, dt * 48 / (Math.hypot(dx, dy / K) || 1));
@@ -1879,7 +1881,7 @@ class Room {
     for (const seat of seats) layer(seat[1], () => vgChair(g, seat));
     for (const L of vg.leavers) layer(L.y, () => vgDrawLeaver(g, L, t));
     for (const b of vg.bots.values()) {
-      if (b.arrival != null && t < b.arrival && (!this.attending.has(b.key) || !this.bots.has(b.key))) continue;
+      if (b.arrival != null && t < b.arrival && !b.fromDesk) continue;
       layer(b.y, () => {
         if (b.arrival == null || t < b.arrival) vgBot(g, b, t, now);
         else drawClawd(g, b.x, b.y, { pose: 'walk', t, face: b.face, tie: b.color });
@@ -3405,6 +3407,16 @@ function applyView(view) {
   renderInspector();
 }
 
+// The members of the open swarms sit in the council room: they have no desk in
+// the office. A session borrowed by a swarm gets one again when it ends.
+let inCouncil = new Set();
+function seatSwarms(swarms) {
+  const next = new Set(swarms.filter((w) => w.auto && !w.closed).flatMap((w) => [...Object.keys(w.members || {}), ...(w.auto.peers || []).map((p) => w.auto.machine + '/' + p.sid)]));
+  const same = next.size === inCouncil.size && [...next].every((k) => inCouncil.has(k));
+  inCouncil = next;
+  const room = rooms.get('office');
+  if (!same && room) room.update(room.machine);
+}
 // The council room, under the office: the last launched swarm.
 let councilEl = null;
 function openCouncil(room) {
@@ -3427,7 +3439,8 @@ function openCouncil(room) {
   const look = async () => {
     if (!document.hidden) try {
       fit(); const r = await api('office', 'GET'); if (r.ok) {
-        const l = (await r.json()).swarms.filter((w) => w.auto).sort((a, b) => !!a.closed - !!b.closed || Date.parse(b.created) - Date.parse(a.created));
+        const all = (await r.json()).swarms; seatSwarms(all);
+        const l = all.filter((w) => w.auto).sort((a, b) => !!a.closed - !!b.closed || Date.parse(b.created) - Date.parse(a.created));
         if (l[0] && l[0].name !== vg.name) showCouncil(l[0].name);
         $('vg-full').href = l[0] ? 'dialogue/#village:' + encodeURIComponent(l[0].name) : 'dialogue/#equipe'; $('vg-full').textContent = l[0] ? '🧠 Map of their thoughts' : '🐝 Launch a swarm';
       } else if (r.status === 401) $('vg-state').textContent = 'Device not recognized: open Dialogue and enter the token.';
@@ -3586,5 +3599,7 @@ function demo() {
   showMode(); step(); setInterval(step, 7000);
 }
 
-connect();
+// Who is in a swarm comes first, or its members would show up at a desk.
+if (new URLSearchParams(location.search).has('demo')) connect();
+else Promise.race([api('office', 'GET').then((r) => (r.ok ? r.json() : { swarms: [] })).then((d) => seatSwarms(d.swarms)).catch(() => {}), new Promise((ok) => setTimeout(ok, 2500))]).then(connect);
 requestAnimationFrame(frame);

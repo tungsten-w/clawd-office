@@ -642,6 +642,8 @@ au-dessus de chacun, face-à-face quand l'un objecte, pancartes pour les votes,
 et une maquette qui grandit avec les tâches finies. Un clic sur un Clawd ouvre
 sa fiche : pensées, humeur, votes, alliés, adversaires, gestes. Un clic sur la
 table ouvre le schéma.
+Tant que l'essaim est ouvert, ses membres sont dans cette salle et n'ont pas de
+bureau à l'étage.
 
 **Le schéma (`/dialogue/#village:nom`).** Une ligne par agent, le temps vers la
 droite, et des flèches pour voir qui répond à qui et quel vote vise quelle
