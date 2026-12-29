@@ -68,6 +68,16 @@ journal ouvert pour ce processus.
 
 ---
 
+## Qwen, le capybara
+
+Les agents qui tournent sur un modèle Qwen sont joués par un capybara en t-shirt,
+avec l'étoile du logo. Chaque modèle a sa tenue : casquette pour Flash, couronne pour
+Max, cape en plus pour Qwen4 Max, antenne et mini-serveur pour Qwen4 en local. Il a
+ses propres petites scènes : café, canard, fusée, bain chaud avec un yuzu sur la tête.
+Pour les voir au bureau : `/?demo&chibis&desk`.
+
+![Planche du chibi Qwen : modèles, tenues, vues, états, émotions et moments](docs/qwen-chibi.png)
+
 ## Si les serveurs disparaissent après un redémarrage
 
 NetBird peut masquer les détails du réseau au compte qui exécute le service.
@@ -994,6 +1004,9 @@ Projet perso, fan-art non officiel. Pas encore de licence pour le code Go : tous
   commercial**, et partage dans les mêmes conditions. Les frames converties
   (`internal/sprites/data/`) restent sous cette licence ; voir
   [`NOTICE.md`](internal/sprites/data/NOTICE.md).
+- Le Codex bleu vient de [luniiya/haloHive](https://github.com/luniiya/haloHive) (MIT). Le
+  capybara Qwen est dessiné pour ce projet ; la mascotte et le logo Qwen appartiennent
+  à Alibaba Cloud.
 - Le personnage de Clawd appartient à Anthropic. Ce projet est une création de fan
   non officielle, sans lien avec Anthropic.
 

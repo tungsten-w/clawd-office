@@ -11,7 +11,7 @@ import (
 // Adapt the embedded stickers on their original grid. Preserve the props,
 // expressions and timing (see data/NOTICE.md for attribution and licence).
 func codex(r rawAnim) rawAnim {
-	return robot(r, "f4fbff", "17274b", "59ffda", "a4c7fc", "5284ec")
+	return robot(r, "4563e6", "151a3a", "62e6f5", "3148b8", "1f2f8f")
 }
 
 // opencode is the same robot as a grey terminal with green lights.

@@ -8,6 +8,7 @@ import (
 
 func TestGoChibi(t *testing.T) {
 	for model, want := range map[string]string{
+		"local/qwen4-35b-a3b":                 "qwen4-35b-a3b",
 		"opencode-go/kimi-k3":                 "kimi-k3",
 		"opencode/hy4-flash-free":             "hy4-flash",
 		"z-ai/GLM-5.3":                        "glm-5.3",
@@ -36,7 +37,7 @@ func TestGoChibiData(t *testing.T) {
 			Deco                                         []string
 		}
 	}
-	if err := json.Unmarshal(GoChibis(), &doc); err != nil || len(doc.Chibis) != 34 {
+	if err := json.Unmarshal(GoChibis(), &doc); err != nil || len(doc.Chibis) != 35 {
 		t.Fatal(err, len(doc.Chibis))
 	}
 	colour := func(c rune) bool { return c == '.' || c == 'S' || c == 'R' || c == 'L' || doc.Colours[string(c)] != "" }

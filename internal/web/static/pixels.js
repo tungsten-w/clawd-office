@@ -148,11 +148,12 @@ function trunc(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n -
 
 // ─── Clawd ──────────────────────────────────────────────────────────────
 const BODY = '#d77757', BODY_HI = '#e38a69', BODY_LO = '#b9603f', EYE = '#1a1a1a';
+const SHELL = '#f4fbff', BOOT = '#5284ec'; // the nightcap
 // The robots share one body, on the 15×9 footprint of the Clawds: a shell, a
 // dark visor, two lights for eyes and one for the mouth, and boots.
 const ROBOTS = {
-  // Codex: a white helmet.
-  codex: { shell: '#f4fbff', rim: '#a4c7fc', boot: '#5284ec', visor: '#17274b', led: '#59ffda', shut: '#65b9c9', bad: '#ff817d' },
+  // Codex: its colours in the stickers and the props; drawCodex draws it.
+  codex: { shell: '#4563e6', rim: '#3148b8', boot: '#1f2f8f', visor: '#151a3a', led: '#62e6f5', shut: '#62e6f5', bad: '#ff817d' },
   // OpenCode: a grey terminal, square, with a title bar and a prompt.
   opencode: { shell: '#aeb6bf', rim: '#737d87', boot: '#3b414b', visor: '#14161b', led: '#8dfc9b', shut: '#4f9a63', bad: '#ff817d', square: true },
 };
@@ -204,6 +205,85 @@ function robotHead(g, x, y, r, shell, look, blink, eyes, t) {
 // the chibi of the program.
 function lookOf(a) { return a?.brain === 'deepseek' || Object.hasOwn(ROBOTS, a?.brain) ? a.brain : a?.provider === 'opencode' ? 'opencode' : a?.provider === 'codex' ? 'codex' : ''; }
 function whoOf(a) { const look = lookOf(a); return { deepseek: 'DeepSeek', codex: 'Codex', opencode: 'OpenCode' }[look] || ROBOTS[look]?.name || 'Claude'; }
+// ─── Codex ──────────────────────────────────────────────────────────────
+// The blue cloud with a >_ on its screen, from https://github.com/luniiya/haloHive
+// (apps/web/src/office/chibis.ts). MIT License, Copyright (c) 2026 Luniiya; full
+// notice in internal/sprites/data/NOTICE.md. Cells of half a logical pixel.
+const CODEX_PAL = { D: '#1f2f8f', b: '#6f8cff', B: '#4563e6', f: '#3148b8', K: '#151a3a', c: '#62e6f5', s: '#9fb3ff' };
+const CODEX_MAP = [
+  '....DDD..DDD....', '..DDbbbDDbbbDD..', '.DbbBBBbbBBBBbD.', 'DbBBBBBBBBBBBBBD',
+  'DBBKKKKKKKKKKBBD', 'DBKKKKKKKKKKKKBD', 'DBKKcKKKKKKKKKBD', 'DBKKKcKKKKKKKKBD',
+  'DBKKcKKKKcccKKBD', 'DBKKKKKKKKKKKKBD', 'DBBKKKKKKKKKKBBD', '.DBBBBBBBBBBBBD.',
+  '..DDBBBBBBBBDD..', '.DBDBBBBBBBBDBD.', '.DBDBsBssBBBDBD.', '..DDBBBBBBBBDD..',
+  '...DBBDDDDBBD...', '...DDD....DDD...',
+];
+function mapEdit(map, rows) { return map.map((row, i) => i in rows ? rows[i] : row); }
+function mapMirror(map) { return map.map((row) => [...row].reverse().join('')); }
+const codexFace = (rows) => ({ 6: rows[0], 7: rows[1], 8: rows[2] });
+const CODEX_BACK = mapEdit(CODEX_MAP, {
+  4: 'DBBBBBBBBBBBBBBD', 5: 'DBBBBBBBBBBBBBfD', 6: 'DbBBBBBBBBBBBBfD', 7: 'DbBBBBBBBBBBBBfD',
+  8: 'DBBBBBBBBBBBBffD', 9: 'DBBBBBBBBBBBBffD', 10: 'DBBBBBBBBBBBfffD', 11: '.DBfffffffffffD.',
+});
+const CODEX_SIDE = mapEdit(CODEX_MAP, {
+  4: 'DBBBBBKKKKKKKKBD', 5: 'DBBBBKKKKKKKKKKD', 6: 'DBBBBKKcKKKKKKKD', 7: 'DBBBBKKKcKKKKKKD',
+  8: 'DBBBBKKcKKcccKKD', 9: 'DBBBBKKKKKKKKKKD', 10: 'DBBBBBKKKKKKKKBD',
+});
+const CODEX_ARM_DOWN = ['...DBBDbbDBBD...', '...DBBDbbDBBD...', '...DDBBDDBBDD...'];
+const CODEX_FRONT_WALK = [
+  { torso: ['DBBDBBBBBBBBDBD.', '.DDDBsBssBBBDBD.', '..DDBBBBBBBBDBD.'], legs: ['...DBBDDDDBBDD..', '...DDD....DD....'] },
+  { torso: ['DBBDBBBBBBBBDBD.', '.DDDBsBssBBBDBD.', '..DDBBBBBBBBDBD.'], legs: ['...DBBDDDDBBDD..', '...DBBD...DD....', '....DD..........'] },
+  { torso: ['.DBDBBBBBBBBDBBD', '.DBDBsBssBBBDDD.', '.DBDBBBBBBBBDD..'], legs: ['..DDBBDDDDBBD...', '....DD....DDD...'] },
+  { torso: ['.DBDBBBBBBBBDBBD', '.DBDBsBssBBBDDD.', '.DBDBBBBBBBBDD..'], legs: ['..DDBBDDDDBBD...', '....DD...DBBD...', '..........DD....'] },
+];
+const CODEX_SIDE_WALK = [
+  { torso: ['...DBDbbDBBBD...', '...DDbbDBBBBD...', '...DDDDBBBBDD...'], legs: ['...DffD..DBBD...', '....DD....DDD...'] },
+  { torso: CODEX_ARM_DOWN, legs: ['....DffDBBD.....', '.....DDDBBD.....', '........DD......'] },
+  { torso: ['...DBBBDbbDBD...', '...DBBBBDbbDD...', '...DDBBBBDDDD...'], legs: ['...DBBD..DffD...', '....DD....DDD...'] },
+  { torso: CODEX_ARM_DOWN, legs: ['....DBBDffD.....', '.....DDDffD.....', '........DD......'] },
+];
+function codexWalk(step, facing) {
+  const side = facing === 'left' || facing === 'right';
+  const fr = (side ? CODEX_SIDE_WALK : CODEX_FRONT_WALK)[step % 4];
+  const head = (side ? CODEX_SIDE : facing === 'up' ? CODEX_BACK : CODEX_MAP).slice(0, 13);
+  const body = facing === 'up' ? fr.torso.map((row) => row.replaceAll('s', 'B')) : fr.torso;
+  const frame = [...(fr.legs.length === 2 ? ['................'] : []), ...head, ...body, ...fr.legs];
+  return facing === 'left' ? mapMirror(frame) : frame;
+}
+function codexChibiFrame(pose, step, facing) {
+  if (pose === 'sleep') return mapEdit(CODEX_MAP, codexFace(['DBKKKKKKKKKKKKBD', 'DBKKccKKKKccKKBD', 'DBKKKKKKKKKKKKBD']));
+  if (pose === 'work') {
+    const face = mapEdit(CODEX_MAP, codexFace(['DBKKKcKKKKcKKKBD', 'DBKKKcKKKKcKKKBD', 'DBKKKcKKKKcKKKBD']));
+    return step % 2 ? mapEdit(face, { 13: '.DBDBBBBBBBBDBD.', 14: 'DBBDBsBssBBBDBBD' }) : face;
+  }
+  if (pose === 'walk') return codexWalk(step, facing);
+  return CODEX_MAP;
+}
+// Same poses as drawClawd, feet centre at (sx, sy).
+function drawCodex(g, sx, sy, o) {
+  const pose = o.pose || 'stand', t = o.t || 0, cx = Math.round(sx), yb = Math.round(sy);
+  const facing = o.face > 0 ? 'right' : o.face < 0 ? 'left' : 'down';
+  const walk = pose === 'walk', work = pose === 'type' || pose === 'play' || pose === 'draw' || pose === 'swing';
+  const wave = pose === 'wave' || pose === 'hop' || pose === 'stretch' || o.panic || (o.arms && Math.min(...o.arms) < 2);
+  const blink = pose !== 'sleep' && (((t + (o.seed || 0)) % 4.2) < 0.13 || o.eyes === 'closed');
+  let map = pose === 'sleep' || blink ? codexChibiFrame('sleep', 0, facing)
+    : walk ? codexChibiFrame('walk', Math.floor(t * 8) % 4, facing)
+    : work ? codexChibiFrame('work', Math.floor(t * 4) % 4, facing)
+    : o.eyes === 'x' ? mapEdit(CODEX_MAP, codexFace(['DBKKcKcKKcKcKKBD', 'DBKKKcKKKKcKKKBD', 'DBKKcKcKKcKcKKBD']))
+    : facing === 'right' ? CODEX_SIDE : facing === 'left' ? mapMirror(CODEX_SIDE) : CODEX_MAP;
+  if (wave && !walk && Math.floor(t * 5) % 2) map = mapEdit(map, { 11: 'DDBBBBBBBBBBBBDD', 12: 'DBDDBBBBBBBBDDBD', 13: '.DDDBBBBBBBBDDD.', 14: '...DBsBssBBBD...' });
+  const x = cx - 4 + (pose === 'shake' ? (Math.floor(t * 20) % 2 ? 0.5 : -0.5) : 0);
+  const up = pose === 'hop' ? Math.max(0, Math.round(Math.sin(t * 9) * 3)) : o.panic ? Math.floor(t * 12) % 2 : 0;
+  if (!o.noShadow) { g.globalAlpha *= 0.28; rect(g, cx - 4, yb - 1, 9, 2, '#000'); g.globalAlpha /= 0.28; }
+  const mix = o.tint && hex(o.tint), y = yb - up - map.length / 2, pal = {};
+  for (const k in CODEX_PAL) pal[k] = mix ? `rgb(${hex(CODEX_PAL[k]).map((v, i) => Math.round((v + mix[i]) / 2)).join()})` : CODEX_PAL[k];
+  map.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (pal[row[i]]) fine(g, x + i / 2, y + j / 2, 0.5, 0.5, pal[row[i]]); });
+  if (pose !== 'sleep' && (o.boss || o.tie)) {
+    const tie = /^#[0-9a-fA-F]{6}$/.test(o.tie || '') ? o.tie : '#d1303d', b = yb - up - 3;
+    fine(g, x + 3.5, b, 1, 0.5, shadeHex(tie, 0.75)); fine(g, x + 3.5, b + 0.5, 1, 1.5, tie);
+    if (o.boss) { const F = '#f4f1ea'; for (const l of [x + 1.5, x + 4.5]) { fine(g, l, b - 4, 2, 0.5, F); fine(g, l, b - 1.5, 2, 0.5, F); } fine(g, x + 3.5, b - 3, 1, 0.5, F); }
+  }
+  return { x: cx - 8, y: yb - up - 9, w: 17, h: 9 + up };
+}
 // ─── DeepSeek ───────────────────────────────────────────────────────────
 // The little blue whale in her winter outfit, assembled from the parts of
 // DEEPSEEK_ART (internal/sprites/data/deepseek/parts.json) on half pixels.
@@ -287,6 +367,8 @@ function deepseekKit(g, x, y, look, boss, tie) {
 // Draws a 15×9 Clawd whose feet centre is at (sx, sy).
 function drawClawd(g, sx, sy, o) {
   if (o.look === 'deepseek') return drawDeepseek(g, sx, sy, o);
+  if (o.look === 'codex') return drawCodex(g, sx, sy, o);
+  if (Qwen.is(o.look)) return Qwen.draw(g, sx, sy, o);
   const x0 = Math.round(sx) - 7, yb = Math.round(sy);
   const pose = o.pose || 'stand', t = o.t || 0;
   let lift = 0, dx = 0;
@@ -306,9 +388,9 @@ function drawClawd(g, sx, sy, o) {
         robotDeco(g, X, yb - 7, robot, body, false, true);
         return { x: X, y: yb - 7 - robot.high, w: 15, h: 7 + robot.high };
       }
-      rect(g, X + 7, yb - 8, 6, 1, ROBOTS.codex.boot);
-      rect(g, X + 10, yb - 9, 3, 1, ROBOTS.codex.boot);
-      rect(g, X + 13, yb - 9, 2, 2, ROBOTS.codex.shell);
+      rect(g, X + 7, yb - 8, 6, 1, BOOT);
+      rect(g, X + 10, yb - 9, 3, 1, BOOT);
+      rect(g, X + 13, yb - 9, 2, 2, SHELL);
       return { x: X, y: yb - 9, w: 15, h: 9 };
     }
     // Curled up: flatter body, closed eyes, nightcap.
@@ -402,7 +484,7 @@ function bossPose(task, t) {
 }
 // Props in the boss's claws. (X, top): the Clawd's body origin.
 function drawBossProps(g, task, X, top, t, bt, look) {
-  const claw = ROBOTS[look]?.shell || (look === 'deepseek' ? '#ffe6db' : BODY);
+  const claw = Qwen.is(look) ? Qwen.paw : ROBOTS[look]?.shell || (look === 'deepseek' ? '#ffe6db' : BODY);
   switch (task) {
     case 'phone': {
       // Old-school handset at the right claw, curly cord down to the desk.
@@ -448,6 +530,7 @@ function drawMiniClawd(g, sx, sy, t, look) {
     for (const dx of [-1, 1]) fine(g, x + dx, y - 1 - (step === (dx > 0 ? 1 : 0) ? 0.5 : 0), 1, 1, c('N'));
     return;
   }
+  if (Qwen.is(look)) return Qwen.mini(g, x, y, step);
   const robot = ROBOTS[look];
   if (robot) {
     rect(g, x - 2, y - 4, 5, 3, robot.shell);

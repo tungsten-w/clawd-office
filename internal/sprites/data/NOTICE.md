@@ -50,3 +50,35 @@ MiniMax...) are drawn for this project on the Codex robot, and their stickers
 are the same frames in other colours (`../gochibi.go`), under the same
 CC BY-NC-SA 4.0 licence. They are fan work: the names belong to their owners,
 who have no part in it. `docs/opencode-go-chibis.png` shows them all.
+
+The Qwen capybara (`internal/web/static/qwen.js`) was drawn for this project after
+the Qwen mascot and logo, which belong to Alibaba Cloud. Unofficial fan work.
+`docs/qwen-chibi.png` shows its designs.
+
+The web office draws Codex as the blue cloud by Luniiya, from
+https://github.com/luniiya/haloHive (`drawCodex` in `internal/web/static/pixels.js`).
+The DeepSeek shown in `docs/qwen-chibi.png` is by the same author, from
+https://github.com/luniiya/chibi-agents. Neither is covered by the licences above,
+but by this one:
+
+> MIT License
+>
+> Copyright (c) 2026 Luniiya
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.

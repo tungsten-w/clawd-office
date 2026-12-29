@@ -58,6 +58,7 @@
     {"id":"qwen3.7-plus","name":"Qwen 3.7 Plus","tag":"capybara, plus","shell":"#7b61ff","rim":"#5e4dc8","feet":"#453c9a","visor":"#1e2147","led":"#d6ccff","face":"smile","deco":["capybara","plus"]},
     {"id":"qwen3.8-flash","name":"Qwen 3.8 Flash","tag":"capybara, lightning","shell":"#b39cff","rim":"#8678c8","feet":"#60589a","visor":"#242747","led":"#fff09a","face":"wide","deco":["capybara","bolt"]},
     {"id":"qwen3.8-max","name":"Qwen 3.8 Max","tag":"capybara, crown","shell":"#6a35d6","rim":"#522dab","feet":"#3d2786","visor":"#1d1d43","led":"#ff9ff3","face":"cool","deco":["capybara","crown"]},
+    {"id":"qwen4-35b-a3b","name":"Qwen4 (local)","tag":"capybara, antenna","shell":"#8a5cf0","rim":"#6645bd","feet":"#4a3594","visor":"#1f2146","led":"#8dfc9b","face":"happy","deco":["antenna","capybara"]},
     {"id":"qwen4-max","name":"Qwen4 Max","tag":"crown and cape","shell":"#4a28a8","rim":"#3b248a","feet":"#2e2170","visor":"#191b3f","led":"#ffd84a","face":"happy","deco":["cape","capybara","crown"]},
     {"id":"subq-savant-1.4","name":"SubQ Savant 1.4","tag":"scholar","shell":"#94704a","rim":"#705846","feet":"#514343","visor":"#212335","led":"#bff0ff","face":"glasses","deco":["cap"]},
     {"id":"subq-savant-1.5","name":"SubQ Savant 1.5","tag":"scholar, book","shell":"#cfa15e","rim":"#9b7b54","feet":"#6e5b4c","visor":"#272837","led":"#bff0ff","face":"glasses","deco":["cap","book"]},

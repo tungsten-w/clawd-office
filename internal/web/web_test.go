@@ -40,6 +40,7 @@ func TestRoutes(t *testing.T) {
 		{"/council.css", "text/css", ".vg-stage"},
 		{"/base.js", "javascript", "class Stream"},
 		{"/pixels.js", "javascript", "drawClawd"},
+		{"/qwen.js", "javascript", "const Qwen"},
 		{"/dialogue/recorder.js", "javascript", "registerProcessor"},
 		{"/dialogue/conversation.js", "javascript", "function renderConversation"},
 		{"/dialogue/dialogue.css", "text/css", ".talk-body"},

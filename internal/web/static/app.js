@@ -2152,7 +2152,7 @@ const MOMENT_LABEL = {
   banned: 'banned', blame: 'git blame', bug: 'a bug!', bye: 'bye!', cherry: 'cherry-pick', clear: '/clear', clone: 'git clone',
   coffee: 'coffee', compact: '/compact', conflict: 'conflict!', deadline: 'deadline', deploy: 'deploy!', detached: 'HEAD?', duck: 'quack quack',
   error: 'error', esc: 'esc!', fish: 'fishing', forcepush: 'push -f', hello: 'hello!', leak: 'leak!', lgtm: 'LGTM', limit: 'limit',
-  loop: 'loop', notfound: '404', offwork: 'done!', overflow: 'overflow', overtime: 'overtime', passed: 'tests OK', plan: 'plan',
+  onsen: 'hot bath', loop: 'loop', notfound: '404', offwork: 'done!', overflow: 'overflow', overtime: 'overtime', passed: 'tests OK', plan: 'plan',
   proceed: 'go?', right: "that's it", rmrf: 'rm -rf', simple: 'easy', sleep: 'zzz', stash: 'git stash', subagents: 'team!',
   thinking: 'hmm', todo: 'todo', ultrathink: 'ultrathink', works: 'it works',
 };
@@ -2440,6 +2440,10 @@ class Bot {
 
   startMoment(kind, t) {
     const look = lookOf(this.agent);
+    if (Qwen.is(look)) { // plays its own scenes
+      this.mom = { name: pick(Qwen.plays[kind] || Qwen.plays.idle), t0: t, until: t + 6 };
+      return true;
+    }
     const name = pick(MOMENTS[kind] || MOMENTS.idle);
     const an = moment(look ? look + '/' + name : name);
     if (!an) return false;
@@ -2731,7 +2735,7 @@ class Bot {
       // Sticker moment: drawn in the scene, depth-sorted like everyone, so
       // furniture in front of the spot still hides it (bubble in drawOverlay).
       const [mx, my] = this.momentSpot();
-      this.bbox = drawMoment(g, this.mom.an, mx, my, (t - this.mom.t0) * 1000);
+      this.bbox = this.mom.an ? drawMoment(g, this.mom.an, mx, my, (t - this.mom.t0) * 1000) : Qwen.scene(g, mx, my, lookOf(this.agent), this.mom.name, t - this.mom.t0);
       this.screen = [mx, my];
       g.globalAlpha = 1; return;
     }
@@ -3258,10 +3262,19 @@ function age(ms) {
   if (s < 60) return `${Math.floor(s)}s`; if (s < 3600) return `${Math.floor(s / 60)} min`;
   if (s < 172800) return `${Math.floor(s / 3600)} h`; return `${Math.floor(s / 86400)} d`;
 }
+// Qwen has no stickers: its inspector shows the chibi, or the scene it is playing.
+function drawQwenSticker(t, a, mom) {
+  const c = document.getElementById('sticker'), g = c.getContext('2d'), look = lookOf(a);
+  c.width = 48; c.height = 48; g.scale(2, 2);
+  if (mom) { Qwen.scene(g, 12, 22, look, mom.name, t - mom.t0); return; }
+  const pose = { working: 'type', thinking: 'think', sleeping: 'sleep', waiting: 'wave' }[a.state] || 'stand';
+  Qwen.draw(g, 12, 22, { look, pose, t, eyes: a.state === 'error' ? 'x' : undefined, boss: a.label?.boss, tie: a.label?.tie });
+}
 async function drawSticker(t) {
   if (!inspected) return;
   const bot = inspected.room.bots.get(inspected.id); if (!bot) return;
   const a = bot.agent, look = lookOf(a);
+  if (Qwen.is(look)) { drawQwenSticker(t, a, bot.mom); return; }
   const an = bot.mom?.an || (look ? moment(look + '/' + (STATE_STICKERS[a.state] || 'coffee')) : await sticker(a.state));
   if (!an || inspected?.id !== bot.id) return;
   if (!an.total) { an.total = an.delays.reduce((a, b) => a + b, 0); }
@@ -3368,7 +3381,7 @@ function applyView(view) {
   assignMachineColors(view.machines.map((m) => m.name));
   // Everyone works in the same office: merge the Claudes of every machine.
   const online = view.machines.filter((m) => m.online);
-  for (const look of new Set(online.flatMap((m) => m.agents.map(lookOf)))) if (look && !(look + '/coffee' in momentCache)) preloadMoments(look + '/');
+  for (const look of new Set(online.flatMap((m) => m.agents.map(lookOf)))) if (look && !Qwen.is(look) && !(look + '/coffee' in momentCache)) preloadMoments(look + '/');
   const office = {
     name: 'office', title: 'The office', online: true, machines: online, all: view.machines,
     // Racks: every online machine, plus any machine whose daemon answered
