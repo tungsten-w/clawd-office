@@ -36,6 +36,20 @@ La simulation utilise huit personnages fictifs et ne consulte ni les sessions lo
 ni NetBird. Clique sur un chibi pour zoomer, appuie sur **B** pour réunir tout le monde
 aux bureaux et ajoute `&limit` à l’adresse pour déclencher la panique.
 
+### Accéder aux vues
+
+| Vue | Action |
+|---|---|
+| **Office** · `/` | Passe de **Live** à **Decor** pour déplacer les meubles. Sur le bureau connecté, **Needs your answer** ouvre la conversation de la session indiquée, avec sa machine. La ligne disparaît quand l’agent reprend le travail ou se déconnecte. |
+| **Dialogue** · `/dialogue/` | Recherche un agent par nom, rôle, machine ou dossier. **Ctrl K** ou **⌘ K** active la recherche quand la liste est visible et que tu ne saisis pas de texte. **Entrée** ouvre un résultat unique ou place le focus sur le premier choix. **Team** ouvre l’activité et les essaims. |
+| **Performance** · `/performance/` | Sélectionne un essaim pour comparer les contributions. |
+
+Sur mobile, reviens à la liste avec **‹** pour changer de vue depuis une conversation.
+Les transitions d’interface respectent le réglage de réduction des animations du système.
+La démo locale montre le bureau. Les conversations et les statistiques nécessitent un serveur connecté.
+
+Pour tester les parcours avec des données fictives, lance `npm ci`, `npx playwright-core install chromium` puis `npm test` dans `tests/browser` avec Go dans le `PATH`.
+
 ![Zoom sur Codex dans la démo](docs/codex-office.png)
 
 Sous Linux, le daemon et le terminal local repèrent les fichiers

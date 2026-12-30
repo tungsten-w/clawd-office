@@ -414,7 +414,28 @@ $('auth').addEventListener('submit', async (e) => {
   listen(); flush();
 });
 $('back').addEventListener('click', () => { location.hash = ''; });
-$('search').addEventListener('input', renderList);
+const search = $('search');
+function findAgent() {
+  search.focus();
+  search.select();
+}
+$('find-agent').addEventListener('click', findAgent);
+document.addEventListener('keydown', (event) => {
+  // Leave editor, voice and terminal shortcuts alone.
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
+      event.key.toLowerCase() !== 'k' || event.defaultPrevented ||
+      event.target.closest('input, textarea, select, [contenteditable], .xterm') ||
+      !search.getClientRects().length) return;
+  event.preventDefault();
+  findAgent();
+});
+search.addEventListener('input', renderList);
+search.addEventListener('keydown', (event) => {
+  if (event.isComposing || event.key !== 'Enter') return;
+  const matches = $('agents').querySelectorAll('.agent');
+  if (matches.length === 1) matches[0].click();
+  else matches[0]?.focus();
+});
 addEventListener('hashchange', route);
 const mesh = new Stream('../mesh/events', (ev, v) => { if (ev === 'mesh') onMesh(v); }, (ok) => {
   $('conn').textContent = ok ? 'live' : 'reconnecting…'; $('conn').className = 'conn ' + (ok ? 'ok' : 'bad');

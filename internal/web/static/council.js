@@ -801,7 +801,7 @@ async function vgDo(what) {
 function vgMount(host, office) {
   vg.office = office;
   const mic = '<button type="button" class="mic" data-for="vg-text" hidden aria-pressed="false" aria-label="Speak" title="Speak (click to start and stop, or hold)"></button>';
-  const head = office ? `<div class="vg-top"><b>🪑 Council room</b> <span id="vg-name"></span> <span id="vg-state"></span><a id="vg-full" class="chip" href="dialogue/#equipe">Launch a swarm</a><button id="vg-pause" type="button" class="chip" hidden></button><button id="vg-stop" type="button" class="chip" hidden>Stop</button></div>`
+  const head = office ? `<div class="vg-top"><b>Council room</b> <span id="vg-name"></span> <span id="vg-state"></span><a id="vg-full" class="chip" href="dialogue/#equipe">Launch a swarm</a><button id="vg-pause" type="button" class="chip" hidden></button><button id="vg-stop" type="button" class="chip" hidden>Stop</button></div>`
     : `<header class="head"><button id="vg-back" class="back" aria-label="Back to the team">‹</button><div class="who"><b id="vg-name"></b><span id="vg-state"></span></div>
       <div class="vg-tabs" role="tablist"><button type="button" role="tab" data-view="map" aria-selected="true">Map</button><button type="button" role="tab" data-view="table" aria-selected="false">Table</button></div><button id="vg-pause" type="button" hidden></button><button id="vg-stop" type="button" class="stop" hidden>Stop</button></header>`;
   host.innerHTML = `${head}<div class="vg-main${office ? ' office' : ''}">

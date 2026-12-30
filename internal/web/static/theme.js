@@ -4,7 +4,11 @@
 // The choice is kept in this browser, for the office and the dialogue page.
 (() => {
   const KEY = 'clawd-theme', root = document.documentElement, sun = matchMedia('(prefers-color-scheme: light)');
-  const MODES = { auto: ['🌗', 'Auto', 'Same as the browser'], light: ['☀️', 'Light', 'Light theme'], dark: ['🌙', 'Dark', 'Dark theme'] };
+  const MODES = {
+    auto: ['M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1 M8 1v14A7 7 0 0 1 8 1', 'Auto', 'Same as the browser'],
+    light: ['M8 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7 M8 0v2m0 12v2M0 8h2m12 0h2M2 2l2 2m8 8 2 2M2 14l2-2m8-8 2-2', 'Light', 'Light theme'],
+    dark: ['M14.5 10A7 7 0 0 1 6 1.5 7 7 0 1 0 14.5 10Z', 'Dark', 'Dark theme'],
+  };
   let mode = 'auto';
   const read = () => { try { const m = localStorage.getItem(KEY); return MODES[m] ? m : 'auto'; } catch (_) { return mode; } };
   function apply() {
@@ -26,7 +30,8 @@
       box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Colours of the page');
       for (const [m, [icon, name, title]] of Object.entries(MODES)) {
         const b = document.createElement('button');
-        b.type = 'button'; b.dataset.mode = m; b.title = title; b.setAttribute('aria-label', name + ' theme'); b.textContent = icon;
+        b.type = 'button'; b.dataset.mode = m; b.title = title; b.setAttribute('aria-label', name + ' theme');
+        b.innerHTML = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="${m === 'auto' ? 'currentColor' : 'none'}" fill-rule="evenodd"><path d="${icon}"/></svg>`;
         b.addEventListener('click', () => choose(m));
         box.append(b);
       }

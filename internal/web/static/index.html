@@ -10,24 +10,29 @@
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="pins.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 9' shape-rendering='crispEdges'%3E%3Crect x='2' width='11' height='7' fill='%23d77757'/%3E%3Crect y='3' width='15' height='2' fill='%23d77757'/%3E%3Crect x='5' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='11' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='3' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='5' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='9' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='11' y='7' width='1' height='2' fill='%23d77757'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="workspace.css">
 </head>
 <body>
 <header class="top">
   <div class="brand"><canvas id="logo" width="15" height="9"></canvas><span>clawd-office</span></div>
-  <nav class="modes" role="tablist" aria-label="Mode">
-    <button id="mode-live" role="tab" aria-selected="true" class="on" title="The office, live">🏢 Office</button>
-    <button id="mode-deco" role="tab" aria-selected="false" title="Move, store and add furniture (D key)">🍃 Decor</button>
-    <a id="mode-dialogue" href="dialogue/" title="Talk to the agents">💬 Dialogue</a>
+  <nav class="modes" aria-label="Main">
+    <a href="./" aria-current="page">Office</a>
+    <a href="dialogue/">Dialogue</a>
+    <a href="performance/">Performance</a>
   </nav>
-  <div id="stats" class="stats"></div>
+  <div class="tools" role="group" aria-label="Office mode">
+    <button id="mode-live" aria-pressed="true" class="on">Live</button>
+    <button id="mode-deco" aria-pressed="false" title="Arrange furniture (D)">Decor</button>
+  </div>
   <div class="right">
     <span id="weather" class="chip" title="Weather (changes every 5 min)"></span>
-    <label class="toggle"><input type="checkbox" id="names" checked> names</label>
+    <label class="toggle"><input type="checkbox" id="names" checked> Names</label>
     <span class="theme"></span>
-    <button id="fs-btn" class="chip fs-btn" title="Full screen (F key)">⛶ full screen</button>
+    <button id="fs-btn" aria-label="Full screen" class="chip fs-btn" title="Full screen (F key)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg><span>Full screen</span></button>
     <span id="conn" class="conn">connecting…</span>
   </div>
 </header>
+<div id="stats" class="stats" role="group" aria-label="Office overview"></div>
 <main class="layout">
   <section id="rooms" class="rooms"></section>
   <aside class="side">
@@ -38,6 +43,10 @@
         <dl id="insp-fields"></dl>
       </div>
     </div>
+    <section class="panel" id="pending" hidden aria-labelledby="pending-title">
+      <div class="panel-title"><span id="pending-title">Needs your answer</span><b id="pending-count"></b></div>
+      <div id="requests"></div>
+    </section>
     <div class="panel">
       <div class="panel-title"><span>Office log</span></div>
       <ol id="feed" class="feed"></ol>

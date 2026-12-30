@@ -251,7 +251,7 @@ class Room {
     const head = this.el.querySelector('.room-head');
     head.querySelector('h2').textContent = machine.title || machine.name;
     head.querySelector('.meta').innerHTML = (machine.machines || []).map((m) => `<span class="mtag"><span class="sym" style="background:${colorOf(m.name)}">${esc(element(m.name).symbol)}</span>${esc(m.title || m.name)} <b>${m.agents.length}</b></span>`).join(' ');
-    head.querySelector('.count').textContent = `${machine.agents.length} agent(s)`;
+    head.querySelector('.count').textContent = `${machine.agents.length} agent${machine.agents.length === 1 ? '' : 's'}`;
     const agents = machine.online ? machine.agents.filter((a) => !vg.gone.has(a.session_id) && !inCouncil.has(a.session_id) && !vg.leavers.some((L) => L.key === a.session_id)) : []; // the fired are at home, the swarms in the council room
     this.ensureDesks(agents.length, machine.racks || machine.machines || [], agents.filter(isVideo).length);
     const seen = new Set();
@@ -3367,10 +3367,37 @@ function diffFeed(view) {
 }
 
 // ─── header stats + offline list ────────────────────────────────────────
+// Keep the same link (and keyboard focus) across mesh updates.
+function renderRequests(online) {
+  const list = document.getElementById('requests');
+  const stale = new Map([...list.children].map(link => [link.dataset.key, link]));
+  for (const machine of online) {
+    for (const agent of machine.agents) {
+      if (agent.state !== 'waiting') continue;
+      const key = machine.name + '/' + agent.session_id;
+      let link = stale.get(key);
+      if (!link) {
+        link = document.createElement('a');
+        link.dataset.key = key;
+        link.href = 'dialogue/#' + encodeURIComponent(machine.name) + '/' + encodeURIComponent(agent.session_id);
+        link.append(document.createElement('strong'), document.createElement('small'));
+        list.append(link);
+      }
+      stale.delete(key);
+      link.firstChild.textContent = agent.label?.name || agent.name;
+      link.lastChild.textContent = machine.title || machine.name;
+    }
+  }
+  for (const link of stale.values()) link.remove();
+  document.getElementById('pending').hidden = !list.childElementCount;
+  document.getElementById('pending-count').textContent = list.childElementCount;
+}
+
 function renderStats(view) {
   const online = view.machines.filter((m) => m.online), agents = online.flatMap((m) => m.agents);
+  if (!new URLSearchParams(location.search).has('demo')) renderRequests(online);
   const counts = {}; for (const a of agents) counts[a.state] = (counts[a.state] || 0) + 1;
-  let html = `<span class="chip"><b>${online.length}</b> machine(s)</span><span class="chip"><b>${agents.length}</b> agent(s)</span>`;
+  let html = `<span class="chip"><b>${online.length}</b> machine${online.length === 1 ? '' : 's'}</span><span class="chip"><b>${agents.length}</b> agent${agents.length === 1 ? '' : 's'}</span>`;
   for (const [k, v] of Object.entries(STATES)) if (counts[k]) html += `<span class="chip"><span class="dot" style="background:${v.color}"></span><b>${counts[k]}</b> ${v.label}</span>`;
   const lim = agents.filter((a) => a.limited).length;
   html += lim ? `<span class="chip limit-bad">● <b>${lim}</b> at limit</span>` : `<span class="chip limit-ok">usage OK</span>`;
@@ -3573,7 +3600,7 @@ function demo() {
   const states = ['working', 'working', 'working', 'thinking', 'idle', 'idle', 'waiting', 'sleeping', 'delegating', 'error'];
   // Everyone to their desk: ?demo&desk, or the B key (toggles).
   let atDesk = new URLSearchParams(location.search).has('desk');
-  const showMode = () => { conn.textContent = atDesk ? 'demo · everyone in the office' : 'demo'; };
+  const showMode = () => { conn.textContent = atDesk ? 'demo · desks' : 'demo'; };
   document.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'b' || e.key === 'B') { atDesk = !atDesk; showMode(); step(); }

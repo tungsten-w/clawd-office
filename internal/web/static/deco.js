@@ -1196,7 +1196,7 @@
     if (on) { if (typeof closeInspector === 'function') closeInspector(); showcase = null; if (talkState.open) closeTalk(); load(); }
     document.body.classList.toggle('deco-on', on);
     panel.classList.toggle('hidden', !on);
-    for (const [id, v] of [['mode-live', !on], ['mode-deco', on]]) { const b = $(id); if (b) { b.classList.toggle('on', v); b.setAttribute('aria-selected', String(v)); } }
+    for (const [id, v] of [['mode-live', !on], ['mode-deco', on]]) { const b = $(id); if (b) { b.classList.toggle('on', v); b.setAttribute('aria-pressed', String(v)); } }
     for (const r of rooms.values()) r.canvas.style.cursor = 'default';
     if (on) { D.status = ''; renderPanel(); }
     try { history.replaceState(null, '', on ? '#deco' : location.pathname + location.search); } catch (_) { /* ignore */ }
