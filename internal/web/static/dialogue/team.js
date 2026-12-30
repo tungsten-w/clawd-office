@@ -59,7 +59,7 @@ function teamEngine(w) {
   return `<p><b>${st}</b> <span class="t-dim">${w.closed ? '' : on + ' speaking · '}${a.turns}/${a.max} turns · ≈ ${a.cost.toFixed(2)} $ at API prices · ${esc(a.model)}</span></p>
     ${a.why && !w.closed ? `<p class="t-clash">${esc(a.why)}</p>` : ''}${ended ? `<p class="t-end">${esc(ended.text)}</p>` : ''}
     ${a.dir ? `<p class="t-dim">Folder: <code>${esc(a.dir)}</code></p>` : ''}
-    <p class="t-btns"><a class="t-launch" href="#village:${encodeURIComponent(w.name)}">🧠 ${w.closed ? 'Replay, with the map' : 'Watch live, with the map'}</a></p>
+    <p class="t-btns"><a class="t-launch" href="#village:${encodeURIComponent(w.name)}">🧠 ${w.closed ? 'Replay, with the map' : 'Watch live, with the map'}</a> <a class="t-launch" href="../performance/#${encodeURIComponent(w.name)}">📊 ${w.closed ? 'Who was the most efficient' : 'Who is the most efficient'}</a></p>
     ${w.closed ? '' : `<p class="t-btns">${btn('effectif', '👋 Hire · 📦 Fire')}${a.paused || lost ? btn('reprendre', 'Resume') : btn('pause', 'Pause')}${btn('arreter', 'Stop')}</p>`}`;
 }
 function teamProposal(w, p) {
@@ -83,12 +83,13 @@ function teamTroubles() {
     ${t.proof ? `<p><b>Proof:</b> ${esc(t.proof)}</p>` : ''}${t.fix ? `<p><b>To repair it:</b> ${esc(t.fix)}</p>` : ''}${t.hint ? `<p><b>Meanwhile:</b> ${esc(t.hint)}</p>` : ''}<p class="t-btns"><button type="button" data-solved="${+t.id}">Solved</button></p></details>`).join('')}
     <p class="t-btns"><button type="button" id="l-repair">🔧 Prepare a swarm to repair them</button></p>`;
 }
+const inTime = (m, w) => Date.parse(m.created) >= Date.parse(w.created) && (!w.closed || Date.parse(m.created) <= Date.parse(w.closed));
 function teamDebate(w) {
-  const l = teamData.messages.filter((m) => m.to === 'essaim:' + w.name || (w.members[m.from] && w.members[m.to]));
+  const l = teamData.messages.filter((m) => m.to === 'essaim:' + w.name || (w.members[m.from] && (w.members[m.to] || (m.to === 'utilisateur' && inTime(m, w)))));
   return `<h4>Debate</h4>${l.length ? l.slice(-60).reverse().map((m) => `<div class="t-msg${m.from ? '' : ' me'}"><div class="t-dim"><b>${m.from ? esc(m.from_name) : 'You'}</b>${m.to.startsWith('essaim:') ? '' : ' → ' + esc(m.to_name)} · ${new Date(m.created).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>${esc(m.text)}</div>`).join('') : '<p class="t-dim">Nobody has spoken yet.</p>'}`;
 }
 function teamMessage(m) {
-  const left = m.for.length - (m.read || []).length;
+  const left = m.to === 'utilisateur' ? !m.read?.length : m.for.length - (m.read || []).length;
   return `<div class="t-msg${m.from ? '' : ' me'}"><div class="t-dim">${teamBadge(m.from)} <b>${m.from ? teamAgent(m.from, m.from_name) : 'You'}</b> → ${esc(m.to_name)} · ${new Date(m.created).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${left ? (m.for.length > 1 ? `read by ${m.for.length - left}/${m.for.length}` : 'not read yet') : 'lu'}</div>${esc(m.text)}</div>`;
 }
 function renderTeam() {

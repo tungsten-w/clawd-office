@@ -317,10 +317,12 @@ func (s *Service) history(sw *Swarm) []Event {
 		if m.Objection != 0 { // a copy: the register tells it better
 			continue
 		}
-		if m.To == "essaim:"+sw.Name || names[m.From] != "" && names[m.To] != "" {
+		if m.To == "essaim:"+sw.Name || names[m.From] != "" && (names[m.To] != "" || m.To == toUser) {
 			e := Event{ID: "m." + m.ID, T: ms(m.Created), Kind: evSay, Who: names[m.From], Text: m.Text, Tone: m.Tone, About: m.About}
 			if n := names[m.To]; n != "" {
 				e.To = n
+			} else if m.To == toUser {
+				e.About = m.ToName
 			}
 			out = append(out, e)
 		}

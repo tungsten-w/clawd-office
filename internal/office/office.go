@@ -63,7 +63,7 @@ type Message struct {
 	ID        string    `json:"id"`
 	From      string    `json:"from,omitempty"` // machine/session
 	FromName  string    `json:"from_name"`
-	To        string    `json:"to"` // machine/session, "essaim:x", "projet:x" or "tous"
+	To        string    `json:"to"` // machine/session, "essaim:x", "projet:x", "tous" or toUser
 	ToName    string    `json:"to_name"`
 	Text      string    `json:"text"`
 	Tone      string    `json:"tone,omitempty"`  // accord, objection, question, idee

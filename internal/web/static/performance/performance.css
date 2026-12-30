@@ -1,0 +1,68 @@
+/* Performance page of a swarm. Colours and header from style.css. One agent in
+   the accent colour, the others in grey: it is about who leads. */
+:root { --rest: color-mix(in srgb, var(--text) 34%, var(--panel)); }
+.modes a[aria-current] { background: var(--panel-2); color: var(--text); }
+.top .right { margin-left: auto; }
+.perf { width: 100%; max-width: 1180px; margin: 0 auto; padding: 20px 18px 40px; }
+.perf .dim { color: var(--dim); font-size: 12px; margin: 0; }
+.perf .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.perf h2 { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+#all { display: grid; gap: 16px; transition: opacity .2s; }
+#all[hidden] { display: none; }
+#all.stale { opacity: .5; }
+.pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 16px; }
+.pick select { font: inherit; padding: 7px 10px; max-width: 100%; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+
+.figures { display: grid; gap: 16px; grid-template-columns: 2fr 1fr 1fr 1fr; }
+.figures .box[hidden] { display: none; }
+.figures h2 { margin: 0 0 4px; color: var(--dim); font-weight: 400; }
+.figures b { display: block; font-size: 26px; line-height: 1.25; overflow-wrap: anywhere; }
+.figures .hero b { font-size: 48px; line-height: 1.1; margin-bottom: 4px; }
+
+/* The rows glide when the ranking changes: --i is the rank. */
+.race { position: relative; list-style: none; margin: 0 0 10px; padding: 0; height: calc(var(--n) * 40px); }
+.race li { position: absolute; inset: 0 0 auto; height: 40px; transform: translateY(calc(var(--i) * 40px)); transition: transform .6s cubic-bezier(.2, .8, .2, 1); }
+.race button { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; height: 100%; padding: 0 8px; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.race button:is(:hover, :focus-visible), .race button[aria-pressed=true] { background: var(--panel-2); }
+.race .who { min-width: 0; line-height: 1.25; }
+.race .who > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.race .who span { color: var(--dim); font-size: 11px; }
+.race .who .on { color: var(--text); }
+.race .who .on::before { content: "● "; color: var(--idle); }
+.race .val { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.race .val i { flex: none; height: 14px; width: calc((100% - 52px) * var(--v)); min-width: 2px; border-radius: 0 4px 4px 0; background: var(--rest); transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+.race .lead .val i { background: var(--accent); }
+.race .early { opacity: .65; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -4px 0 8px; font-size: 12px; color: var(--dim); }
+.legend span::before { content: ""; display: inline-block; width: 16px; height: 2px; margin-right: 6px; vertical-align: middle; background: var(--c); }
+.lines { height: 280px; }
+.lines svg { display: block; width: 100%; height: 100%; border-radius: 6px; }
+.lines text { fill: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+.lines .name { fill: var(--text); font-size: 12px; }
+.lines .grid { stroke: var(--line); stroke-width: 1; shape-rendering: crispEdges; }
+.lines .cross { stroke: var(--dim); stroke-width: 1; shape-rendering: crispEdges; }
+.lines path { fill: none; stroke: var(--rest); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.lines path.lead { stroke: var(--accent); }
+.lines circle { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+
+.tip { position: fixed; z-index: 20; pointer-events: none; max-width: min(340px, calc(100vw - 16px)); padding: 8px 11px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px #0004; font-size: 12px; }
+.tip[hidden] { display: none; }
+.tip p { margin: 0 0 4px; color: var(--dim); }
+.tip div { display: flex; gap: 8px; }
+.tip div b { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.tip div.lead span { font-weight: 700; }
+
+.wide { overflow-x: auto; margin-bottom: 10px; }
+.perf table { width: 100%; border-collapse: collapse; }
+.perf th { font-weight: 400; font-size: 12px; color: var(--dim); text-align: right; padding: 0 0 6px 14px; white-space: nowrap; }
+.perf td { padding: 6px 0 6px 14px; text-align: right; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.perf :is(th, td):first-child { text-align: left; padding-left: 0; }
+.perf tr.left td { color: var(--dim); }
+@media (max-width: 760px) {
+  .figures { grid-template-columns: 1fr 1fr; gap: 10px; } .figures .hero { grid-column: 1 / -1; } .figures .box:not(.hero) b { font-size: 20px; }
+  .race button { grid-template-columns: 118px minmax(0, 1fr); padding: 0 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .race li, .race .val i, #all { transition: none; } }
+@media (forced-colors: active) { .race .val i { background: CanvasText; } .race .lead .val i { background: Highlight; } .lines path { stroke: CanvasText; } .lines path.lead { stroke: Highlight; } }
+.modes a[aria-current] { background: var(--panel-2); color: var(--text); }

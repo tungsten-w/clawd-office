@@ -630,6 +630,16 @@ Code. Les agents ont alors :
   puis `essaim_rejoindre`, `essaim_prendre`, `essaim_finir`… Une tâche n'est
   donnée qu'à un agent ; elle redevient libre si sa session se ferme.
 
+**Les messages pour toi.** Un agent qui a besoin de toi écrit à `utilisateur`
+(`dire`). Son message reste épinglé en haut de toutes les pages, même en plein
+écran, jusqu'à ce que tu répondes (« Answer », lu par tout l'essaim) ou que tu le
+fermes (« Done »).
+
+**Qui est le plus efficace.** La page `/performance/` classe en direct les membres
+d'un essaim par points par tour, avec le barème de Hire/Fire : tâche finie 5, plan
+adopté 4, défaut reconnu 3, piste 2, vote 1. Elle mesure ce qui est livré, pas la
+qualité (c'est le rôle du juge) ni le coût.
+
 La page Équipe montre tout, et tu peux y écrire. Ce qu'un agent écrit n'est jamais
 tapé dans la session d'un autre comme si cela venait de toi : seul un avis l'est,
 et le message est lu avec un outil, marqué comme venant d'un agent, sans valeur

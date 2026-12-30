@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#11121b">
+<title>Performance · clawd-office</title>
+<script src="../theme.js"></script>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="performance.css">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="../pins.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span>clawd-office</span></div>
+  <nav class="modes" aria-label="Main">
+    <a href="../">🏢 Office</a>
+    <a href="../dialogue/">💬 Dialogue</a>
+    <a href="./" aria-current="page">📊 Performance</a>
+  </nav>
+  <div class="right"><span class="theme"></span><span id="fresh" class="conn" role="status">loading…</span></div>
+</header>
+<main class="perf">
+  <div class="pick"><label for="swarm">Swarm</label><select id="swarm"></select><span id="state" class="dim"></span></div>
+  <p id="none" class="box" hidden></p>
+  <div id="all" hidden>
+    <section class="figures" aria-label="Summary">
+      <div class="box hero"><h2 id="hero-label"></h2><b id="hero"></b><p id="hero-more" class="dim"></p></div>
+      <div class="box"><h2>Tasks finished</h2><b id="tasks"></b></div>
+      <div class="box"><h2>Turns played</h2><b id="turns"></b></div>
+      <div class="box"><h2>At work now</h2><b id="now"></b><p id="now-who" class="dim"></p></div>
+    </section>
+    <section class="box"><h2>Points per turn</h2><ol id="race" class="race"></ol><p id="race-note" class="dim"></p></section>
+    <section class="box"><h2>Points since the start</h2><p id="legend" class="legend"></p><div id="lines" class="lines"></div></section>
+    <section class="box"><h2>What each one brought</h2><div class="wide" tabindex="0" role="region" aria-label="Table of the members"><table id="table"></table></div>
+      <p class="dim">A finished task is worth 5 points, an adopted plan 4, a defect that the other one admitted 3, a track 2, a vote 1. Same scale as the Hire and Fire window. Points say how much was delivered, not how good it is: the judge does that at the end.</p></section>
+  </div>
+</main>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="performance.js"></script>
+<script src="../pins.js"></script>
+</body>
+</html>

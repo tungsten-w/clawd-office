@@ -108,6 +108,8 @@ func (s *Service) Register(mux *http.ServeMux, gate talk.Gate) {
 		return q, true
 	}
 	s.registerSwarms(mux, guard, reply)
+	s.registerPins(mux, guard, reply)
+	s.registerPerformance(mux, guard, reply)
 	mux.HandleFunc("GET /office", guard(func(w http.ResponseWriter, r *http.Request) { reply(w, s.board()) }))
 	mux.HandleFunc("POST /office/message", guard(func(w http.ResponseWriter, r *http.Request) {
 		if q, ok := read(w, r); ok {
@@ -264,11 +266,10 @@ func (s *Service) clashes(me Agent, w *Work) string {
 func (s *Service) say(_ context.Context, me Agent, r *Request) (string, error) {
 	about := short(r.About, 40)
 	if w := s.launchedOf(me.Key); w != nil {
-		if w.sealed() {
+		if w.sealed() && !isUser(r.To) {
 			return "", errors.New("the tracks are still sealed: nobody can read you yet. Write yours (essaim_piste); the debate starts when they open")
 		}
-		switch strings.ToLower(about) {
-		case "user", "the user", "utilisateur", "l'utilisateur", "l’utilisateur":
+		if isUser(about) {
 			r.About, about = "", "the user"
 		}
 		if r.About != "" && about != "" { // a real member, or the answer reaches nobody
@@ -288,6 +289,9 @@ func (s *Service) say(_ context.Context, me Agent, r *Request) (string, error) {
 	}
 	m.About = about
 	s.save()
+	if m.To == toUser {
+		return "Pinned on the user's screen until they answer. Do not wait for it: go on with whatever does not depend on it. The answer will come with lire.", nil
+	}
 	hint := ""
 	if me.swarm != "" && m.Tone == "objection" {
 		hint = " It is a plain message: to give them the right (and the duty) to answer, use essaim_objecter."
@@ -337,6 +341,8 @@ func (s *Service) post(me Agent, to, text string) (*Message, error) {
 	}), false
 	kind, name, _ := strings.Cut(to, ":")
 	switch kind = strings.ToLower(kind); {
+	case me.Key != "" && isUser(to):
+		m.To, m.ToName, m.For = toUser, "the user", []string{}
 	case me.swarm != "" && (kind == "tous" || kind == "projet"):
 		return nil, errors.New("write to your swarm (essaim:" + me.swarm + ") or to one of its members")
 	case kind == "tous" && name == "":
@@ -373,7 +379,7 @@ func (s *Service) post(me Agent, to, text string) (*Message, error) {
 		m.To, m.ToName, m.For, wake = a.Key, a.Name, []string{a.Key}, true
 	}
 	m.For = slices.DeleteFunc(m.For, func(k string) bool { return k == me.Key })
-	if len(m.For) == 0 {
+	if len(m.For) == 0 && m.To != toUser {
 		return nil, errors.New("nobody else to write to there")
 	}
 	if me.Key != "" {
@@ -653,7 +659,7 @@ func (s *Service) show(_ context.Context, me Agent, r *Request) (string, error) 
 			return "", err
 		}
 	}
-	return w.describe() + w.debateView(me.Key), nil
+	return w.describe() + w.debateView(me.Key) + s.pinLines(w), nil
 }
 
 func (s *Service) add(_ context.Context, me Agent, r *Request) (string, error) {

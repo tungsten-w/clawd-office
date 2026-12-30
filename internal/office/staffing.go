@@ -84,7 +84,7 @@ func (w *Swarm) staffing() staffingView {
 		if p.Running {
 			c.Protected = "Working now"
 		}
-		c.Points = 5*c.Tasks + 4*c.Plans + 3*c.Fixes + 2*c.Tracks + c.Votes
+		c.Points = pointsTask*c.Tasks + pointsPlan*c.Plans + pointsFix*c.Fixes + pointsTrack*c.Tracks + pointsVote*c.Votes
 		if c.Protected == "" {
 			v.Remove++
 		}
