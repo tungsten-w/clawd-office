@@ -72,12 +72,18 @@
       <label><input type="checkbox" id="v-auto"> Send as soon as I finish</label>
       <button id="v-cancel" type="button">Cancel</button><button id="v-stop" type="button">Done</button>
     </div>
+    <div id="tape-bar" class="voice" hidden>
+      <div class="v-meter"><i id="tape-level"></i></div>
+      <span id="tape-msg" class="v-msg" role="status"></span>
+      <button id="tape-cancel" type="button">Cancel</button><button id="tape-send" type="button">Send</button>
+    </div>
     <div id="files" class="files" hidden></div>
     <div id="pop" class="pop" hidden><div id="menu" role="listbox" aria-label="Suggestions"></div></div>
     <form id="form" class="composer">
       <span class="direct-hint">Keyboard and mouse connected to its terminal</span>
       <textarea id="input" rows="1" aria-label="Message"></textarea>
       <button id="mic" type="button" class="mic" hidden aria-pressed="false" aria-label="Speak" title="Speak (click to start and stop, or hold)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6.5-3.5a6.5 6.5 0 0 1-13 0M12 18v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button id="tape" type="button" class="tape" hidden aria-pressed="false" aria-label="Send your voice" title="Send your voice itself, without turning it into text (click to start and to send, or hold)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M7.5 6.5v11M12 3v18M16.5 7.5v9M21 10v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <button type="submit">Send</button>
     </form>
     <div id="tools" class="tools">
@@ -156,6 +162,7 @@
 <script src="compose.js"></script>
 <script src="team.js"></script>
 <script src="voice.js"></script>
+<script src="tape.js"></script>
 <script src="../pins.js"></script>
 </body>
 </html>

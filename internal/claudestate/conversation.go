@@ -141,11 +141,18 @@ func Conversation(path string, tailBytes int64, max int) []Message {
 	for sc.Scan() {
 		out = append(out, parse(sc.Bytes())...)
 	}
+	// A recording is written in the transcript of Codex: a few minutes of it
+	// push everything else out of the tail.
+	if start > 0 && len(out) < 8 && tailBytes < codexWide && rolloutName.MatchString(filepath.Base(path)) {
+		return Conversation(path, codexWide, max)
+	}
 	if len(out) > max {
 		out = out[len(out)-max:]
 	}
 	return out
 }
+
+const codexWide = 12 << 20
 
 type convRecord struct {
 	Type        string    `json:"type"`
@@ -458,10 +465,14 @@ func codexMessages(line []byte) []Message {
 		m.Role = p.Role
 		var parts []string
 		for _, c := range p.Content {
+			if c.Type == "input_audio" && p.Role == "user" {
+				parts = append(parts, VoiceShown)
+				continue
+			}
 			if c.Type != "input_text" && c.Type != "output_text" {
 				continue
 			}
-			t := strings.TrimSpace(c.Text)
+			t := strings.TrimSpace(voiceAsked.ReplaceAllString(c.Text, VoiceShown))
 			if t == "" || (p.Role == "user" && (strings.HasPrefix(t, "<") || strings.HasPrefix(t, "# AGENTS.md instructions"))) {
 				continue
 			}

@@ -600,13 +600,26 @@ sh scripts/install-voice.sh
 clawd-office install-agent --web --https-port 7879   # plus tes options habituelles
 ```
 
+**Envoyer sa voix telle quelle.** Dans une conversation Codex, le bouton aux
+barres verticales (« Send your voice »), à côté du micro, envoie l'enregistrement
+lui-même, sans le transformer en texte : Codex entend la voix. Clic pour commencer,
+clic pour envoyer, ou maintenir ; « Cancel » jette tout. Ce qui est écrit dans la
+zone de message et les fichiers joints partent avec. Si l'envoi échoue,
+l'enregistrement reste là et « Try again » le renvoie. 10 minutes au plus. Il faut
+un modèle qui entend (GPT-6.3 Astra le 2026-12-30 ; la page prévient sinon) et un
+clawd-office à jour sur la machine de l'agent. Un Codex ouvert dans son terminal
+passe par l'outil MCP `ecouter` : une session ouverte avant la mise à jour doit être
+fermée puis reprise une fois. Le son est gardé 7 jours sur la machine de l'agent,
+comme les autres pièces jointes, et part chez OpenAI avec le message. Rien à
+installer pour la reconnaissance, mais il faut la page en https.
+
 Les navigateurs n'ouvrent le micro qu'en https : la page est donc aussi servie
 sur `--https-port`, avec un certificat fabriqué sur place
 (`~/.config/clawd-office/https.pem`) que le navigateur demande d'accepter une
 fois. La reconnaissance (sherpa-onnx ; un petit modèle français pour le direct,
 Cohere Transcribe Nano pour la relecture, réglé sur le français mais qui garde les
 phrases en anglais) tourne sur
-le serveur, sans service extérieur ; le son n'est jamais écrit sur le disque.
+le serveur, sans service extérieur ; le son dicté n'est jamais écrit sur le disque.
 
 Avec `--trust mesh`, tes appareils NetBird entrent sans jeton (voir « Parler aux Claudes »). Les demandes de permission d'un Codex hors
 tmux se règlent dans son terminal. Les idées de file d'attente, d'identifiant

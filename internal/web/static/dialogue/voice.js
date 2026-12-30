@@ -29,7 +29,7 @@ $('v-auto').addEventListener('change', () => store.set('dialogue-voice-auto', $(
 
 async function startVoice(field = null, btn = $('mic')) {
   if (rec?.stopped) { rec.finish(); await rec?.over; } // enough corrections
-  if (rec || (!field && !current)) return;
+  if (rec || tape || (!field && !current)) return;
   if (!voiceInfo?.ready) { flash('Speech recognition is not installed on the server.'); return; }
   if (!window.isSecureContext || !navigator.mediaDevices) { offerHttps(); return; }
   const a = agents.get(current);

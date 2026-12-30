@@ -236,6 +236,9 @@ type convReply struct {
 	// "codex" (text and Escape, through the Codex app-server) or "".
 	Input string `json:"input"`
 	Mode  string `json:"mode,omitempty"` // permission mode, Claude in tmux only
+	// Audio is whether a Codex hears a recording: "yes", or "no" when its
+	// model does not take sound. Empty for the others.
+	Audio string `json:"audio,omitempty"`
 }
 
 func (s *Service) conversation(w http.ResponseWriter, r *http.Request) {
@@ -261,6 +264,9 @@ func (s *Service) conversation(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if id := s.codexThread(sess); id != "" && s.Codex.Loaded(r.Context(), id) {
 		rep.Input = "codex"
+	}
+	if isCodex(sess) && rep.Input != "" {
+		rep.Audio = claudestate.CodexHears(s.Opts, sess.Transcript)
 	}
 	writeJSON(w, rep)
 }
@@ -300,6 +306,16 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	socket, pane, ok := s.pane(r.Context(), sess)
+	if ok && isCodex(sess) {
+		if _, sounds := s.splitFiles(req.Text, isAudio); sounds != nil {
+			// The app-server takes the sound itself. Without it, a tool does.
+			if id := s.codexThread(sess); id != "" && s.Codex.Loaded(r.Context(), id) {
+				ok = false
+			} else {
+				req.Text = s.askToListen(req.Text)
+			}
+		}
+	}
 	if !ok {
 		if id := s.codexThread(sess); id != "" {
 			s.sendCodex(w, r, id, req)
@@ -361,7 +377,8 @@ func (s *Service) sendCodex(w http.ResponseWriter, r *http.Request, thread strin
 		http.Error(w, "only Escape can be sent to this Codex session", http.StatusBadRequest)
 		return
 	case strings.TrimSpace(req.Text) != "":
-		err = s.Codex.Send(r.Context(), thread, cleanText(req.Text))
+		text, sounds := s.splitFiles(req.Text, isAudio)
+		err = s.Codex.Send(r.Context(), thread, cleanText(text), sounds...)
 	default:
 		http.Error(w, "nothing to send", http.StatusBadRequest)
 		return

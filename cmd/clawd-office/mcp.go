@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -275,6 +276,7 @@ func runMCP(ctx context.Context, in io.Reader, out io.Writer) error {
 		mu.Unlock()
 	}
 	running := map[string]context.CancelFunc{}
+	offered := tools
 	sc := bufio.NewScanner(in)
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
@@ -286,6 +288,9 @@ func runMCP(ctx context.Context, in io.Reader, out io.Writer) error {
 				Name      string          `json:"name"`
 				Arguments map[string]any  `json:"arguments"`
 				RequestID json.RawMessage `json:"requestId"`
+				Client    struct {
+					Name string `json:"name"`
+				} `json:"clientInfo"`
 			} `json:"params"`
 		}
 		if json.Unmarshal(sc.Bytes(), &m) != nil {
@@ -303,6 +308,9 @@ func runMCP(ctx context.Context, in io.Reader, out io.Writer) error {
 		}
 		switch m.Method {
 		case "initialize":
+			if isCodex(m.Params.Client.Name) {
+				offered = append(slices.Clone(tools), listenTool)
+			}
 			v := m.Params.Version
 			if v == "" {
 				v = "2025-06-18"
@@ -312,8 +320,17 @@ func runMCP(ctx context.Context, in io.Reader, out io.Writer) error {
 		case "ping":
 			send(m.ID, "result", map[string]any{})
 		case "tools/list":
-			send(m.ID, "result", map[string]any{"tools": tools})
+			send(m.ID, "result", map[string]any{"tools": offered})
 		case "tools/call":
+			if m.Params.Name == listenTool["name"] {
+				path, _ := m.Params.Arguments["fichier"].(string)
+				sound, err := listen(path)
+				if err != nil {
+					sound = map[string]any{"type": "text", "text": err.Error()}
+				}
+				send(m.ID, "result", map[string]any{"content": []any{sound}, "isError": err != nil})
+				continue
+			}
 			if !known(m.Params.Name) {
 				send(m.ID, "error", map[string]any{"code": -32602, "message": "outil inconnu"})
 				continue

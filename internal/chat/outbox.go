@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -293,6 +294,8 @@ func explain(code int, body string) string {
 	return body
 }
 
+var voiceRef = regexp.MustCompile(`🎤 Voice message|/\S*/uploads/[0-9a-f]{8}-\S+\.(?:webm|m4a|ogg)`)
+
 // Seen settles unsure messages that did reach the transcript.
 func (s *Service) seen(machine, sid string, conv []claudestate.Message) {
 	s.mu.Lock()
@@ -315,9 +318,11 @@ func (s *Service) seen(machine, sid string, conv []claudestate.Message) {
 }
 
 // sameText compares two prompts whatever the spacing, on their beginning
-// (the transcript feed is trimmed).
+// (the transcript feed is trimmed). A recording is a path when sent, and
+// claudestate.VoiceShown once the agent has it.
 func sameText(a, b string) bool {
 	norm := func(s string) string {
+		s = voiceRef.ReplaceAllString(s, " ")
 		r := []rune(strings.Join(strings.Fields(s), " "))
 		return string(r[:min(len(r), 200)])
 	}

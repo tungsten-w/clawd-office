@@ -170,3 +170,13 @@ func TestLostAnswerIsUnsure(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSendRecording(t *testing.T) {
+	f, c := start(t)
+	if err := c.Send(context.Background(), "t1", "", "/u/a.webm"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.log(), `"input":[{"path":"/u/a.webm","type":"localAudio"}]`) {
+		t.Fatal(f.log())
+	}
+}

@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -59,9 +60,21 @@ func (c *Client) Loaded(ctx context.Context, thread string) bool {
 	return slices.Contains(c.loaded, thread)
 }
 
-// Send gives text to the thread: a new turn, or more input for the turn in
+// Send gives text and files to the thread: a new turn, or more input for the turn in
 // progress.
-func (c *Client) Send(ctx context.Context, thread, text string) error {
+func (c *Client) Send(ctx context.Context, thread, text string, files ...string) error {
+	input := []any{}
+	if text != "" {
+		input = append(input, map[string]any{"type": "text", "text": text, "text_elements": []any{}})
+	}
+	for _, p := range files { // of this machine: images and recordings
+		kind := "localImage"
+		switch strings.ToLower(filepath.Ext(p)) {
+		case ".webm", ".m4a", ".ogg", ".mp3", ".wav":
+			kind = "localAudio"
+		}
+		input = append(input, map[string]any{"type": kind, "path": p})
+	}
 	return c.with(ctx, func(s *session) error {
 		ids, err := s.loaded()
 		if err != nil {
@@ -73,7 +86,7 @@ func (c *Client) Send(ctx context.Context, thread, text string) error {
 		}
 		return s.call("turn/start", map[string]any{
 			"threadId": thread,
-			"input":    []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}},
+			"input":    input,
 		}, nil)
 	})
 }

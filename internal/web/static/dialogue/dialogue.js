@@ -176,6 +176,7 @@ function renderHead() {
   const ro = (meshReady && !a) || (conv && input === '' && !a?.offline);
   $('form').hidden = !!ro;
   renderTools(!!ro);
+  renderTape();
   $('readonly').hidden = !(ro && a);
   $('input').placeholder = !a ? 'Message' : tab === 'screen' && input === 'tmux' && !coarse ? 'Type here: Enter sends. When empty, keys go to its terminal' : `Write to ${nameOf(a)}`;
   if (ro && a) {
@@ -189,7 +190,10 @@ function renderHead() {
   }
 }
 
-const sameText = (a, b) => { const n = (s) => [...String(s || '').split(/\s+/).filter(Boolean).join(' ')].slice(0, 200).join(''); return n(a) === n(b); };
+// A recording is a path when sent, then "🎤 Voice message" (claudestate.VoiceShown).
+const VOICE_REF = /🎤 Voice message|\/\S*\/uploads\/[0-9a-f]{8}-\S+\.(?:webm|m4a|ogg)/g;
+const voiceShown = (s) => s.replace(/^\/\S*\/uploads\/[0-9a-f]{8}-voice\.(?:webm|m4a|ogg)$/gm, '🎤 Voice message');
+const sameText = (a, b) => { const n = (s) => [...String(s || '').replace(VOICE_REF, ' ').split(/\s+/).filter(Boolean).join(' ')].slice(0, 200).join(''); return n(a) === n(b); };
 const WHY = { offline: 'Machine offline, will leave when it is back', starting: 'Waiting for the session', question: 'It has an open question: answer it first', limit: 'Usage limit reached, will leave at the reset' };
 function outHtml(m) {
   const st = m.local ? (m.error ? 'refused' : 'to send') : { queued: 'waiting', sending: 'sending…', sent: 'sent', failed: 'not sent', unsure: 'maybe received' }[m.status];
@@ -199,7 +203,7 @@ function outHtml(m) {
   const b = (act, label) => `<button data-act="${act}" data-id="${esc(m.id)}">${label}</button>`;
   const acts = m.local ? (m.error ? b('drop', 'Remove') : '') : m.status === 'queued' ? (['question', 'limit'].includes(m.why) ? b('force', 'Send anyway') : '') + b('drop', 'Cancel')
     : m.status === 'failed' || m.status === 'unsure' ? b('retry', 'Send again') + b('drop', 'Remove') : '';
-  return `<div class="msg user out${bad ? ' failed' : ''}${m.status === 'sent' ? '' : ' pending'}"><div class="who">You · ${hhmm(m.created)} · ${st}</div><div class="md">${miniMd(m.text)}</div>${why ? `<div class="why">${esc(why)}</div>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
+  return `<div class="msg user out${bad ? ' failed' : ''}${m.status === 'sent' ? '' : ' pending'}"><div class="who">You · ${hhmm(m.created)} · ${st}</div><div class="md">${miniMd(voiceShown(m.text))}</div>${why ? `<div class="why">${esc(why)}</div>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
 }
 function renderBody() {
   if (tab !== 'conv' || !current) return;
@@ -309,14 +313,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 $('form').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (tape?.key === current) { sendTape(); return; } // the text goes with the voice
   if (uploading) { flash('Sending the file, one moment…'); return; }
   const text = withFiles(current, $('input').value);
   if (text.trim() && current) submit(current, text);
   if (!coarse) $('input').focus();
 });
-function submit(key, text) {
+function submit(key, text, spoken) {
   // On the screen tab an open question is in plain sight: the text answers it.
-  const force = key === current && tab === 'screen' && asking();
+  const force = !spoken && key === current && tab === 'screen' && asking();
   localBox = [...localBox, { id: newId(), key, text, force, created: new Date().toISOString() }];
   store.set('dialogue-unsent', localBox);
   delete drafts[key]; store.set('dialogue-drafts', drafts);

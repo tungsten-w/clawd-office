@@ -245,6 +245,25 @@ func TestCodexTalk(t *testing.T) {
 	if !strings.Contains(string(data), "bonjour") || !strings.Contains(string(data), "send-keys -t %7 Enter") {
 		t.Fatal(string(data))
 	}
+	// A recording: its terminal takes no sound, a tool will.
+	res, body = do(t, ts, "POST", base+"upload?name=voice.webm", tok, "sound")
+	var up struct{ Path string }
+	if res.StatusCode != 200 || json.Unmarshal([]byte(body), &up) != nil {
+		t.Fatal(res.Status, body)
+	}
+	for text, want := range map[string]string{"look\n" + up.Path: "look\n" + claudestate.VoiceAsk + up.Path, up.Path: claudestate.VoiceAsk + up.Path} {
+		must(t, os.WriteFile(log, nil, 0600))
+		msg, _ := json.Marshal(map[string]string{"text": text})
+		if res, _ := do(t, ts, "POST", base+"send", tok, string(msg)); res.StatusCode != 204 {
+			t.Fatal(res.Status)
+		}
+		if data, _ := os.ReadFile(log); !strings.Contains(string(data), want) {
+			t.Fatalf("%s\nwant %s", data, want)
+		}
+	}
+	if _, body = do(t, ts, "GET", base+"conversation", tok, ""); !strings.Contains(body, `"audio":"yes"`) {
+		t.Fatal(body)
+	}
 	open("11111111-2222-3333-4444-555555555555", "10")
 	if res, _ := do(t, ts, "POST", base+"send", tok, `{"text":"wrong pane"}`); res.StatusCode != 409 {
 		t.Fatal(res.Status)
