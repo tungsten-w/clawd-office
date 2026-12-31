@@ -22,7 +22,7 @@ import (
 // Past is a session that can be on or off: Live tells.
 type Past struct {
 	SessionID string    `json:"session_id"`
-	Agent     string    `json:"agent"` // "claude", "codex", "opencode", "qwen4" or "agy", as in talk.Launch
+	Agent     string    `json:"agent"` // "claude", "codex", "opencode", "qwen4", "unsensored" or "agy", as in talk.Launch
 	Title     string    `json:"title,omitempty"`
 	Cwd       string    `json:"cwd"`
 	Model     string    `json:"model,omitempty"`
@@ -426,6 +426,9 @@ func (i openCodePastInfo) past() *Past {
 	}
 	if i.Model.ProviderID == "local" && strings.HasPrefix(i.Model.ID, "qwen4") {
 		p.Agent = "qwen4" // its program wakes the model up
+	}
+	if i.Model.ProviderID == "local" && i.Model.ID == "gemma3-12b-abliterated" {
+		p.Agent = "unsensored" // same
 	}
 	// The terminal writes the agent it uses; "opencode run" does not.
 	p.Own = i.ParentID == "" && i.Agent != "" && i.Agent != "member" && i.Tokens.Output > 0

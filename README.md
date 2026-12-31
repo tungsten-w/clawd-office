@@ -610,7 +610,7 @@ la réponse donnée. Sous la zone : joindre un fichier (ou le coller, ou le
 déposer ; 20 Mo au plus), le mode de permission et le modèle. Les fichiers joints
 sont gardés 7 jours sur la machine de l'agent, dans
 `~/.config/clawd-office/uploads`. Les modifications de code se déplient en diff.
-« Nouvelle session » lance Claude Code, Codex, OpenCode, Qwen4 (local) ou Gemini sur la machine et dans
+« Nouvelle session » lance Claude Code, Codex, OpenCode, Qwen4 (local), UNSENSORED ou Gemini sur la machine et dans
 le dossier choisis (parcouru, tapé, ou créé au passage), avec une première demande
 (obligatoire pour Codex et Gemini, qui n'ouvrent leur conversation qu'à ce moment). Personne n'a
 besoin d'ouvrir tmux : le bouton dit quand il fait aussi confiance au dossier, et
@@ -629,6 +629,14 @@ existe ; ce script réveille llama.cpp, puis ouvre la session avec ce modèle.
 `~/.local/bin`, `qwen4.service` dans `~/.config/systemd/user`, `opencode.json` dans
 `~/.config/opencode`. Le chemin du modèle et les noms des cartes graphiques sont à
 adapter dans `qwen4-server`.
+
+**UNSENSORED.** La même chose avec Gemma 3 12B « abliterated »
+(`local/gemma3-12b-abliterated`). Le choix est actif là où `~/.local/bin/unsensored`
+existe : [`examples/unsensored`](examples/unsensored) passe la main à
+`gemma3-uncensored opencode`, à installer à côté, qui suit le même contrat que `qwen4`
+(`--session ID [--prompt=TEXT]`). Les deux modèles partagent le port 8439 :
+`qwen4-server` doit alors lancer `llama-server` en mode routeur (`--models-preset`,
+`--models-max 1`). Un seul modèle est chargé à la fois : ouvrir l'un décharge l'autre.
 
 **Gemini.** Une session de l'Antigravity CLI de Google (`agy`), qui a remplacé Gemini
 CLI pour les abonnements personnels. Le choix est actif là où `agy` est installé ;

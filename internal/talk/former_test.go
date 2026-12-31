@@ -162,3 +162,12 @@ func TestFormer(t *testing.T) {
 		t.Errorf("%q", a)
 	}
 }
+
+func TestResumeLocalModels(t *testing.T) {
+	for _, agent := range []string{"qwen4", "unsensored"} {
+		before, cmd := resume(claudestate.Past{Agent: agent, SessionID: "ses_1", Cwd: "/w"}, "/bin/"+agent, "go on", false)
+		if want := []string{"/bin/" + agent, "--session", "ses_1", "--prompt=go on"}; before != nil || !slices.Equal(cmd, want) {
+			t.Errorf("%s: %v %q", agent, before, cmd)
+		}
+	}
+}

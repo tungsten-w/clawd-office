@@ -36,7 +36,7 @@ import (
 
 // Launch is what to start.
 type Launch struct {
-	Agent  string `json:"agent"` // "claude" (default), "codex", "opencode", "qwen4" or "agy"
+	Agent  string `json:"agent"` // "claude" (default), "codex", "opencode", "qwen4", "unsensored" or "agy"
 	Model  string `json:"model"` // for "opencode": the ID of a Model, "" lets it choose
 	Cwd    string `json:"cwd"`
 	Prompt string `json:"prompt"`
@@ -83,6 +83,8 @@ var agentList = []Program{{ID: "claude", Name: "Claude Code"}, {ID: "codex", Nam
 	// A model that runs on the machine itself: ~/.local/bin/qwen4 wakes it up,
 	// then becomes an OpenCode session on it. See examples/qwen4.
 	{ID: "qwen4", Name: "Qwen4 (local)"},
+	// The same with ~/.local/bin/unsensored. See examples/unsensored.
+	{ID: "unsensored", Name: "UNSENSORED"},
 	// Gemini, in Google's Antigravity CLI.
 	{ID: "agy", Name: "Gemini"}}
 
@@ -90,7 +92,7 @@ var agentList = []Program{{ID: "claude", Name: "Claude Code"}, {ID: "codex", Nam
 const stopped = "[clawd-office] stopped with code "
 
 var (
-	startRe   = regexp.MustCompile(`^(claude|codex|opencode|qwen4|agy)-[0-9a-f]{4,8}$`)
+	startRe   = regexp.MustCompile(`^(claude|codex|opencode|qwen4|unsensored|agy)-[0-9a-f]{4,8}$`)
 	confirmRe = regexp.MustCompile(`enter (to )?(confirm|continue|select)`)
 	yesRe     = regexp.MustCompile(`^([❯›>] *)?(\d+\. *)?Yes, (I trust|proceed|continue)|^([❯›>] *)?(\d+\. *)?Trust and continue`)
 )
@@ -164,7 +166,7 @@ func (s *Service) folder(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "write the whole path of the folder, from / or ~", http.StatusBadRequest)
 		return
 	}
-	f := Folder{Path: p, Dirs: []string{}, Trusted: map[string]bool{"claude": s.claudeTrusts(p), "codex": s.codexTrusts(p), "opencode": true, "qwen4": true, "agy": s.agyTrusts(p)}}
+	f := Folder{Path: p, Dirs: []string{}, Trusted: map[string]bool{"claude": s.claudeTrusts(p), "codex": s.codexTrusts(p), "opencode": true, "qwen4": true, "unsensored": true, "agy": s.agyTrusts(p)}}
 	if st, err := os.Stat(p); err == nil && st.IsDir() {
 		f.Exists = true
 		es, _ := os.ReadDir(p)
@@ -305,7 +307,7 @@ func newID(agent string) (sid, hex string) {
 	case "claude":
 		b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
 		sid = fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
-	case "opencode", "qwen4":
+	case "opencode", "qwen4", "unsensored":
 		sid = fmt.Sprintf("ses_%x", b[:13])
 	}
 	return sid, hex
@@ -343,7 +345,7 @@ func command(l Launch, bin, sid, dir, prompt string) []string {
 			q, _ := json.Marshal(dir) // also a TOML string
 			cmd = append(cmd, "-c", "projects={"+string(q)+"={trust_level=\"trusted\"}}")
 		}
-	case "opencode", "qwen4":
+	case "opencode", "qwen4", "unsensored":
 		cmd = append(cmd, "--session", sid)
 		if prompt != "" && l.Model == "" { // else already sent, see prepare
 			cmd = append(cmd, "--prompt="+prompt)

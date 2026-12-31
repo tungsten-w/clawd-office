@@ -129,7 +129,7 @@ func TestLaunchForReal(t *testing.T) {
 	write(t, tok, "0123456789abcdef")
 	t.Setenv("HOME", home)
 	t.Setenv("SHELL", "/bin/sh")
-	for _, p := range []string{".local/bin/claude", ".local/bin/codex", ".opencode/bin/opencode", ".local/bin/qwen4", ".local/bin/agy"} {
+	for _, p := range []string{".local/bin/claude", ".local/bin/codex", ".opencode/bin/opencode", ".local/bin/qwen4", ".local/bin/unsensored", ".local/bin/agy"} {
 		write(t, filepath.Join(home, p), "#!/bin/sh\nfor a in \"$@\"; do printf '[%s]\\n' \"$a\"; done > \"$HOME/$(basename \"$0\").args\"; pwd >> \"$HOME/$(basename \"$0\").args\"\n[ -e fail ] && echo no login && exit 3\nexec sleep 60\n")
 		os.Chmod(filepath.Join(home, p), 0o755)
 	}
@@ -163,7 +163,7 @@ func TestLaunchForReal(t *testing.T) {
 		scr, _ := exec.Command("sh", "-c", "for s in $(tmux -S "+sock+" list-sessions -F '#{session_name}'); do echo == $s; tmux -S "+sock+" capture-pane -p -t $s | grep .; done").CombinedOutput()
 		t.Fatalf("no %q in %q\n%s", want, b, scr)
 	}
-	if _, b := do("GET", "/talk/new", ""); strings.Count(b, `"ok":true`) != 5 {
+	if _, b := do("GET", "/talk/new", ""); strings.Count(b, `"ok":true`) != 6 {
 		t.Error("programs:", b)
 	}
 	const ask = `l'été $HOME; -x`
@@ -195,6 +195,11 @@ api POST /api/session/`+sid+`/prompt -d {"text":"`+ask+`"}
 		t.Fatal(c, b)
 	}
 	wait(home+"/qwen4.args", "[--prompt="+ask+"]\n"+home+"/a b\n")
+	c, b = do("POST", "/talk/new", `{"agent":"unsensored","cwd":"~/a b","prompt":"`+ask+`"}`)
+	if sid = regexp.MustCompile(`ses_[0-9a-f]+`).FindString(b); c != 200 || sid == "" || !strings.Contains(b, `"unsensored-`) {
+		t.Fatal(c, b)
+	}
+	wait(home+"/unsensored.args", "[--session]\n["+sid+"]\n[--prompt="+ask+"]\n"+home+"/a b\n")
 	if c, b := do("POST", "/talk/new", `{"agent":"agy","cwd":"~/a b","prompt":"`+ask+`"}`); c != 200 || !strings.Contains(b, `"agy-`) {
 		t.Fatal(c, b)
 	}

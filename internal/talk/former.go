@@ -254,7 +254,7 @@ func (s *Service) rehire(w http.ResponseWriter, r *http.Request) {
 	}
 	sid, prompt := f.SessionID, strings.TrimSpace(cleanText(req.Prompt))
 	bin := s.program(r.Context(), f.Agent)
-	if bin == "" && f.Agent == "qwen4" { // its model may be started by hand
+	if bin == "" && (f.Agent == "qwen4" || f.Agent == "unsensored") { // its model may be started by hand
 		f.Agent = "opencode"
 		bin = s.program(r.Context(), f.Agent)
 	}
@@ -344,8 +344,8 @@ func resume(p claudestate.Past, bin, prompt string, trust bool) (before [][]stri
 			before = [][]string{{bin, "api", "POST", "/api/session/" + p.SessionID + "/prompt", "-d", string(b)}}
 		}
 		return before, []string{bin, "--session", p.SessionID}
-	case "qwen4":
-		return nil, command(Launch{Agent: "qwen4"}, bin, p.SessionID, p.Cwd, prompt)
+	case "qwen4", "unsensored":
+		return nil, command(Launch{Agent: p.Agent}, bin, p.SessionID, p.Cwd, prompt)
 	case "agy":
 		return nil, append([]string{bin, "--conversation", p.SessionID[len("agy-"):]}, command(Launch{Agent: "agy"}, bin, "", p.Cwd, prompt)[1:]...)
 	default:

@@ -199,9 +199,9 @@ for (const ev of ['dragenter', 'dragover', 'dragleave', 'drop']) $('thread').add
 // A machine, an agent, a folder, a first request. Whatever the agent asks
 // before its conversation opens is shown and answered here: nobody should
 // need its terminal.
-const NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', qwen4: 'Qwen4 (local)', agy: 'Gemini' };
-// Their characters: Qwen4 is a model, it has its own.
-const AGENT_LOOK = { claude: '', codex: 'codex', opencode: 'opencode', qwen4: 'qwen4-35b-a3b', agy: 'gemini' };
+const NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', qwen4: 'Qwen4 (local)', unsensored: 'UNSENSORED', agy: 'Gemini' };
+// Their characters: Qwen4 and UNSENSORED are models, they have their own.
+const AGENT_LOOK = { claude: '', codex: 'codex', opencode: 'opencode', qwen4: 'qwen4-35b-a3b', unsensored: 'gemma3-12b-abliterated', agy: 'gemini' };
 // Their conversation, the only thing the office can see, opens with it.
 const NEEDS_ASK = new Set(['codex', 'agy']);
 const fresh = { agent: 'claude', model: '', models: null, dirs: [], folder: null, seq: 0, timer: 0, old: false };
