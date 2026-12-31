@@ -26,6 +26,11 @@ const STATES = {
   sleeping:   { label: 'asleep',      color: '#6c7488' },
   error:      { label: 'error',       color: '#e06c75' },
 };
+// At its usage limit: shown beside the state, never instead of it.
+const LIMITED = { label: 'se bave dessus', color: '#ffb43c' };
+// The hour of the reset may pass between two messages of the server.
+const isLimited = (a) => !!a?.limited && (!a.limit_resets || Date.parse(a.limit_resets) > Date.now());
+const stateLabel = (a) => (STATES[a.state] || STATES.idle).label + (isLimited(a) ? ' · ' + LIMITED.label : '');
 const DESK_STATES = new Set(['working', 'thinking', 'delegating', 'error', 'waiting']);
 
 // ─── colour helpers ─────────────────────────────────────────────────────
@@ -203,8 +208,11 @@ function robotHead(g, x, y, r, shell, look, blink, eyes, t) {
 }
 // Which character plays an agent: that of its model wherever it runs, otherwise
 // the chibi of the program.
-function lookOf(a) { return a?.brain === 'deepseek' || Object.hasOwn(ROBOTS, a?.brain) ? a.brain : a?.provider === 'opencode' ? 'opencode' : a?.provider === 'codex' ? 'codex' : ''; }
-function whoOf(a) { const look = lookOf(a); return { deepseek: 'DeepSeek', codex: 'Codex', opencode: 'OpenCode' }[look] || ROBOTS[look]?.name || 'Claude'; }
+function lookOf(a) { return isChibi(a?.brain) || Object.hasOwn(ROBOTS, a?.brain) ? a.brain : a?.provider === 'opencode' ? 'opencode' : a?.provider === 'codex' ? 'codex' : a?.provider === 'antigravity' ? 'gemini' : ''; }
+function whoOf(a) { const look = lookOf(a); return { deepseek: 'DeepSeek', gemini: 'Gemini', codex: 'Codex', opencode: 'OpenCode' }[look] || ROBOTS[look]?.name || 'Claude'; }
+// The program that runs an agent.
+function runtimeOf(a) { return a?.provider ? { codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' }[a.provider] || a.provider : 'Claude Code'; }
+const runsClaude = (a) => runtimeOf(a) === 'Claude Code';
 // ─── Codex ──────────────────────────────────────────────────────────────
 // The blue cloud with a >_ on its screen, from https://github.com/luniiya/haloHive
 // (apps/web/src/office/chibis.ts). MIT License, Copyright (c) 2026 Luniiya; full
@@ -303,89 +311,89 @@ function drawCodex(g, sx, sy, o) {
   }
   return { x: cx - 8, y: yb - up - 18, w: 17, h: 18 + up };
 }
-// ─── DeepSeek ───────────────────────────────────────────────────────────
-// The little blue whale in her winter outfit, assembled from the parts of
-// DEEPSEEK_ART (internal/sprites/data/deepseek/parts.json) on half pixels.
-// deepseek_art.go assembles the same parts for the stickers.
-const DS_PAD = 4, DS_W = 28 + 2 * DS_PAD, DS_H = 32;
-const dsPoses = new Map();
-function deepseekPose(o) {
-  const key = [o.eye, o.look, o.left, o.right, o.legs, o.tail, o.flip, o.open, o.tint].join();
-  let c = dsPoses.get(key);
-  if (c) return c;
-  c = document.createElement('canvas'); c.width = DS_W; c.height = DS_H;
-  const g = c.getContext('2d'), pal = DEEPSEEK_ART.palette;
-  const put = (name, dx = 0, mirror = false) => {
-    const p = DEEPSEEK_ART.parts[name];
-    p.rows.forEach((row, j) => [...row].forEach((ch, i) => {
-      if (ch === '.') return;
-      const x = mirror ? 27 - p.x - i : p.x + i;
-      g.fillStyle = o.tint && 'Hht'.includes(ch) ? shade(o.tint, { H: 0, h: 0.25, t: 0.4 }[ch]) : '#' + pal[ch];
-      g.fillRect(DS_PAD + x + dx, p.y + j, 1, 1);
+// ─── DeepSeek and Gemini ───────────────────────────────────────────────────────────
+// The whale girl (deepseek.js) and the round Gemini (gemini.js) of chibi-agents:
+// 32×34 cells of half a logical pixel, and 16×16 whole ones (cell: the size of
+// one). Frames are painted once each, then copied.
+const CHIBIS = { deepseek: { pal: DEEPSEEK_PAL, frames: DEEPSEEK_FRAMES, cell: 0.5, claw: DEEPSEEK_PAL.S }, gemini: { pal: GEMINI_PAL, frames: GEMINI_FRAMES, cell: 1, claw: GEMINI_PAL.A } };
+function isChibi(look) { return Object.hasOwn(CHIBIS, look || ''); }
+const chibiCache = new Map();
+function chibiFrame(look, name, tint = '') {
+  const key = look + '/' + name + tint;
+  let c = chibiCache.get(key);
+  if (!c) {
+    const { pal, frames } = CHIBIS[look], map = frames[name], mix = tint && hex(tint);
+    c = document.createElement('canvas'); c.width = map[0].length; c.height = map.length;
+    const g = c.getContext('2d');
+    map.forEach((row, y) => [...row].forEach((ch, x) => {
+      let col = pal[ch];
+      if (!col) return;
+      if (mix) col = `rgb(${hex(col).map((v, i) => Math.round((v + mix[i]) / 2)).join()})`;
+      g.fillStyle = col; g.fillRect(x, y, 1, 1);
     }));
-  };
-  put(o.tail, 0, o.flip); if (o.legs) put(o.legs); put('body');
-  if (o.left !== 'armUp') put(o.left);
-  if (o.right !== 'armUp') put(o.right, 0, true);
-  for (const n of ['head', 'cowlick', 'badge', 'bow']) put(n);
-  for (const n of ['blush', o.eye]) { put(n, o.look); put(n, o.look, true); }
-  put(o.open ? 'mouthOpen' : 'mouth', o.look);
-  if (o.left === 'armUp') put('armUp');
-  if (o.right === 'armUp') put('armUp', 0, true);
-  if (dsPoses.size > 600) dsPoses.clear();
-  dsPoses.set(key, c);
+    chibiCache.set(key, c);
+  }
   return c;
 }
+// The frame for a pose at time t. Walking and typing have four steps; at rest
+// the tail wags and the eyes shut for a moment.
+function chibiPose(pose, t, face, closed) {
+  const nth = (name, n) => name + (n ? n + 1 : '');
+  const side = face > 0 ? '_right' : face < 0 ? '_left' : '';
+  if (pose === 'sleep') return 'sleep';
+  if (pose === 'walk') return nth('walk' + (side || '_down'), Math.floor(t * 8) % 4);
+  if (pose === 'type' || pose === 'play' || pose === 'draw') return nth('work', Math.floor(t * 4) % 4);
+  return nth('idle' + side, closed ? 2 : Math.floor(t * 2) % 2);
+}
 // Same poses as drawClawd, feet centre at (sx, sy).
-function drawDeepseek(g, sx, sy, o) {
-  const pose = o.pose || 'stand', t = o.t || 0, beat = (f) => Math.floor(t * f) % 2;
-  const look = o.face > 0 ? 2 : o.face < 0 ? -2 : 0;
+function drawChibi(g, sx, sy, o) {
+  const pose = o.pose || 'stand', t = o.t || 0, cx = Math.round(sx), yb = Math.round(sy);
   const blink = ((t + (o.seed || 0)) % 4.2) < 0.13 || o.eyes === 'closed';
-  const seated = pose === 'sit' || pose === 'type' || pose === 'think' || pose === 'sleep';
-  let left = 'armDown', right = 'armDown', legs = seated ? 'legsSit' : 'legs', lift = 0, dx = 0;
-  let eye = blink ? 'eyeClosed' : o.eyes === 'up' ? 'eyeUp' : o.eyes === 'x' ? 'eyeX' : 'eyeOpen', open = false;
-  switch (pose) {
-    case 'walk': legs = ['legs', 'legsA', 'legs', 'legsB'][Math.floor(t * 8) % 4]; lift = beat(8) ? 0.5 : 0; break;
-    case 'hop': lift = Math.max(0, Math.round(Math.sin(t * 9) * 6) / 2); left = right = 'armUp'; eye = 'eyeHappy'; open = true; break;
-    case 'shake': dx = beat(20) ? 0.5 : -0.5; eye = 'eyeSqueeze'; open = true; break;
-    case 'type': case 'play': left = beat(8) ? 'armFwd' : 'armDown'; right = beat(8) ? 'armDown' : 'armFwd'; break;
-    case 'stretch': left = right = beat(1.5) ? 'armUp' : 'armOut'; if (left === 'armUp') eye = 'eyeClosed'; break;
-    case 'swing': right = beat(3) ? 'armUp' : 'armOut'; break;
-    case 'wave': right = beat(4) ? 'armUp' : 'armOut'; open = true; break;
-    case 'draw': right = beat(3) ? 'armOut' : 'armUp'; break;
-    case 'sleep': eye = 'eyeClosed'; break;
-  }
-  const reach = (h) => (h <= 0 ? 'armUp' : h < 3 ? 'armOut' : 'armFwd');
-  if (o.panic) { left = beat(12) ? 'armUp' : 'armOut'; right = beat(12) ? 'armOut' : 'armUp'; eye = 'eyeSqueeze'; open = true; }
-  else if (o.arms) [left, right] = o.arms.map(reach);
-  const c = deepseekPose({ eye, look, left, right, legs, open, tail: beat(1.7) ? 'tail1' : 'tail0', flip: look > 0, tint: o.tint });
-  // Breathing: the head and shoulders settle by one pixel now and then.
-  const breath = pose !== 'walk' && pose !== 'hop' && Math.sin(t * (pose === 'sleep' ? 1.6 : 2.6) + (o.seed || 0)) > 0.3 ? 1 : 0;
-  const cx = Math.round(sx), yb = Math.round(sy), x = cx + 0.5 - DS_W / 4 + dx, drop = seated ? 0.5 : 0;
+  const name = chibiPose(pose, t, o.face, blink);
+  const x = cx + (pose === 'shake' ? (Math.floor(t * 20) % 2 ? 0.5 : -0.5) : 0);
+  const up = pose === 'hop' ? Math.max(0, Math.round(Math.sin(t * 9) * 3)) : o.panic ? Math.floor(t * 12) % 2 : 0;
   if (!o.noShadow) { g.globalAlpha *= 0.28; rect(g, cx - 6, yb - 1, 13, 2, '#000'); g.globalAlpha /= 0.28; }
   const smooth = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false;
-  const y = yb - DS_H / 2 - lift + drop, hip = 27;
-  g.drawImage(c, 0, 0, DS_W, hip - breath, x, y + breath / 2, DS_W / 2, (hip - breath) / 2);
-  g.drawImage(c, 0, hip, DS_W, DS_H - hip, x, y + hip / 2, DS_W / 2, (DS_H - hip) / 2);
+  const img = chibiFrame(o.look, name, o.tint), { cell } = CHIBIS[o.look], high = img.height * cell;
+  g.drawImage(img, x - 8, yb - up - high, img.width * cell, high);
   g.imageSmoothingEnabled = smooth;
-  if (o.boss || o.tie) deepseekKit(g, x + DS_PAD / 2, y + breath / 2, look / 2, o.boss, o.tie);
-  return { x: cx - 8, y: y, w: 17, h: yb - y };
+  if (pose !== 'sleep' && (o.boss || o.tie)) (o.look === 'gemini' ? drawGeminiKit : drawChibiKit)(g, x, yb - up, name, o.boss, o.tie);
+  return { x: cx - 8, y: yb - up - 17, w: 17, h: 17 + up };
 }
-// Glasses and tie, at the place of her own eyes and collar.
-function deepseekKit(g, x, y, look, boss, tie) {
-  const F = '#1b1d29', main = /^#[0-9a-fA-F]{6}$/.test(tie || '') ? tie : '#d1303d';
-  if (boss) {
-    for (const lx of [x + 3 + look, x + 8.5 + look]) {
-      fine(g, lx, y + 6.5, 2.5, 0.5, F); fine(g, lx, y + 9, 2.5, 0.5, F);
-      fine(g, lx, y + 6.5, 0.5, 3, F); fine(g, lx + 2, y + 6.5, 0.5, 3, F);
-    }
-    fine(g, x + 5.5 + look, y + 7.5, 3, 0.5, F);
+// Gemini has one eye: a tie below it, and a monocle for the boss.
+function drawGeminiKit(g, sx, yb, name, boss, tie) {
+  const T = /^#[0-9a-fA-F]{6}$/.test(tie || '') ? tie : null;
+  const main = T || '#d1303d', dark = T ? shadeHex(T, 0.75) : '#a8202c';
+  const map = GEMINI_FRAMES[name], side = /_(left|right)/.exec(name)?.[1];
+  const y = yb - 16 + map.findIndex((r) => r.includes('W')), mid = sx - 8 + (side === 'left' ? 5 : side === 'right' ? 11 : 8);
+  fine(g, mid - 0.5, y + 5.5, 1, 1, dark); fine(g, mid - 1, y + 6.5, 2, 1.5, main); fine(g, mid - 0.5, y + 8, 1, 0.5, dark);
+  if (!boss) return;
+  const F = '#1b1d29', x = mid - 3 + (side === 'left' ? 0.5 : side === 'right' ? -0.5 : 0);
+  fine(g, x + 0.5, y - 0.5, 5, 0.5, F); fine(g, x + 0.5, y + 4.5, 5, 0.5, F);
+  fine(g, x, y, 0.5, 4.5, F); fine(g, x + 5.5, y, 0.5, 4.5, F);
+}
+// The same kit on DeepSeek, whose face sits elsewhere: everything is placed
+// from the bow found in the frame.
+function drawChibiKit(g, sx, yb, name, boss, tie) {
+  const T = /^#[0-9a-fA-F]{6}$/.test(tie || '') ? tie : null;
+  const main = T || '#d1303d', dark = T ? shadeHex(T, 0.75) : '#a8202c';
+  const map = DEEPSEEK_FRAMES[name], x = sx - 8, y = yb - 17;
+  const bow = map.findIndex((r) => /[PR][^.]*[PR]/.test(r) && r.includes('q')), row = map[bow];
+  if (bow < 0) return;
+  const mid = (row.search(/[RqP]/) + row.length - 1 - [...row].reverse().join('').search(/[RqP]/)) / 2;
+  const bx = x + Math.floor(mid) * 0.5, by = y + bow * 0.5;
+  fine(g, bx, by - 0.5, 1, 1, dark); fine(g, bx - 0.5, by + 0.5, 2, 2, main); fine(g, bx, by + 2.5, 1, 0.5, dark);
+  if (!boss) return;
+  const F = '#1b1d29', ey = y + (bow - 11) * 0.5;
+  for (const lx of [bx - 4.5, bx + 0.5]) {
+    fine(g, lx, ey, 4, 0.5, F); fine(g, lx, ey + 3, 4, 0.5, F);
+    fine(g, lx, ey, 0.5, 3.5, F); fine(g, lx + 3.5, ey, 0.5, 3.5, F);
   }
-  fine(g, x + 6.5, y + 11, 1, 0.5, shadeHex(main, 0.75)); fine(g, x + 6.5, y + 11.5, 1, 1, main); fine(g, x + 6, y + 12.5, 2, 0.5, main);
+  fine(g, bx - 0.5, ey + 1, 1, 0.5, F);
 }
 // Draws a 15×9 Clawd whose feet centre is at (sx, sy).
 function drawClawd(g, sx, sy, o) {
-  if (o.look === 'deepseek') return drawDeepseek(g, sx, sy, o);
+  if (isChibi(o.look)) return drawChibi(g, sx, sy, o);
   if (o.look === 'codex') return drawCodex(g, sx, sy, o);
   if (Qwen.is(o.look)) return Qwen.draw(g, sx, sy, o);
   const x0 = Math.round(sx) - 7, yb = Math.round(sy);
@@ -503,7 +511,7 @@ function bossPose(task, t) {
 }
 // Props in the boss's claws. (X, top): the Clawd's body origin.
 function drawBossProps(g, task, X, top, t, bt, look) {
-  const claw = Qwen.is(look) ? Qwen.paw : ROBOTS[look]?.shell || (look === 'deepseek' ? '#ffe6db' : BODY);
+  const claw = Qwen.is(look) ? Qwen.paw : ROBOTS[look]?.shell || (isChibi(look) ? CHIBIS[look].claw : BODY);
   switch (task) {
     case 'phone': {
       // Old-school handset at the right claw, curly cord down to the desk.
@@ -540,13 +548,23 @@ function drawMiniClawd(g, sx, sy, t, look) {
   const step = Math.floor(t * 10) % 2;
   g.globalAlpha = 0.25; rect(g, x - 3, y, 7, 1, '#000'); g.globalAlpha = 1;
   if (look === 'deepseek') {
-    // Cream hat, blue hair, a face, and the tail.
-    const c = (k) => '#' + DEEPSEEK_ART.palette[k];
-    rect(g, x - 2, y - 5, 5, 4, c('H')); fine(g, x - 1.5, y - 5.5, 4, 1, c('W')); fine(g, x - 2, y - 5, 5, 0.5, c('W'));
-    fine(g, x - 1.5, y - 3.5, 4, 1.5, c('S'));
-    for (const dx of [-1, 1.5]) { fine(g, x + dx, y - 3.5, 0.5, 1, c('E')); fine(g, x + (dx < 0 ? -3 : 3), y - 3.5, 1, 0.5, c('F')); }
-    fine(g, x - 1, y - 2, 3, 0.5, c('W')); fine(g, x - 1, y - 1.5, 3, 0.5, c('N')); fine(g, x + 3, y - 1.5, 1, 0.5, c('t'));
-    for (const dx of [-1, 1]) fine(g, x + dx, y - 1 - (step === (dx > 0 ? 1 : 0) ? 0.5 : 0), 1, 1, c('N'));
+    // White beret with its star, blue hair, a face and the tail.
+    const p = DEEPSEEK_PAL;
+    rect(g, x - 2, y - 4, 5, 3, p.b); rect(g, x - 1, y - 3, 3, 1, p.S);
+    fine(g, x - 2, y - 5, 5, 1, p.W); fine(g, x - 1.5, y - 5.5, 4, 0.5, p.W); fine(g, x + 1.5, y - 5, 0.5, 0.5, p.g);
+    rect(g, x - 1, y - 2, 3, 1, p.n); fine(g, x, y - 2, 1, 0.5, p.P);
+    fine(g, x + 3, y - 1.5, 1, 0.5, p.b); fine(g, x + 3.5, y - 2, 1, 0.5, p.d);
+    for (const dx of [-1, 1]) { rect(g, x + dx, y - 3, 1, 1, p.e); rect(g, x + dx + step - (dx > 0 ? 1 : 0), y - 1, 1, 1, p.N); }
+    return;
+  }
+  if (look === 'gemini') {
+    // The ball: red, green and yellow around its blue eye, two antennas.
+    const p = GEMINI_PAL;
+    rect(g, x - 1, y - 6, 3, 5, p.R); rect(g, x - 2, y - 5, 5, 3, p.R);
+    rect(g, x - 2, y - 4, 2, 2, p.G); rect(g, x - 1, y - 2, 2, 1, p.G);
+    rect(g, x + 1, y - 4, 2, 2, p.Y); rect(g, x + 1, y - 2, 1, 1, p.Y);
+    fine(g, x - 1, y - 5, 3, 3, p.W); rect(g, x, y - 4, 1, 1, p.b);
+    for (const dx of [-1, 1]) { fine(g, x + dx * 2 + 0.25, y - 7, 0.5, 1.5, p.A); rect(g, x + dx + step - (dx > 0 ? 1 : 0), y - 1, 1, 1, p.A); }
     return;
   }
   if (Qwen.is(look)) return Qwen.mini(g, x, y, step);

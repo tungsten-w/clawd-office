@@ -43,19 +43,19 @@ function rank(w) {
 }
 const leader = (all) => all.find((m) => !m.left && !m.early && m.points > 0);
 function doing(m, w) {
-  if (m.running) return (m.task && m.doing === 'tache' ? `on task ${m.task}` : DOING[m.doing] || 'at work');
-  return m.left ? 'fired' : '';
+  if (m.running) return (m.task && m.doing === 'tache' ? `on task ${m.task}` : DOING[m.doing] || 'at work') + (m.began ? ` for ${Math.max(1, Math.round((Date.now() - m.began) / 60e3))} min` : '');
+  return m.resting ? 'usage limit reached' : m.left ? 'fired' : '';
 }
 
 // ─── drawing ────────────────────────────────────────────────────────────
 function draw() {
   const w = data.swarm;
   $('all').hidden = !w; $('none').hidden = !!w;
-  if (!w) { put('state', ''); put('none', data.swarms.length ? 'No swarm has this name. Choose one above.' : 'No swarm yet. Launch one from the Team page: its members show up here as soon as they play.'); return; }
+  if (!w) { put('state', ''); put('none', data.swarms.length ? 'No swarm has this name. Choose one above.' : 'No swarm yet. Launch one from Swarms: its members show up here as soon as they play.'); return; }
   const all = rank(w), here = all.filter((m) => !m.left), top = leader(all);
   if (picked && !here.some((m) => m.key === picked)) picked = '';
   const played = here.reduce((n, m) => n + m.turns, 0), mean = played ? here.reduce((n, m) => n + m.points, 0) / played : 0;
-  put('state', w.closed ? `ended on ${new Date(w.closed).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} at ${clock(w.closed)}` : w.lost ? 'its engine has stopped: Resume it from the Team page' : w.paused ? `paused${w.why ? ': ' + w.why : ''}` : 'running');
+  put('state', w.closed ? `ended on ${new Date(w.closed).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} at ${clock(w.closed)}` : w.lost ? 'its engine has stopped: Resume it from Swarms' : w.paused ? `paused${w.why ? ': ' + w.why : ''}` : 'running');
   put('hero-label', w.closed ? 'Most efficient' : 'Most efficient right now');
   put('hero', top ? top.name : 'Too early');
   put('hero-more', top ? `${top.rate.toFixed(2)} points per turn: ${plural(top.points, 'point')} in ${plural(top.turns, 'turn')}. The swarm averages ${mean.toFixed(2)}.` : `Nobody has scored over ${EARLY} turns yet.`);

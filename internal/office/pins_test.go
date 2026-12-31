@@ -86,7 +86,7 @@ func TestGainsAddUp(t *testing.T) {
 	a.Tracks = []*Track{{ID: 1, By: k[0], At: now}, {ID: 2, By: k[1], At: now}}
 	f.sw.Tasks = []*Task{{ID: 1, By: k[0], Taken: now, Done: now}, {ID: 2, By: k[1], Taken: now}, {ID: 3}}
 	f.sw.Proposals = []*Proposal{
-		{ID: 1, By: k[1], Status: "adoptée", Votes: map[string]Vote{k[1]: {Yes: true}, k[0]: {Yes: true}}},
+		{ID: 1, By: k[1], Status: "adoptée", Votes: map[string]Vote{k[1]: {Yes: true}, k[0]: {Yes: true}, k[2]: {Proxy: "limit"}}},
 		{ID: 2, By: k[2], Status: "rejetée", Votes: map[string]Vote{k[0]: {}}}}
 	a.Objections = []*Objection{{ID: 1, By: k[2], To: k[0], State: stConceded}, {ID: 2, By: k[2], To: k[0], State: stConceded, Turn: k[0]}, {ID: 3, By: k[0], To: k[1], State: stOpen}}
 	sums := func() map[string]int {

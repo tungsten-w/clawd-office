@@ -54,25 +54,38 @@ type Agent struct {
 	Limited     bool       `json:"limited,omitempty"`
 	LimitResets *time.Time `json:"limit_resets,omitempty"`
 	LimitType   string     `json:"limit_type,omitempty"`
+	// The tree of the sessions.
+	Parent   string `json:"parent,omitempty"` // session of the same machine that started this one
+	Subs     []Sub  `json:"subs,omitempty"`
+	SubsDone int    `json:"subs_done,omitempty"` // finished in all, more than Subs may list
 }
 
 // Look names the character that plays the agent: "deepseek", a model of
-// OpenCode Go ("kimi-k3"), "codex", "opencode" or "" (Clawd). The model wins over the program that runs it.
+// OpenCode Go ("kimi-k3"), "codex", "opencode", "gemini" or "" (Clawd). The model wins over the program that runs it.
 func (a Agent) Look() string {
 	if a.Brain != "" {
 		return a.Brain
 	}
-	if a.Provider == "codex" || a.Provider == "opencode" {
+	switch a.Provider {
+	case "codex", "opencode":
 		return a.Provider
+	case "antigravity":
+		return "gemini"
 	}
 	return ""
 }
+
+// BrainOf is brainOf for the members of the swarms.
+func BrainOf(model string) string { return brainOf(model) }
 
 // brainOf recognizes a guest model. Only a word of our own list is
 // published, never a model name we do not know.
 func brainOf(model string) string {
 	if strings.Contains(strings.ToLower(model), "deepseek") {
 		return "deepseek"
+	}
+	if strings.Contains(strings.ToLower(model), "gemini") {
+		return "gemini"
 	}
 	return sprites.GoChibi(model)
 }
@@ -90,6 +103,8 @@ type Options struct {
 	CodexDir    string        // default $CODEX_HOME or ~/.codex, "-" disables
 	ClaudeDir   string        // default ~/.claude
 	OpenCodeDir string        // OpenCode state dir with service.json (default ~/.local/state/opencode, "-" disables)
+	AgyDir      string        // Antigravity CLI state (default ~/.gemini/antigravity-cli, "-" disables)
+	SeatsDir    string        // transcripts of the swarm members on Codex and OpenCode, "" without
 	ProcDir     string        // default /proc
 	SleepAfter  time.Duration // idle longer than this => sleeping (default 15m)
 	ErrorFor    time.Duration // how long an error stays visible (default 30s)
@@ -97,6 +112,10 @@ type Options struct {
 }
 
 func (o *Options) defaults() {
+	if o.AgyDir == "" && o.ClaudeDir == "" {
+		home, _ := os.UserHomeDir()
+		o.AgyDir = filepath.Join(home, ".gemini", "antigravity-cli")
+	}
 	if o.CodexDir == "" && o.ClaudeDir == "" {
 		o.CodexDir = os.Getenv("CODEX_HOME")
 		if o.CodexDir == "" {
@@ -130,6 +149,12 @@ func (o *Options) defaults() {
 func (o Options) ClaudeHome() string {
 	o.defaults()
 	return o.ClaudeDir
+}
+
+// AgyHome is the Antigravity CLI directory in use.
+func (o Options) AgyHome() string {
+	o.defaults()
+	return o.AgyDir
 }
 
 // CodexHome is the Codex directory in use, "" when Codex is disabled.
@@ -213,6 +238,10 @@ func Scan(opts Options, now time.Time) (Snapshot, error) {
 	for _, sess := range opencodeSessions(opts, now) {
 		snap.Agents = append(snap.Agents, opencodeAgent(opts, sess, now))
 	}
+	for _, sess := range agySessions(opts) {
+		snap.Agents = append(snap.Agents, agyAgent(opts, sess, now))
+	}
+	linkParents(opts, snap.Agents)
 	sort.Slice(snap.Agents, func(i, j int) bool {
 		a, b := snap.Agents[i], snap.Agents[j]
 		if a.Project != b.Project {
@@ -264,6 +293,7 @@ func buildAgent(opts Options, sf sessionFile, now time.Time) Agent {
 	}
 	tr := readTranscript(opts, sf)
 	a.Brain = brainOf(tr.model)
+	a.Subs, a.SubsDone = subagents(transcriptPath(opts, sf), now)
 
 	switch sf.Status {
 	case "waiting":
@@ -301,7 +331,7 @@ func buildAgent(opts Options, sf sessionFile, now time.Time) Agent {
 		if !tr.limitResets.IsZero() {
 			until = tr.limitResets
 		}
-		if now.Before(until) {
+		if now.Before(until) && !otherAccount(accountSwitches(opts.ClaudeDir), tr.limitAt) {
 			a.Limited = true
 			if !tr.limitResets.IsZero() {
 				r := tr.limitResets

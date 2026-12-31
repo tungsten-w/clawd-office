@@ -19,6 +19,12 @@ func opencode(r rawAnim) rawAnim {
 	return robot(r, "aeb6bf", "14161b", "8dfc9b", "737d87", "3b414b")
 }
 
+// gemini is the terminal version of the round mascot of the web office
+// (gemini.js): the same robot in its colours.
+func gemini(r rawAnim) rawAnim {
+	return robot(r, "ff4145", "ffffff", "237fe6", "27c477", "ffcf28")
+}
+
 func robot(r rawAnim, shell string, parts ...string) rawAnim {
 	index := slices.Index(r.Palette, "d77757")
 	if index < 0 || len(r.Palette)+4 > len(paletteChars) {
@@ -105,7 +111,7 @@ func robot(r rawAnim, shell string, parts ...string) rawAnim {
 var moments sync.Map
 
 // variants are the other characters: each one redraws the source stickers.
-var variants = map[string]func(rawAnim) rawAnim{"codex": codex, "opencode": opencode, "deepseek": deepseekSmall}
+var variants = map[string]func(rawAnim) rawAnim{"codex": codex, "opencode": opencode, "deepseek": deepseekSmall, "gemini": gemini}
 
 // webVariants replace a variant in the browser, which can show more detail.
 var webVariants = map[string]func(rawAnim) rawAnim{"deepseek": deepseek}

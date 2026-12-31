@@ -58,5 +58,25 @@ function api(url, method, body) {
   return fetch(url, { method, headers: { 'X-Clawd-Token': token(), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(12e3) })
     .then((r) => { if (r.status === 401) askToken(token() ? 'Token refused.' : ''); return r; });
 }
+// Ends the session of an agent for good, and takes it out of its swarm. Gives
+// '' when done, else what to tell the user; null when they changed their mind.
+async function fireAgent(root, machine, sid, name, permanent) {
+  // A member of a swarm may also go back to its desk: the user chooses.
+  try {
+    const r = await api(root + 'office', 'GET'), key = machine + '/' + sid;
+    const w = r.ok && (await r.json()).swarms?.find((w) => w.auto && !w.closed && (w.members || {})[key]);
+    if (w) { manageStaff(w.name, null, '', key); return null; }
+  } catch (_) { /* asked below */ }
+  if (!confirm(`Fire ${name}?\n\nIt stops now, even in the middle of a task. You can call it back later, from Former agents.${permanent ? ' It is a permanent agent: its machine may start it again.' : ''}`)) return null;
+  try {
+    let r = await api(root + 'office/virer', 'POST', { cle: machine + '/' + sid });
+    if (!r.ok) return (await r.text()).trim();
+    if (!(await r.json()).session) return '';
+    r = await api(`${root}mesh/talk/${encodeURIComponent(machine)}/${encodeURIComponent(sid)}/fire`, 'POST');
+    const why = r.ok ? '' : (await r.text()).trim();
+    if (r.ok || /no such live session/.test(why)) return '';
+    return r.status === 404 && /page not found/.test(why) ? `clawd-office is too old on ${machine}. Run this there once: curl -fsS http://${location.hostname}:${location.protocol === 'https:' ? 7878 : location.port || 80}/get/install.sh | sh` : why;
+  } catch (_) { return 'The server is not answering.'; }
+}
 // How the server records what became of a proposal, in words for people.
 const STATUS = { 'adoptée': 'adopted', 'rejetée': 'rejected', 'remplacée': 'replaced' };

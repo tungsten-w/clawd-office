@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -116,29 +115,52 @@ type Service struct {
 	View   func() mesh.View
 	Notify func(id, machine, sid, text string) // types a notice in a session
 	Claude string                              // ~/.claude, where the transcripts of the members are
-	Launch func(swarm string) error            // starts the engine of a swarm, nil: cannot
-	Path   string                              // board.json, "" keeps it in memory
+	Seats  string                              // where the engine writes those of the members that are not Claude
+	Models func() []SeatModel                  // Codex and OpenCode here; nil: only Claude
+	// HasClaude: Claude Code is installed here; nil: yes.
+	HasClaude func() bool
+	Launch    func(swarm string) error // starts the engine of a swarm, nil: cannot
+	// Talk asks a /talk route of a machine, this one included (desk.go).
+	Talk func(machine, path string, body []byte) (code int, text string)
+	// To run swarms on the other machines (remote.go); Locate nil: only here.
+	Locate func(machine string) (addr string, self, ok bool)
+	Token  func() string // shared by all the machines
+	Base   string        // the address of this office, for their engines
+	Path   string        // board.json, "" keeps it in memory
+
+	moves moves // sessions on their way to another machine
 
 	now     func() time.Time
 	born    time.Time
 	mu      sync.Mutex
 	st      state
 	missing map[string]time.Time
-	waiting map[string]int   // asking right now: needs no notice
-	noticed map[string]bool  // told about messages it has not read yet
-	changed chan struct{}    // closed at each change
-	feeds   map[string]*feed // transcripts of the members, by session
+	waiting map[string]int                  // asking right now: needs no notice
+	noticed map[string]bool                 // told about messages it has not read yet
+	changed chan struct{}                   // closed at each change
+	feeds   map[string]*feed                // transcripts of the members, by session
+	engines map[string]map[string]*engineAt // of the swarms, by id then machine
+	shares  map[string]*share               // shared folders, by swarm id
+	pulls   map[string]*pull                // swarms of other machines, by id
+	onAir   map[string]onAir                // members that OnAir shows, by session
+
+	past       map[string]*archived // the archive, by id (archive.go)
+	unarchived string               // the last swarm it could not write, and why
 }
 
 // New loads the board.
 func New(view func() mesh.View, notify func(id, machine, sid, text string), path string) *Service {
-	s := &Service{View: view, Notify: notify, Path: path, now: time.Now, born: time.Now(), missing: map[string]time.Time{}, noticed: map[string]bool{}, waiting: map[string]int{}, changed: make(chan struct{})}
+	s := &Service{View: view, Notify: notify, Path: path, now: time.Now, born: time.Now(), missing: map[string]time.Time{}, noticed: map[string]bool{}, waiting: map[string]int{}, changed: make(chan struct{}), past: map[string]*archived{}}
 	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &s.st) != nil {
 		s.st = state{}
 		os.Rename(path, path+".bad")
 	}
 	if s.st.Works == nil {
 		s.st.Works = map[string]*Work{}
+	}
+	if path != "" {
+		s.loadArchive()
+		s.forget(s.now())
 	}
 	return s
 }
@@ -154,7 +176,7 @@ func (s *Service) save() error {
 			delete(s.st.Works, k)
 		}
 	}
-	s.st.Swarms = slices.DeleteFunc(s.st.Swarms, func(w *Swarm) bool { return !w.Closed.IsZero() && now.Sub(w.Closed) > keep })
+	s.forget(now)
 	close(s.changed)
 	s.changed = make(chan struct{})
 	if s.Path == "" {
@@ -173,6 +195,8 @@ func (s *Service) save() error {
 
 // Agent is a live session as the others see it.
 type Agent struct {
+	Provider     string `json:"provider,omitempty"`
+	limited      bool
 	Key          string            `json:"key"`
 	Name         string            `json:"name"`
 	Machine      string            `json:"machine"`
@@ -197,7 +221,8 @@ func (s *Service) agents() []Agent {
 			continue
 		}
 		for _, p := range w.Auto.Peers {
-			member[p.Key] = Agent{Key: p.Key, Name: p.Name, Machine: w.Auto.Machine, Project: w.Name, State: claudestate.Sleeping, sid: p.SID, swarm: w.Name, away: true}
+			machine, sid, _ := strings.Cut(p.Key, "/")
+			member[p.Key] = Agent{Provider: p.Provider, Key: p.Key, Name: p.Name, Machine: machine, Project: w.Name, State: claudestate.Sleeping, sid: sid, swarm: w.Name, away: true}
 		}
 	}
 	var out []Agent
@@ -215,11 +240,12 @@ func (s *Service) agents() []Agent {
 				n = a.Project
 			}
 			if p, ok := member[m.Name+"/"+a.SessionID]; ok {
+				p.Provider, p.appServerPID, p.limited = a.Provider, a.AppServerPID, a.Limited
 				p.State, p.pid, p.away, seenMember[p.Key] = a.State, a.PID, false, true
 				out = append(out, p)
 				continue
 			}
-			out = append(out, Agent{Key: m.Name + "/" + a.SessionID, Name: n, Machine: m.Name, Project: a.Project, State: a.State, Tool: a.Tool, File: a.File, pid: a.PID, appServerPID: a.AppServerPID, sid: a.SessionID})
+			out = append(out, Agent{Provider: a.Provider, limited: a.Limited, Key: m.Name + "/" + a.SessionID, Name: n, Machine: m.Name, Project: a.Project, State: a.State, Tool: a.Tool, File: a.File, pid: a.PID, appServerPID: a.AppServerPID, sid: a.SessionID})
 			seen[strings.ToLower(n)]++
 		}
 	}
@@ -230,7 +256,11 @@ func (s *Service) agents() []Agent {
 	}
 	for i, a := range out {
 		if a.swarm == "" && seen[strings.ToLower(a.Name)] > 1 {
-			out[i].Name = a.Name + "-" + a.sid[:min(4, len(a.sid))]
+			id := a.sid[:min(4, len(a.sid))]
+			if a.Provider == "codex" || a.Provider == "opencode" { // theirs all begin the same
+				id = a.sid[max(0, len(a.sid)-6):]
+			}
+			out[i].Name = a.Name + "-" + id
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -349,8 +379,76 @@ func (s *Service) swarm(name string) *Swarm {
 	return nil
 }
 
-// tend frees the tasks of the agents that left. s.mu is held.
+// follow keeps the board true to the agents that changed machine or name: a
+// session that moved keeps its id, but its key starts with the machine.
+func (s *Service) follow(list []Agent) (dirty bool) {
+	live, at := map[string]bool{}, map[string]string{}
+	for _, a := range list {
+		live[a.Key] = true
+		if _, twice := at[a.sid]; twice {
+			at[a.sid] = "" // on two machines: nobody knows which one goes on
+		} else {
+			at[a.sid] = a.Key
+		}
+	}
+	fix := func(key *string) {
+		if _, sid, _ := strings.Cut(*key, "/"); sid != "" && !live[*key] && at[sid] != "" {
+			*key, dirty = at[sid], true
+		}
+	}
+	for k, w := range s.st.Works {
+		if n := k; !live[k] {
+			if fix(&n); n != k {
+				delete(s.st.Works, k)
+				if s.st.Works[n] == nil {
+					s.st.Works[n] = w
+				}
+			}
+		}
+	}
+	for _, m := range s.st.Messages {
+		fix(&m.From)
+		fix(&m.To)
+		for i := range m.For {
+			fix(&m.For[i])
+		}
+		for i := range m.Read {
+			fix(&m.Read[i])
+		}
+	}
+	for _, w := range s.st.Swarms {
+		if w.Auto != nil || !w.Closed.IsZero() { // a launched one holds its members where they are
+			continue
+		}
+		fix(&w.Lead)
+		for _, t := range w.Tasks {
+			fix(&t.By)
+		}
+		for k, name := range w.Members {
+			if n := k; !live[k] {
+				if fix(&n); n != k {
+					delete(w.Members, k)
+					w.Members[n] = name
+				}
+			}
+		}
+		for _, a := range list { // the name to write to is the one of today
+			if old := w.Members[a.Key]; old == "" || old == a.Name || a.swarm != "" {
+				continue
+			}
+			w.Members[a.Key], dirty = a.Name, true
+		}
+		if n := w.Members[w.Lead]; n != "" && n != w.LeadName {
+			w.LeadName, dirty = n, true
+		}
+	}
+	return dirty
+}
+
+// tend follows the agents that moved, and frees the tasks of those that left.
+// s.mu is held.
 func (s *Service) tend(list []Agent) (dirty bool) {
+	dirty = s.follow(list)
 	now, live := s.now(), map[string]bool{}
 	for _, a := range list {
 		live[a.Key] = true

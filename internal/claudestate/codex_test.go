@@ -161,9 +161,14 @@ func TestCodexTerminalExit(t *testing.T) {
 	}
 	process("52", 124, 240) // same PID, new terminal
 	check(51)
-	write(filepath.Join(home, "shell_snapshots", fmt.Sprintf("%s.%d.sh", two, boot.Add(241*time.Second).UnixNano())), "")
+	write(filepath.Join(home, "shell_snapshots", fmt.Sprintf("%s.%d.sh", two, boot.Add(313*time.Second).UnixNano())), "")
 	check(51, 52)
+	process("53", 125, 2400) // resumed long after, it names its thread
 	must(t, os.Remove(filepath.Join(f.proc, "51", "stat")))
+	check(52)
+	write(filepath.Join(f.proc, "53", "cmdline"), "codex\x00resume\x00-C\x00/work\x00"+one+"\x00")
+	check(52, 53)
+	must(t, os.Remove(filepath.Join(f.proc, "53", "stat")))
 	check(52)
 	must(t, os.Remove(filepath.Join(f.proc, "52", "stat")))
 	check()

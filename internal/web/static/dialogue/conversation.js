@@ -192,7 +192,7 @@ function renderStep(s, live) {
   if (!more) return `<div class="step">${head}</div>${body}`;
   return `<details class="step" data-k="${esc(s.id)}"><summary>${head}</summary><div class="step-more">${more}</div></details>${body}`;
 }
-function renderConversation(msgs, live, who) {
+function renderConversation(msgs, live, who, me = 'You') {
   msgs = normalizeMsgs(msgs);
   const results = new Map();
   for (const m of msgs) if (m.role === 'result' && m.ref) results.set(m.ref, m);
@@ -231,7 +231,7 @@ function renderConversation(msgs, live, who) {
       const again = seenPrompts.has(txt); seenPrompts.add(txt);
       if (again && txt.length > 60) { out.push(`<div class="msg user again" title="${hhmm(m.time)}">⟳ ${esc(firstLine(txt, 60))} <span class="where">(same prompt, sent again)</span></div>`); return; }
       const long = txt.length > 400;
-      out.push(`<div class="msg user"><div class="who">You · ${hhmm(m.time)}</div>${long ? `<details><summary>${esc(firstLine(txt, 140))}</summary><div class="md">${miniMd(txt)}</div></details>` : `<div class="md">${miniMd(txt)}</div>`}</div>`);
+      out.push(`<div class="msg user"><div class="who">${esc(me)} · ${hhmm(m.time)}</div>${long ? `<details><summary>${esc(firstLine(txt, 140))}</summary><div class="md">${miniMd(txt)}</div></details>` : `<div class="md">${miniMd(txt)}</div>`}</div>`);
       return;
     }
     if (m.role === 'assistant') out.push(`<div class="msg assistant"><div class="who">${esc(who)} · ${hhmm(m.time)}</div><div class="md">${miniMd(m.text)}</div></div>`);

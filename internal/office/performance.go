@@ -47,7 +47,7 @@ func (w *Swarm) gains() []gain {
 			add(at, p.By, "plan", pointsPlan, p.ID, p.Text)
 		}
 		for k, v := range p.Votes {
-			if k == p.By {
+			if k == p.By || v.Proxy != "" {
 				continue
 			}
 			at := v.At
@@ -95,18 +95,22 @@ func (s *Service) performance(w *Swarm) map[string]any {
 		Machine string `json:"machine"`
 		Turns   int    `json:"turns"`
 		Running bool   `json:"running,omitempty"`
+		Resting bool   `json:"resting,omitempty"`
 		Doing   string `json:"doing,omitempty"`
-		Task    int    `json:"task,omitempty"` // the one it holds
+		Began   int64  `json:"began,omitempty"` // ms
+		Task    int    `json:"task,omitempty"`  // the one it holds
 		Left    bool   `json:"left,omitempty"`
 		Judge   *int   `json:"judge,omitempty"` // points given at the end
 	}
 	a, open := w.Auto, w.Closed.IsZero()
 	members := []member{}
 	for i, p := range slices.Concat(a.Peers, a.Former) {
-		machine, _, _ := strings.Cut(p.Key, "/")
-		m := member{Key: p.Key, Name: p.Name, Model: a.Model, Machine: machine, Turns: p.Turns, Left: i >= len(a.Peers)}
+		m := member{Key: p.Key, Name: p.Name, Model: strings.TrimSuffix(p.provider()+" · "+a.model(p), " · "), Machine: machineOf(p), Turns: p.Turns, Left: i >= len(a.Peers)}
 		if open && !m.Left {
-			m.Running, m.Doing = p.Running, p.Doing
+			m.Running, m.Resting, m.Doing = p.Running, p.Resting, p.Doing
+			if !p.Began.IsZero() {
+				m.Began = p.Began.UnixMilli()
+			}
 			for _, t := range w.Tasks {
 				if t.By == p.Key && t.Done.IsZero() {
 					m.Task = t.ID

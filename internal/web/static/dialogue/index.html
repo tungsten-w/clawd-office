@@ -4,57 +4,92 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#11121b">
-<title>Dialogue · clawd-office</title>
+<title>Messages · clawd-office</title>
+<link rel="manifest" href="/office.webmanifest">
+<link rel="apple-touch-icon" href="/office-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clawd Office">
+<script defer src="/install.js"></script>
 <script src="../theme.js"></script>
 <link rel="stylesheet" href="xterm/xterm.css">
 <link rel="stylesheet" href="dialogue.css">
 <link rel="stylesheet" href="../council.css">
 <link rel="stylesheet" href="../theme.css">
-<link rel="stylesheet" href="../pins.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 9' shape-rendering='crispEdges'%3E%3Crect x='2' width='11' height='7' fill='%23d77757'/%3E%3Crect y='3' width='15' height='2' fill='%23d77757'/%3E%3Crect x='5' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='11' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='3' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='5' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='9' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='11' y='7' width='1' height='2' fill='%23d77757'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../workspace.css">
+<link rel="stylesheet" href="../navigation.css">
+<link rel="stylesheet" href="../pins.css">
+<link rel="stylesheet" href="/workspace.css">
 </head>
-<body>
-<aside class="list" aria-label="Agents">
-  <header>
-    <nav class="modes" aria-label="Main">
-      <a href="../">Office</a>
-      <a href="./" aria-current="page">Dialogue</a>
-      <a href="../performance/">Performance</a>
-    </nav>
+<body class="workspace">
+<header class="workspace-nav">
+    <a class="brand" href="../"><svg aria-hidden="true" width="30" height="18" viewBox="0 0 15 9" shape-rendering="crispEdges"><path fill="#d77757" d="M2 0h11v3h2v2h-2v2h-1v2h-1V7h-1v2H9V7H6v2H5V7H4v2H3V7H2V5H0V3h2Z"/><path fill="#1a1a1a" d="M5 1h1v2H5Zm6 0h1v2h-1Z"/></svg><span>clawd-office</span></a>
+    <nav class="modes primary" aria-label="Main">
+    <a id="mode-live" href="../">Office</a>
+    <a id="mode-agents" href="#agents">Agents</a>
+    <a id="mode-dialogue" href="#" aria-current="page">Messages</a>
+    <a id="mode-swarms" href="#swarms">Swarms</a>
+    <a id="mode-usage" href="../usage/">Usage</a>
+  </nav>
     <span class="theme"></span>
     <span id="conn" class="conn" role="status">connecting…</span>
   </header>
-  <input id="search" type="search" placeholder="Search agents, machines, folders…" aria-label="Search for an agent" autocomplete="off">
-  <button id="new" class="new" type="button">＋ New session</button>
-  <a id="team-link" class="new team-link" href="#equipe">Team <small>Activity &amp; swarms</small></a>
+<aside class="list" aria-label="Conversations">
+  <div class="list-top"><input id="search" type="search" placeholder="Filter" aria-label="Filter the agents" autocomplete="off"><button id="new" type="button">New session</button></div>
+  <div class="list-links"><a href="#messages">Team messages</a><button id="acc-open" type="button">Claude accounts</button><button id="install" type="button" hidden>Install</button></div>
   <nav id="agents"></nav>
 </aside>
 <main class="chat">
-  <div id="empty" class="empty"><h1>Conversations</h1>
-    <p>Choose an agent to read messages or open its terminal.</p>
-    <button id="find-agent" type="button">Find an agent <kbd>Ctrl K</kbd></button></div>
+  <section id="directory" class="team" aria-label="Agents by project" hidden>
+    <div class="section-tools">
+      <a href="#agents">All agents</a><a href="#waiting">Waiting <b></b></a><a href="#errors">Errors <b></b></a>
+      <a id="former-open" href="#former">Former agents</a>
+      <a href="#equipe">Team activity</a>
+      <button id="add-agent" type="button">New session</button>
+      <input id="find-agent" type="search" aria-label="Search agents" placeholder="Search projects, machines and models">
+    </div>
+    <div class="team-body" id="directory-body"></div>
+  </section>
+  <div id="empty" class="home"><figure id="room" aria-hidden="true"><figcaption><span>clawd@office:~/</span><time id="room-time"></time></figcaption><div><img alt="" width="480" height="160"><img alt="" width="480" height="160"><canvas width="960" height="320"></canvas><div class="glitter"><i style="left:34.6%;top:13.1%;animation-delay:0s"></i><i style="left:39.2%;top:19.4%;animation-delay:0.9s"></i><i style="left:42.9%;top:11.9%;animation-delay:1.6s"></i><i style="left:49.2%;top:16.9%;animation-delay:0.4s"></i><i style="left:54.6%;top:20.6%;animation-delay:1.2s"></i><i style="left:56.7%;top:11.9%;animation-delay:1.9s"></i><i style="left:61.9%;top:18.8%;animation-delay:0.7s"></i><i style="left:67.1%;top:13.1%;animation-delay:1.4s"></i><i style="left:70.2%;top:20.0%;animation-delay:0.2s"></i></div><b class="lamp"></b><b class="caret"></b></div></figure><h1>Pick up where you left off</h1><div id="home-agents"></div></div>
+  <nav id="sw-tabs" class="sw-tabs" aria-label="Views of the swarm" hidden></nav>
+  <section id="recap" class="recap" aria-label="Recap of the swarms" hidden>
+    <header class="head"><button id="rc-back" class="back" aria-label="Back">‹</button><div class="who"><b id="rc-name"></b><span id="rc-sub"></span></div></header>
+    <div id="rc-tools" class="rc-tools" hidden><input id="rc-search" type="search" placeholder="Search names, goals, problems, solutions" aria-label="Search the history" autocomplete="off"><select id="rc-state" aria-label="State"><option value="">All states</option><option value="running">At work</option><option value="ended">End voted</option><option value="closed">Closed by its lead</option><option value="stopped">Stopped</option></select></div>
+    <div id="rc-body" class="team-body" tabindex="0"></div>
+  </section>
+  <section id="former" class="recap" aria-label="Former agents" hidden>
+    <header class="head"><button id="fm-back" class="back" aria-label="Back">‹</button><div class="who"><b id="fm-name"></b><span id="fm-sub"></span></div></header>
+    <div id="fm-tools" class="rc-tools"><input id="fm-search" type="search" placeholder="Search titles, folders, names" aria-label="Search the former agents" autocomplete="off"><select id="fm-state" aria-label="How they left"><option value="">All</option><option value="fired">Fired</option><option value="left">Closed</option></select></div>
+    <div id="fm-body" class="team-body" tabindex="0"></div>
+  </section>
   <section id="team" class="team" aria-label="Team" hidden>
-    <header class="head"><button id="team-back" class="back" aria-label="Back to the list">‹</button><div class="who"><b>Team</b><span>What the agents tell each other, and who does what</span></div></header>
+    <header class="head"><button id="team-back" class="back" aria-label="Back to the list">‹</button><div class="who"><b id="team-title">Team</b><span id="team-summary"></span></div></header>
+    <div id="swarm-tools" class="section-tools" hidden>
+      <button id="swarm-open" type="button" aria-haspopup="dialog">New swarm</button>
+      <a href="../performance/">Performance</a><a id="history-open" href="#history">History</a><a href="#equipe">Team activity</a><a href="#messages">Team messages</a>
+    </div>
     <div id="team-body" class="team-body" tabindex="0"></div>
     <form id="team-form" class="composer">
-      <select id="team-to" aria-label="Recipient"></select>
+      <select id="team-to" required aria-label="Recipient"><option value="" disabled selected>Choose recipient</option></select>
       <textarea id="team-text" rows="1" aria-label="Message to the team" placeholder="Write to the team" data-voice="the team"></textarea>
       <button type="button" class="mic" data-for="team-text" hidden aria-pressed="false" aria-label="Speak" title="Speak (click to start and stop, or hold)"></button>
-      <button type="submit">Send</button>
+      <button type="submit" id="team-send" disabled>Send</button>
     </form>
   </section>
   <section id="village" class="village" aria-label="Swarm" hidden></section>
   <section id="thread" hidden>
     <header class="head">
       <button id="back" class="back" aria-label="Back to the list">‹</button>
+      <div id="face" class="face"></div>
       <div class="who"><b id="name"></b><span><span id="origin"></span><span id="meta"></span></span></div>
       <button id="stop" class="stop" hidden title="Interrupt what it is doing (Esc)">Interrupt</button>
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="conv" aria-selected="true">Conversation</button>
         <button role="tab" data-tab="screen" aria-selected="false">Screen</button>
       </div>
+      <button id="move" class="stop go" type="button" hidden title="Go on with this conversation on another machine">Move to…</button>
+      <button id="fire" class="stop" hidden title="End this session, even if it is stuck">Fire</button>
     </header>
+    <div id="account" class="account" hidden></div>
     <div id="notice" class="notice" role="status" hidden></div>
     <div id="body" class="talk-body" tabindex="0" aria-label="Conversation"></div>
     <div id="term" class="term" hidden><div id="term-in"></div></div>
@@ -94,7 +129,7 @@
       <button type="submit">Send</button>
     </form>
     <div id="tools" class="tools">
-      <button id="attach" type="button" title="Attach an image or a file (or paste it, or drop it here)">＋ Attach</button>
+      <button id="attach" type="button" title="Attach an image or a file (or paste it, or drop it here)">Attach</button>
       <button id="slash" type="button" title="Commands and skills">/ Commands</button>
       <button id="mode" type="button" hidden title="What it can do without asking"></button>
       <button id="model" type="button" hidden title="Change model"></button>
@@ -113,39 +148,93 @@
     <button type="submit">Open</button>
   </div>
 </form>
-<form id="lancer" class="auth" role="dialog" aria-labelledby="l-t" hidden>
-  <div>
-    <h2 id="l-t">Launch a swarm</h2>
-    <p>Equal Claudes, no boss: you give the goal, not the solution. Each one writes its own way to reach it, they attack each other’s, vote on the best, build it, check the result and go round again.</p>
-    <div class="l-idea composer"><label>The goal<textarea id="l-goal" rows="4" required placeholder="Design a luxury air-conditioned house on an island…" data-voice="your goal"></textarea></label><button type="button" class="mic" data-for="l-goal" hidden aria-pressed="false" aria-label="Speak" title="Speak (click to start and stop, or hold)"></button></div>
-    <label>How will you know it is a success? (optional)<textarea id="l-criteria" rows="3" aria-describedby="l-criteria-help" placeholder="Under 26 °C in August&#10;Costs less than 300,000 €"></textarea></label>
-    <p id="l-criteria-help" class="t-dim">One criterion per line, 8 at most. The swarm judges everything by them and cannot change them. Left empty, it writes its own.</p>
-    <label>Short name<input id="l-name" required pattern="[\p{L}\p{N}][\p{L}\p{N}._\-]{0,39}" placeholder="villa" autocomplete="off" spellcheck="false"></label>
-    <div class="l-row">
-      <label>Agents<input id="l-count" type="number" min="2" max="60" value="4" required></label>
-      <label>At once<input id="l-once" type="number" min="1" max="6" value="2" required></label>
-      <label>Turns at most<input id="l-max" type="number" min="2" max="2000" value="120" required></label>
+<dialog id="roster" tabindex="-1" aria-labelledby="roster-title">
+  <form id="roster-form">
+    <header>
+      <h2 id="roster-title">New swarm</h2>
+      <a id="team-link" href="#equipe">Team &amp; activity</a>
+      <button type="button" id="roster-close" aria-label="Close">✕</button>
+    </header>
+    <div class="roster-body">
+      <div id="roster-settings" class="col" role="group" aria-label="Swarm settings">
+        <div class="l-idea composer"><label>The goal<textarea id="l-goal" rows="2" required placeholder="What should the swarm accomplish?" data-voice="your goal"></textarea></label><button type="button" class="mic" data-for="l-goal" hidden aria-pressed="false" aria-label="Speak" title="Speak (click to start and stop, or hold)"></button></div>
+        <div class="field"><div class="f-head"><label for="l-criteria">Success criteria (optional)</label><button type="button" class="tip" aria-expanded="false" aria-controls="l-criteria-help" aria-label="About the criteria">i</button></div>
+          <p id="l-criteria-help" class="tip-text" hidden>One criterion per line, 8 at most. The swarm judges everything by them and cannot change them. Left empty, it writes its own.</p>
+          <textarea id="l-criteria" rows="2" placeholder="Under 26 °C in August&#10;Costs less than 300,000 €"></textarea></div>
+        <div class="l-row">
+          <div id="l-place" class="field"><div class="f-head"><label for="l-machine">Machine</label><button type="button" class="tip" aria-expanded="false" aria-controls="l-machine-tip" aria-label="About the machine">i</button></div><select id="l-machine"></select></div>
+          <div class="field"><div class="f-head"><label for="l-name">Short name</label></div><input id="l-name" required pattern="[\p{L}\p{N}][\p{L}\p{N}._\-]{0,39}" placeholder="villa" autocomplete="off" spellcheck="false"></div>
+        </div>
+        <p id="l-machine-tip" class="tip-text" hidden>Where the swarm starts, with the folder you open at the end. Agents come from there unless you choose otherwise under Origins.</p>
+        <div id="l-machine-note" role="status"></div>
+        <div class="field"><div class="f-head"><label for="l-rights">Work permissions</label><button type="button" class="tip" aria-expanded="false" aria-controls="l-rights-note" aria-label="About the permissions">i</button></div>
+          <p id="l-rights-note" class="tip-text" hidden></p>
+          <select id="l-rights"><option value="auto">Auto mode, with a terminal</option><option value="fichiers">Files and web only, no commands</option></select></div>
+        <div class="l-row">
+          <div class="field"><div class="f-head"><label for="l-max">Turns at most</label><button type="button" class="tip" aria-expanded="false" aria-controls="l-note" aria-label="About the turns">i</button></div><input id="l-max" type="number" min="2" max="2000" value="120" required></div>
+          <div class="field"><div class="f-head"><label for="l-model">Judge</label></div><select id="l-model"><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></div>
+        </div>
+        <p id="l-note" class="tip-text" hidden></p>
+      </div>
+      <div class="col">
+      <section id="roster-existing" aria-labelledby="roster-existing-t">
+        <div class="s-head"><h3 id="roster-existing-t">Sessions already open</h3><button type="button" class="tip" aria-expanded="false" aria-controls="roster-existing-tip" aria-label="About the sessions already open">i</button><span id="roster-total" aria-live="polite"></span></div>
+        <p id="roster-existing-tip" class="tip-text" hidden>Tap a session to put it in the swarm. It keeps its memory, its model and its permissions, and needs access to the shared folder. The coordinator frames the goal; everyone votes on the plan.</p>
+        <div id="roster-groups"></div>
+        <div id="roster-lead-field" class="field" hidden><label for="roster-lead">Coordinator</label><select id="roster-lead"></select></div>
+      </section>
+      <section id="roster-new" aria-labelledby="roster-new-t">
+        <div class="s-head"><h3 id="roster-new-t">New agents</h3><button type="button" id="roster-refresh" class="quiet">↻ Refresh</button></div>
+        <div id="l-seats" class="rows"></div>
+        <input id="l-count" type="hidden">
+      </section>
+      <section id="l-origins" aria-labelledby="l-origins-t">
+        <div class="s-head"><h3><button type="button" class="fold" id="l-origins-t" aria-expanded="false" aria-controls="l-origins-body">Origins</button></h3><button type="button" class="tip" aria-expanded="false" aria-controls="l-origins-tip" aria-label="About the origin of the agents">i</button><span id="l-tally" aria-live="polite"></span></div>
+        <p id="l-origins-tip" class="tip-text" hidden>Tap an agent to choose its machine. It works there, with the accounts and models of that machine. The shared folder is copied between the machines within seconds.</p>
+        <div id="l-origins-body" class="fold-body" hidden>
+        <div id="l-cards"></div>
+        <div class="o-acts"><button type="button" id="l-spread" class="quiet">Spread out</button><button type="button" id="l-gather" class="quiet"></button></div>
+        <details id="l-late" hidden><summary></summary><div></div></details>
+        </div>
+      </section>
+      </div>
     </div>
-    <label>Model<select id="l-model"><option value="sonnet">Sonnet (balanced)</option><option value="haiku">Haiku (cheapest)</option><option value="opus">Opus (most expensive)</option></select></label>
-    <label>Rights, the same for all<select id="l-rights"><option value="fichiers">Their folder and the web, no commands</option><option value="auto">Auto mode: commands too, with Claude Code's own checks</option></select></label>
-    <p id="l-note" class="t-dim"></p>
-    <span id="l-err" class="bad" role="alert"></span>
-    <button type="submit" id="l-go">Launch</button>
-    <button type="button" id="l-no" class="plain">Cancel</button>
-  </div>
-</form>
+    <footer><div><strong id="swarm-size" aria-live="polite"></strong><span id="roster-error" role="alert"></span><p id="l-breakdown" aria-live="polite"></p></div><button id="roster-go" disabled>Start swarm</button></footer>
+  </form>
+</dialog>
 <form id="nouveau" class="auth" role="dialog" aria-labelledby="new-t" hidden>
   <div>
     <h2 id="new-t">New session</h2>
     <label>Machine<select id="new-machine"></select></label>
-    <label>Folder<input id="new-dir" list="new-dirs" required placeholder="~/project" autocomplete="off" spellcheck="false"><datalist id="new-dirs"></datalist></label>
-    <label>First request (optional)<textarea id="new-prompt" rows="3"></textarea></label>
+    <div id="new-agents" role="radiogroup" aria-label="Agent"></div>
+    <div id="new-models" role="radiogroup" aria-label="Model" hidden></div>
+    <label>Folder<input id="new-dir" required placeholder="~/project" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <div id="new-list" aria-label="Folders"></div>
+    <label><span id="new-first">First request (optional)</span><textarea id="new-prompt" rows="3"></textarea></label>
+    <p id="new-note" hidden></p>
     <div id="new-wait"></div>
     <span id="new-err" class="bad" role="alert"></span>
     <button type="submit" id="new-go">Start Claude Code</button>
     <button type="button" id="new-no" class="plain">Cancel</button>
   </div>
 </form>
+<div id="accounts" class="auth" role="dialog" aria-modal="true" aria-labelledby="acc-t" hidden>
+  <div>
+    <h2 id="acc-t">Claude accounts</h2>
+    <p>Each machine uses one account at a time. A switch changes it for <b>all</b> the Claude sessions of that machine, without a new login. Codex and OpenCode are not concerned.</p>
+    <div id="acc-list"></div>
+    <button id="acc-no" type="button" class="plain">Close</button>
+  </div>
+</div>
+<div id="acc-sure" class="auth" role="alertdialog" aria-modal="true" aria-labelledby="sure-t" aria-describedby="sure-p" hidden>
+  <div>
+    <h2 id="sure-t"></h2>
+    <p id="sure-p"></p>
+    <ul id="sure-who"></ul>
+    <button id="sure-go" type="button"></button>
+    <button id="sure-no" type="button" class="plain">Cancel</button>
+  </div>
+</div>
 <div id="toast" class="toast" role="status" hidden></div>
 <div id="https" class="auth" role="dialog" aria-labelledby="https-t" hidden>
   <div>
@@ -156,7 +245,8 @@
   </div>
 </div>
 <script src="../machines.js"></script>
-<script src="../deepseek-art.js"></script>
+<script src="../deepseek.js"></script>
+<script src="../gemini.js"></script>
 <script src="../qwen.js"></script>
 <script src="../go-chibis.js"></script>
 <script src="../pixels.js"></script>
@@ -164,12 +254,23 @@
 <script src="../base.js"></script>
 <script src="../council.js"></script>
 <script src="../emotions.js"></script>
+<script src="avatar.js"></script>
+<script src="titles.js"></script>
+<script src="tree.js"></script>
+<script src="directory.js"></script>
 <script src="dialogue.js"></script>
+<script src="room.js"></script>
 <script src="terminal.js"></script>
 <script src="compose.js"></script>
+<script src="move.js"></script>
+<script src="accounts.js"></script>
 <script src="team.js"></script>
+<script src="recap.js"></script>
+<script src="former.js"></script>
+<script src="roster.js"></script>
 <script src="voice.js"></script>
 <script src="tape.js"></script>
 <script src="../pins.js"></script>
+<script src="../palette.js"></script>
 </body>
 </html>

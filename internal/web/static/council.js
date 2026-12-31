@@ -12,13 +12,15 @@ const MOVES = { refute: ['🛡️', 'Refutes', '#e0a458'], contre: ['↪️', 'C
 for (const [k, [, label, color]] of Object.entries(MOVES)) TONES[k] = [label, color];
 const ENDS = { ouverte: 'waiting for an answer', repliquee: 'waiting for an answer', repondue: 'answered', concedee: 'conceded', retiree: 'withdrawn', maintenue: 'still contested', sans_reponse: 'left unanswered', hors_temps: 'out of time' };
 const CHECKS = { atteint: ['✓', 'Met'], partiel: ['◐', 'Partly'], non: ['✗', 'Not met'] };
+// Why the clerk voted for a member (internal/office/proxy.go).
+const PROXY = { limit: 'at its usage limit', busy: 'in a long task', silent: 'did not answer', offline: 'on a machine that does not answer' };
 const PHASES = { goal: ['Goal', 'framing the goal'], seal: ['Tracks', 'sealed tracks'], debate: ['Debate', 'they debate'], vote: ['Vote', 'voting'], work: ['Work', 'at work'], review: ['Review', 'goal reached?'], done: ['Done', 'finished'] };
 const vgFair = (e) => e.position === 'concede' || e.position === 'accepte'; // changing one's mind, with what it changes
 const vgCalm = matchMedia('(prefers-reduced-motion: reduce)');
 const vg = { name: '', office: false, set: null, stream: null, etat: null, events: [], ids: new Set(), at: 0, S: null, bots: new Map(), bits: [], leavers: [], hues: new Map(), gone: new Set(), bubbles: new Map(), play: true, live: true, speed: 1, until: 0, pick: '', dirty: true, raf: 0 };
 
 // ─── what is known at a moment of the story ─────────────────────────────
-const vgFresh = () => ({ who: new Map(), props: new Map(), tasks: new Map(), count: 0, rel: new Map(), log: [], closed: null, t: 0, frame: null, tracks: new Map(), opened: false, backs: new Map(), duels: new Map(), minds: [], flip: '', fired: new Map(), hired: new Set(), dents: new Map(), points: null, judged: '' });
+const vgFresh = () => ({ who: new Map(), props: new Map(), tasks: new Map(), count: 0, rel: new Map(), log: [], closed: null, t: 0, frame: null, tracks: new Map(), opened: false, backs: new Map(), duels: new Map(), minds: [], flip: '', fired: new Map(), desk: new Set(), hired: new Set(), dents: new Map(), points: null, judged: '' });
 const vgDent = (S, name) => S.dents.set(name, (S.dents.get(name) || 0) + 1); // a blow on the table
 const vgStaffed = (e) => e.k === 'vire' || e.k === 'embauche';
 // The entry of a duel. One born from a vote has no attack of its own: the
@@ -51,7 +53,9 @@ function vgApply(S, e) {
     case 'reveil': m.turns++; m.act = null; break;
     case 'reflechit': m.brain = e.t; if (e.x) { m.thoughts.push({ t: e.t, text: e.x, deep: true }); log('🧠', e.x); } break;
     case 'embauche': S.hired.add(e.q); m.awake = false; S.log.push({ t: e.t, who: e.q, icon: '👋', text: 'is hired' }); break;
-    case 'vire': S.fired.set(e.q, e.o ? e.t : 0); m.awake = false; m.act = null; S.log.push({ t: e.t, who: e.q, icon: '📦', text: 'is fired, and goes home in tears', tone: 'objection' }); break;
+    case 'vire': S.fired.set(e.q, e.o ? e.t : 0); m.awake = false; m.act = null;
+      if (e.bureau) { S.desk.add(e.q); S.log.push({ t: e.t, who: e.q, icon: '🪑', text: 'goes back to its desk, and forgets nothing' }); break; }
+      S.log.push({ t: e.t, who: e.q, icon: '📦', text: 'is fired, and goes home in tears', tone: 'objection' }); break;
     case 'pense': m.thoughts.push({ t: e.t, text: e.x, mood: e.ton }); if (e.ton) m.mood = e.ton; if (e.ton === 'agace' || e.ton === 'furieux') vgDent(S, e.q); log('💭', e.x); break;
     case 'note': m.notes.push({ t: e.t, text: e.x }); log('📝', e.x); m.act = null; m.awake = false; break;
     case 'outil': m.act = { kind: e.ton, text: e.x, t: e.t }; m.acts.push(m.act); break;
@@ -77,8 +81,8 @@ function vgApply(S, e) {
       const p = S.props.get(e.n); m.act = null; if (!p) break;
       S.flip = e.o && p.votes.get(e.q)?.yes === false ? e.q : ''; // against, then for
       if (!e.o) p.against.set(e.q, e.x || ''); else if (p.track) S.backs.set(e.q, p.track);
-      p.votes.set(e.q, { yes: !!e.o, why: e.x }); if (!e.o && e.x) vgDent(S, e.q); vgRel(S, e.q, p.by, !!e.o);
-      m.votes.push({ n: e.n, yes: !!e.o, why: e.x }); log(e.o ? '✅' : '❌', `votes ${e.o ? 'for' : 'against'} proposal ${e.n}${e.x ? ': ' + e.x : ''}`, e.o ? '' : 'objection'); break;
+      p.votes.set(e.q, { yes: !!e.o, why: e.x, proxy: e.procuration }); if (!e.o && e.x) vgDent(S, e.q); vgRel(S, e.q, p.by, !!e.o);
+      m.votes.push({ n: e.n, yes: !!e.o, why: e.x, proxy: e.procuration }); log(e.o ? '✅' : '❌', `${e.procuration ? `cannot vote (${PROXY[e.procuration] || e.procuration}); the clerk votes` : 'votes'} ${e.o ? 'for' : 'against'} proposal ${e.n}${e.x ? ': ' + e.x : ''}`, e.o ? '' : 'objection'); break;
     }
     case 'issue': { const p = S.props.get(e.n); if (!p) break; p.status = e.x; if (e.o && !p.end) S.count += p.tasks.length; S.log.push({ t: e.t, who: '', icon: '⚖️', text: `Proposal ${e.n} ${STATUS[e.x] || e.x}` }); break; }
     case 'prend': m.act = null; S.tasks.set(e.n, { by: e.q, text: e.x }); log('🔨', 'takes task ' + e.n + ': ' + e.x); break;
@@ -116,7 +120,7 @@ function showCouncil(name) {
   if (name === vg.name) return;
   document.querySelector('.vg-main').classList.remove('picked');
   vg.stream?.close(); cancelAnimationFrame(vg.raf); clearTimeout(vg.wait);
-  Object.assign(vg, { name, stream: null, etat: null, events: [], ids: new Set(), at: 0, S: vgFresh(), bots: new Map(), bits: [], leavers: [], hues: new Map(), gone: new Set(), play: true, live: true, until: 0, pick: '', dirty: true, votes: 0, unfold: new Set(), speaker: '', duel: null, first: true, started: false, stamp: null });
+  Object.assign(vg, { name, stream: null, etat: null, events: [], ids: new Set(), at: 0, S: vgFresh(), bots: new Map(), bits: [], leavers: [], chairs: null, hues: new Map(), gone: new Set(), play: true, live: true, until: 0, pick: '', dirty: true, votes: 0, unfold: new Set(), speaker: '', duel: null, first: true, started: false, stamp: null });
   if (vg.office) document.querySelector('.council .vg-time').hidden = true;
   $('vg-staff').hidden = $('vg-vote').hidden = $('vg-pause').hidden = $('vg-stop').hidden = true;
   vgWipe(); vgClear(); $('vg-side').innerHTML = ''; $('vg-side').dataset.html = ''; $('vg-again').hidden = true;
@@ -131,8 +135,16 @@ function showCouncil(name) {
 function vgHear(ev, d) {
   vg.dirty = true;
   if (ev === 'etat') {
-    vg.etat = d; vg.gone = new Set((d.anciens || []).filter((m) => m.vire).map((m) => d.machine + '/' + m.sid));
-    if (vg.first) vgPeople(); // then the events say who comes and goes
+    vg.etat = d; vg.gone = new Set((d.anciens || []).filter((m) => m.vire && !m.bureau).map((m) => (m.machine || d.machine) + '/' + m.sid));
+    if (vg.first) vgPeople();
+    else {
+      // The hiring event can arrive between two roster snapshots.
+      const late = d.membres.filter(m => m.embauche && vg.S.hired.has(m.nom) && !vg.bots.has(m.nom) && !vg.S.fired.has(m.nom));
+      if (late.length) {
+        vgPeople();
+        for (const m of late) vgWelcome(m.nom);
+      }
+    }
     return;
   }
   if (ev !== 'suite') return;
@@ -154,6 +166,7 @@ function vgSeek(i) {
   if (vg.etat) { const had = new Set(vg.bots.values()); vgPeople(); for (const b of vg.bots.values()) if (!had.has(b)) b.arrival = null; }
   for (const b of vg.bots.values()) {
     vgWho(vg.S, b.name);
+    b.joining = false; b.welcome = 0;
     b.sign = b.feel = b.slam = b.trip = null; b.scroll = b.mad = b.joy = b.bye = b.hurt = 0; b.seat = b.goal;
     if (b.arrival != null) continue;
     [b.x, b.y] = b.seat;
@@ -175,6 +188,7 @@ function vgStep(now) {
   }
   if (vg.at === vg.events.length) {
     vg.live = true;
+    if (vgOver() && now >= vg.until) vgGoHome(); // closed without a last event
     if (vg.S.closed && now >= vg.until) {
       vg.play = false; vg.dirty = true;
       vg.speaker = ''; vg.duel = null; vgClear();
@@ -194,6 +208,7 @@ function vgRoom(w, h) {
   const inset = vg.office ? 16 : 0, floor = h - inset;
   vg.set = { w, h, x: w / 2, y: inset + floor * (vg.office ? 0.61 : 0.6), rx: Math.min(w / 2 - 38, floor * 1.15), ry: floor * (vg.office ? 0.185 : 0.2) }; vg.bg = null;
   if (vg.office) vg.set.emptySeats = Array.from({ length: 8 }, (_, i) => vgSeat(i, 8));
+  vg.chairs = null;
   for (const b of vg.bots.values()) { b.seat = b.goal = vgSeat(b.i, vg.bots.size); b.arrival = b.trip = null; b.x = b.seat[0]; b.y = b.seat[1]; }
 }
 // A big team sits closer: chairs, people and laptops shrink together.
@@ -210,10 +225,14 @@ function vgSeat(i, n) { // evenly along the edge, not by angle: an oval would cr
   const goal = len[360] * ((i / n + 0.75 + (n % 2 ? 0 : 0.5 / n)) % 1); let k = 0; while (len[k + 1] < goal) k++;
   const p = at(k * Math.PI / 180); return [x + p[0], y + p[1] + 5];
 }
+// The council room is only for a swarm at work: once it is over, nobody stays.
+const vgOver = () => vg.office && !!(vg.S.closed || vg.etat?.fini && (vg.first || vg.at === vg.events.length));
+// The model of a member, as short as its tag needs.
+const vgSeatModel = (m) => (ROBOTS[m.look]?.deco && ROBOTS[m.look].name) || String(m.modele || '').split(/ · |\//).pop().replace(/[-:]free$/, '');
 function vgPeople() {
   // Who sits there at this moment of the story: a member fired later is
   // still here, one hired later is not yet.
-  const S = vg.S, here = vg.first ? vg.etat.membres : [...vg.etat.membres, ...(vg.etat.anciens || []).filter((m) => m.vire && !S.fired.has(m.nom))].filter((m) => (!m.embauche || S.hired.has(m.nom)) && !S.fired.has(m.nom)); // the judge fires members still on the list
+  const S = vg.S, here = vgOver() ? [] : vg.first ? vg.etat.membres : [...vg.etat.membres, ...(vg.etat.anciens || []).filter((m) => m.vire && !S.fired.has(m.nom))].filter((m) => (!m.embauche || S.hired.has(m.nom)) && !S.fired.has(m.nom)); // the judge fires members still on the list
   if (here.length === vg.bots.size && here.every((m) => vg.bots.has(m.nom))) return;
   const l = [...[...vg.bots.keys()].map((k) => here.find((m) => m.nom === k)).filter(Boolean), ...here.filter((m) => !vg.bots.has(m.nom))]; // nobody changes place
   vgWipe();
@@ -233,7 +252,7 @@ function vgPeople() {
     }
     vgWho(vg.S, m.nom);
     if (!vg.hues.has(m.nom)) vg.hues.set(m.nom, vgHue(vg.hues.size));
-    vg.bots.set(m.nom, { name: m.nom, key: vg.etat.machine + '/' + m.sid, i, color: vg.hues.get(m.nom), seat, goal: seat, x: seat[0], y: seat[1], mad: 0, joy: 0, sign: null });
+    vg.bots.set(m.nom, { name: m.nom, key: (m.machine || vg.etat.machine) + '/' + m.sid, i, color: vg.hues.get(m.nom), look: m.look || '', model: vgSeatModel(m), seat, goal: seat, x: seat[0], y: seat[1], mad: 0, joy: 0, sign: null });
   });
 }
 // At the end of the story the server knows better who is in a turn.
@@ -241,6 +260,13 @@ const vgAwake = (m) => (vg.live && vg.at === vg.events.length ? !!vg.etat?.membr
 
 // ─── one event on stage; returns how long it holds the others (ms) ──────
 const vgRead = (s, min = 1500) => Math.max(min, Math.min(7000, 900 + String(s || '').length * 26));
+function vgWelcome(name) {
+  const b = vg.bots.get(name);
+  if (!b) return;
+  b.wait = 0;
+  b.joining = true;
+  vgBubble(b, 'small', '👋 Hired!', 4000);
+}
 function vgAct(e) {
   const b = vg.bots.get(e.q), quick = 1 / vg.pace;
   if (e.q && !b && e.k !== 'embauche') return 0; // Former members remain in the history.
@@ -249,8 +275,8 @@ function vgAct(e) {
     case 'reflechit': if (!e.x) return 120; vgBubble(b, 'think', '🧠 ' + e.x, vgRead(e.x, 2600) * quick * 1.3); return 900;
     case 'outil': return e.ton === 'ecoute' ? 60 : 350;
     case 'pense': vgFeel(b, e.ton); vgBubble(b, 'think', (MOODS[e.ton] || '💭') + ' ' + e.x, vgRead(e.x, 2600) * quick * 1.3); return e.ton === 'furieux' ? 4200 : e.ton === 'agace' ? 2200 : 1300;
-    case 'vire': { vgPeople(); const L = vgFire(b); vgBubble(L, 'say', pick(['😭 Fired?! But I have a family…', '😭 I gave everything for this team…', '😭 What will I tell the children?']), 5000, 'info', 1500); return 2600; }
-    case 'embauche': { vgPeople(); const x = vg.bots.get(e.q); if (x) { x.wait = 0; x.joy = 2.5; vgBubble(x, 'small', '👋 Hired!', 4000); } return 900; }
+    case 'vire': { vgPeople(); if (e.bureau) { vgBubble(vgToDesk(b), 'say', '🪑 Back to my desk. I remember everything!', 2900, 'info', 450); return 2000; } const L = vgFire(b); vgBubble(L, 'say', pick(['😭 Fired?! But I have a family…', '😭 I gave everything for this team…', '😭 What will I tell the children?']), 2900, 'info', 450); return 2600; }
+    case 'embauche': vgPeople(); vgWelcome(e.q); return 900;
     case 'dit': {
       const ms = vgRead(e.x);
       if (!b) { vgBubble(null, 'you', 'You: ' + e.x, ms * quick); return ms * 0.8; }
@@ -294,7 +320,7 @@ function vgAct(e) {
       for (const n of e.notes || []) { const x = vg.bots.get(n.name); if (!x) continue; vgBubble(x, 'small', `${n.fate === 'promoted' ? '⭐ ' : ''}${n.points} pts`, 6000 * quick); if (n.fate === 'promoted') x.joy = 6; }
       vgConfetti(vg.set.x, vg.set.y - 30, 70); return 5000;
     }
-    case 'ferme': if (e.o) { for (const x of vg.bots.values()) x.joy = 9; for (let i = 0; i < 7; i++) vg.bits.push({ kind: 'rocket', x: rnd(vg.set.w * 0.2, vg.set.w * 0.8), y: vg.set.y, y1: rnd(8, 40), t: -i * 0.55, d: 0.8, c: vgHue(i * 3) }); } return 6000;
+    case 'ferme': if (vg.office) vgGoHome(); if (e.o) { for (const x of vg.bots.values()) x.joy = 9; for (let i = 0; i < 7; i++) vg.bits.push({ kind: 'rocket', x: rnd(vg.set.w * 0.2, vg.set.w * 0.8), y: vg.set.y, y1: rnd(8, 40), t: -i * 0.55, d: 0.8, c: vgHue(i * 3) }); } return 6000;
   }
   return 0;
 }
@@ -341,8 +367,9 @@ function vgCut(a, b, word, fair) {
   return hold;
 }
 function vgFace(b, o) {
-  const c = document.createElement('canvas'); c.width = 40; c.height = 30;
-  const g = c.getContext('2d'); g.scale(2, 2); drawClawd(g, 10, 13, { noShadow: true, boss: false, tie: b.color, t: 1, ...o });
+  const tall = b.look === 'codex' || isChibi(b.look) || Qwen.is(b.look); // twice as high as a Clawd
+  const c = document.createElement('canvas'); c.width = tall ? 50 : 40; c.height = tall ? 48 : 30;
+  const g = c.getContext('2d'); g.scale(2, 2); drawClawd(g, tall ? 12 : 10, tall ? 23 : 13, { look: b.look, noShadow: true, boss: false, tie: b.color, t: 1, ...o });
   return c;
 }
 function vgHearts(b) { for (let i = 0; i < 4; i++) vg.bits.push({ kind: 'heart', x: b.x + rnd(-6, 6), y: b.y - 12, t: -i * 0.15, d: 1.2 }); }
@@ -532,7 +559,7 @@ function vgBot(g, b, t, now) {
   const beat = pose === 'type' ? vgStroke(b, t) : null;
   const big = !act || calm ? 1 : b.trip ? 1.3 : 1.5; // strong feelings come forward, out of the armchair
   if (big > 1) { g.save(); g.translate(x, Math.round(b.y)); g.scale(big, big); g.translate(-x, -Math.round(b.y)); }
-  const bb = act || hurt || bye ? drawClawd(g, b.x + (act?.dx || 0) + (hurt ? rnd(-2, 2) : 0), b.y - up, { boss: false, t: t + b.i, seed: b.i * 0.7, tie: b.color, pose: bye ? 'wave' : 'shake', ...act, ...(hurt ? { eyes: 'x' } : {}) }) : drawClawd(g, b.x, b.y - up, { pose, t: beat == null ? t + b.i : beat / 8, seed: b.i * 0.7, face: star?.x != null ? Math.sign(star.x - b.x) : Math.sign(Math.round((vg.set.x - b.x) / 40)), boss: false, tie: b.color, tint: mad ? '#cf4f38' : undefined, panic: mad, eyes: says.some((k) => !k.bot) ? 'up' : front && !stand && !awake ? 'closed' : undefined });
+  const bb = act || hurt || bye ? drawClawd(g, b.x + (act?.dx || 0) + (hurt ? rnd(-2, 2) : 0), b.y - up, { look: b.look, boss: false, t: t + b.i, seed: b.i * 0.7, tie: b.color, pose: bye ? 'wave' : 'shake', ...act, ...(hurt ? { eyes: 'x' } : {}) }) : drawClawd(g, b.x, b.y - up, { look: b.look, pose, t: beat == null ? t + b.i : beat / 8, seed: b.i * 0.7, face: star?.x != null ? Math.sign(star.x - b.x) : Math.sign(Math.round((vg.set.x - b.x) / 40)), boss: false, tie: b.color, tint: mad ? '#cf4f38' : undefined, panic: mad, eyes: says.some((k) => !k.bot) ? 'up' : front && !stand && !awake ? 'closed' : undefined });
   if (beat != null) vgKeyboard(g, x, Math.round(b.y), beat);
   const mood = b.feel?.mood || (!S.closed && !stand && !b.trip && (t + b.i * 1.7) % 12 < 4 ? m.mood : ''); // it comes back now and then
   if (hurt) for (let i = 0; i < 3; i++) { const a = t * 9 + i * 2.1; rect(g, x + Math.cos(a) * 9, bb.y - 3 + Math.sin(a) * 3, 2, 2, '#ffd24a'); }
@@ -555,6 +582,11 @@ function vgBot(g, b, t, now) {
   g.restore();
   const l = vg.pick === b.name || vg.hover === b.name || stand; g.globalAlpha = l ? 1 : 0.85;
   if (crowd > 0.9 || l || b.trip) nameTag(g, b.x, Math.round(b.y) + (front ? 5 : (-29 - up) * crowd - (crowd < 1 ? 3 : 0)), b.name, b.color); // no room for sixty names
+  if (b.model && (crowd > 0.9 || l || b.trip)) { const w = textW(b.model) + 4, y = Math.round(b.y) + (front ? 13 : Math.round((-29 - up) * crowd) - (crowd < 1 ? 11 : 8)), X = Math.round(b.x - w / 2); rect(g, X, y, w, 7, '#12131c'); text(g, b.model, X + 2, y + 1, '#8dfc9b'); }
+  if (!S.closed && (crowd > 0.9 || l || b.trip) && vg.etat.membres.some((p) => p.nom === b.name && p.repos)) { // at its usage limit: above the model, or above the chair in the front row
+    const w = textW(LIMITED.label) + 4, y = Math.round(b.y) + (front ? -36 : Math.round((-29 - up) * crowd) - (crowd < 1 ? 19 : 16)), X = Math.round(b.x - w / 2);
+    rect(g, X, y, w, 7, '#12131c'); text(g, LIMITED.label, X + 2, y + 1, LIMITED.color);
+  }
   g.globalAlpha = 1;
   if (vg.pick === b.name) { rect(g, x - 9, b.y - 14, 1, 15, '#fff'); rect(g, x + 9, b.y - 14, 1, 15, '#fff'); }
 }
@@ -583,7 +615,12 @@ function vgFrame(now) {
   if (document.hidden || now - (vg.last || 0) < 30) return;
   const dt = Math.min(0.1, (now - (vg.last || now)) / 1000), t = now / 1000; vg.last = now;
   if (vg.etat) vgStep(now);
-  for (const b of vg.bots.values()) { b.mad = Math.max(0, b.mad - dt); b.joy = Math.max(0, b.joy - dt); }
+  for (const b of vg.bots.values()) {
+    if (b.joining && (!vg.office || b.arrival === null)) {
+      b.joining = false; b.welcome = t + 2.5; b.joy = 2.5;
+    }
+    b.mad = Math.max(0, b.mad - dt); b.joy = Math.max(0, b.joy - dt);
+  }
   if (vg.set) vgFeelTick(dt, now, t);
   const stage = $('vg-stage'), W = stage.clientWidth, H = stage.clientHeight, cv = $('vg-canvas');
   if (vg.office && vg.set) {
@@ -600,7 +637,7 @@ function vgFrame(now) {
     vgScreen(g, t); if (now < vg.quake && !vgCalm.matches) g.translate(0, Math.floor(t * 30) % 2);
     const l = [...vg.bots.values(), ...vg.leavers].sort((a, b) => a.y - b.y), back = l.filter((b) => b.y <= vg.set.y + 5), show = (b) => (vg.leavers.includes(b) ? vgDrawLeaver(g, b, t) : vgBot(g, b, t, now));
     for (const b of back) show(b); vgTable(g, t); for (const b of l) if (!back.includes(b)) show(b);
-    vgSlamArms(g); vgBolt(g, t); vgBits(g, dt);
+    vgSlamArms(g); vgBolt(g, t); vgBits(g, dt); vgStaffMarkers(g, t);
     vg.view = { ox: 0, oy: 0, k: s }; vgBubbles(now, W, H, (x, y) => [ox + x * s, oy + y * s]);
   }
   if (vg.stamp && now > vg.stamp.until) { vg.stamp = null; vg.dirty = true; }
@@ -610,11 +647,17 @@ function vgFrame(now) {
 // ─── the panels ─────────────────────────────────────────────────────────
 const vgHour = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const vgDot = (name) => `<i class="vg-dot" style="background:${vg.hues.get(name) || '#d77757'}"></i>`;
-const vgName = (name) => `<button type="button" class="vg-who" data-who="${esc(name)}">${vgDot(name)}${esc(name)}</button>`;
+const vgName = (name) => `<button type="button" class="vg-who" data-who="${esc(name)}">${vgDot(name)}${esc(name)}${vgFrom(name)}</button>`;
+// The element of its machine, when the swarm is on several.
+function vgFrom(name) {
+  if (!(vg.etat?.machines?.length > 1)) return '';
+  const m = [...vg.etat.membres, ...(vg.etat.anciens || [])].find((x) => x.nom === name)?.machine;
+  return m ? ` <span class="vg-el" style="--c:${colorOf(m)}" title="${esc(m)}">${esc(element(m).symbol)}</span>` : '';
+}
 function vgPanels() {
   const e = vg.etat, S = vg.S, head = vg.at < vg.events.length && !vg.live;
   const st = vg.down ? 'Connection lost, retrying…' : e.fini ? 'Finished' : e.pause ? 'Paused' : e.perdu ? 'Engine stopped' : `${e.membres.filter((m) => m.eveille).length} awake of ${e.membres.length}`;
-  $('vg-state').textContent = `${st} · ${e.tours}/${e.max} turns · ≈ ${e.cout.toFixed(2)} $ at API prices · ${e.modele}${e.attente && !e.fini ? ' · ' + e.attente : ''}`;
+  $('vg-state').textContent = `${st} · ${e.tours}/${e.max} turns · ≈ ${e.cout.toFixed(2)} $ at API prices${e.attente && !e.fini ? ' · ' + e.attente : ''}`;
   $('vg-staff').hidden = $('vg-pause').hidden = $('vg-stop').hidden = e.fini; $('vg-pause').textContent = e.pause || e.perdu ? 'Resume' : 'Pause'; if ($('vg-form')) $('vg-form').hidden = e.fini;
   if (vg.office) document.querySelector('.council .vg-time').hidden = !vg.events.length;
   $('vg-play').textContent = vg.play ? '⏸' : '▶'; $('vg-play').setAttribute('aria-label', vg.play ? 'Pause playback' : 'Play');
@@ -630,7 +673,7 @@ function vgBallot() {
   const all = [...vg.bots.keys()], v = [...p.votes.values()], yes = v.filter((x) => x.yes).length, no = v.length - yes, n = all.length, seen = new Map(), need = vg.etat.besoins?.[p.n];
   const html = `<b>Loop ${vgLoop(S) - (p.status === 'rejetée' || p.status === 'adoptée' && !p.end ? 1 : 0)} · ${p.end ? '🏁 Is the goal reached?' : '🗳️ Plan by ' + esc(p.by) + (p.track ? ', track ' + p.track : '')}</b> <span>${yes} for · ${no} against${need ? ` · ${need[0]} of ${need[1]} needed${need[1] < n ? `, ${n - need[1]} silent` : ''}` : ''}</span>
     <div class="vg-bar"><i style="width:${yes / n * 100}%"></i><u style="width:${no / n * 100}%"></u>${need ? `<s style="left:${need[0] / n * 100}%"></s>` : ''}</div>
-    <div class="vg-chips">${all.map((k) => { const x = p.votes.get(k); const was = vg.chips?.get(k), c = x ? (x.yes ? 'yes' : 'no') : ''; seen.set(k, p.n + c); return `<span class="${c}${c && was !== p.n + c ? ' new' : ''}">${x ? (x.yes ? '✓ ' : '✗ ') : ''}${esc(k)}</span>`; }).join('')}</div>${p.status ? `<em class="${p.status === 'adoptée' ? 'yes' : 'no'}">${STATUS[p.status] || esc(p.status)}</em>` : ''}`;
+    <div class="vg-chips">${all.map((k) => { const x = p.votes.get(k); const was = vg.chips?.get(k), c = x ? (x.yes ? 'yes' : 'no') : ''; seen.set(k, p.n + c); return `<span class="${c}${c && was !== p.n + c ? ' new' : ''}"${x?.proxy ? ` title="By the clerk, from what it wrote: ${esc(PROXY[x.proxy] || x.proxy)}"` : ''}>${x ? (x.yes ? '✓ ' : '✗ ') : ''}${esc(k)}${x?.proxy ? ' ✍' : ''}</span>`; }).join('')}</div>${p.status ? `<em class="${p.status === 'adoptée' ? 'yes' : 'no'}">${STATUS[p.status] || esc(p.status)}</em>` : ''}`;
   const same = html.replaceAll(' new"', '"');
   if (box.dataset.html !== same) { box.innerHTML = html; box.dataset.html = same; vg.chips = seen; }
 }
@@ -693,7 +736,7 @@ function vgWorld(S) {
   return `${won}${vgPoints(S)}${vgFaults()}<h3>The goal</h3><p class="vg-goal">${esc(vg.etat.but)}</p>${S.frame && S.frame.text !== vg.etat.but ? `<p class="t-dim">Understood as: ${esc(S.frame.text)}</p>` : ''}${crit.length && !won ? `<ol class="vg-crit">${crit.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
     <ol class="vg-steps">${steps.map((k, i) => `<li class="${i < now ? 'past' : i === now ? 'now' : ''}"${i === now ? ' aria-current="step"' : ''}>${PHASES[k][0]}</li>`).join('')}</ol>
     <p><b>Loop ${vgLoop(S)}</b>${barren ? ` <span class="t-dim">${barren} in a row without any change</span>` : ''}</p>
-    ${end && !won ? `<p class="t-end">${esc(end.text)}</p>` : ''}${vgSpent(vg.etat)}${vg.etat.dossier ? `<p class="t-dim">Folder: <code>${esc(vg.etat.dossier)}</code></p>` : ''}
+    ${end && !won ? `<p class="t-end">${esc(end.text)}</p>` : ''}${vgSpent(vg.etat)}${vg.etat.dossier ? `<p class="t-dim">Folder: <code>${esc(vg.etat.dossier)}</code>${vg.etat.machine ? ' on ' + esc(vg.etat.machine) : ''}${vg.etat.machines?.length > 1 ? ', copied on ' + esc(vg.etat.machines.slice(1).join(', ')) : ''}</p>` : ''}
     ${vgTracks(S)}${vgDuels(S)}${S.minds.length && !won ? `<h3>Changed their mind</h3>${vgMinds(S.minds.slice().reverse())}` : ''}
     ${tasks.length ? `<h3>Tasks ${vgDone(S)}/${S.count}</h3><ul class="vg-tasks">${tasks.map(([n, k]) => `<li class="${k?.done ? 'done' : k ? 'now' : ''}" title="${esc(texts.get(n) || '')}"><span>${k?.done ? '✓' : k ? '🔨' : '·'}</span><p>${esc(k?.text || texts.get(n) || '')}</p>${k ? vgName(k.by) : ''}</li>`).join('')}</ul>` : ''}
     ${vg.office ? '' : vgHomes(S)}
@@ -702,6 +745,7 @@ function vgWorld(S) {
     <h3>The feed</h3>${S.log.slice(-70).reverse().map((l) => `<div class="vg-l ${l.tone || ''}"><time>${vgHour(l.t).slice(0, 5)}</time> ${l.icon} ${l.who ? vgName(l.who) : l.icon === '📣' ? '<b>You</b>' : ''} ${esc(l.text)}</div>`).join('') || '<p class="t-dim">Nobody has spoken yet.</p>'}`;
 }
 function vgDoing(m) {
+  if (vg.S.desk.has(m.name)) return 'back at its desk';
   if (vg.S.fired.has(m.name)) return 'unemployed, at home with the family';
   if (vg.S.closed) return 'finished';
   if (!vgAwake(m)) return 'waiting for its turn';
@@ -710,9 +754,9 @@ function vgDoing(m) {
 }
 // Inside the head of one of them.
 function vgSkull(S, m) {
-  const b = vg.bots.get(m.name), p = vg.etat.membres.find((x) => x.nom === m.name), rel = vgRels(S, m.name), key = `${vg.etat.machine}/${p?.sid}`, said = S.log.filter((l) => l.who === m.name && (l.duel || ['💬', '⚡', '📜'].includes(l.icon))), track = [...S.tracks.values()].find((k) => k.by === m.name && !k.sealed), mine = [...S.tasks].filter(([, k]) => k.by === m.name);
+  const b = vg.bots.get(m.name), p = vg.etat.membres.find((x) => x.nom === m.name), rel = vgRels(S, m.name), key = `${p?.machine || vg.etat.machine}/${p?.sid}`, said = S.log.filter((l) => l.who === m.name && (l.duel || ['💬', '⚡', '📜'].includes(l.icon))), track = [...S.tracks.values()].find((k) => k.by === m.name && !k.sealed), mine = [...S.tasks].filter(([, k]) => k.by === m.name);
   return `<button type="button" class="vg-all" data-who="">‹ Whole swarm</button>
-    <div class="vg-id" style="--c:${b?.color}"><b>${esc(m.name)}</b><span>${MOODS[m.mood] ? MOODS[m.mood] + ' ' + esc(m.mood) : ''}</span><p>Watches over ${esc(p?.angle || '')}${p?.etoiles ? ` · ${'⭐'.repeat(Math.min(5, p.etoiles))} promoted ${+p.etoiles}×` : ''}</p></div>
+    <div class="vg-id" style="--c:${b?.color}"><b>${esc(m.name)}</b><span>${MOODS[m.mood] ? MOODS[m.mood] + ' ' + esc(m.mood) : ''}</span><p>Watches over ${esc(p?.angle || '')}${p?.etoiles ? ` · ${'⭐'.repeat(Math.min(5, p.etoiles))} promoted ${+p.etoiles}×` : ''}</p>${p?.modele ? `<p>Runs on ${esc(p.modele)}${p.repos ? ` · 💤 ${LIMITED.label}: usage limit reached, the others go on` : ''}</p>` : ''}${p?.machine ? `<p>From <span class="vg-el" style="--c:${colorOf(p.machine)}">${esc(element(p.machine).symbol)}</span> ${esc(p.machine)}${p.perdu ? ' · 🔌 this machine does not answer, the others go on' : ''}</p>` : ''}</div>
     ${(S.points || []).filter((n) => n.name === m.name).map((n) => `<p><b>${+n.points} points, ${FATES[n.fate]?.join(' ') || ''}.</b> ${esc(n.why)}</p>`).join('')}
     <p><b>Now:</b> ${esc(vgDoing(m))}</p>
     ${track ? `<h3>Its track</h3><p><b>${track.n}. ${esc(track.title)}</b></p><p class="vg-pre">${esc(track.text)}</p>` : ''}
@@ -720,7 +764,7 @@ function vgSkull(S, m) {
     ${m.notes.length ? `<h3>Work notes</h3>${m.notes.slice().reverse().map((x) => `<div class="vg-l"><time>${vgHour(x.t).slice(0, 5)}</time> ${esc(x.text)}</div>`).join('')}` : ''}
     <h3>Relations</h3>${rel.map((r) => `<div class="vg-rel">${vgName(r.to)}<span class="vg-bar"><i style="width:${r.plus / (r.plus + r.minus) * 100}%"></i><u style="width:${r.minus / (r.plus + r.minus) * 100}%"></u></span><span class="t-dim">${r.plus} 👍 ${r.minus} ⚡</span></div>`).join('') || '<p class="t-dim">No ally or opponent yet.</p>'}
     ${mine.length ? `<h3>Tasks</h3>${mine.map(([n, k]) => `<p>${k.done ? '✓' : '🔨'} ${n}. ${esc(k.text)}</p>`).join('')}` : ''}
-    <h3>Votes</h3>${m.votes.map((v) => `<p>${v.yes ? '✅' : '❌'} Proposal ${v.n}${v.why ? ': ' + esc(v.why) : ''}</p>`).reverse().join('') || '<p class="t-dim">None.</p>'}
+    <h3>Votes</h3>${m.votes.map((v) => `<p>${v.yes ? '✅' : '❌'} Proposal ${v.n}${v.proxy ? ` <span class="t-dim">by the clerk, ${esc(PROXY[v.proxy] || v.proxy)}</span>` : ''}${v.why ? ': ' + esc(v.why) : ''}</p>`).reverse().join('') || '<p class="t-dim">None.</p>'}
     <h3>Latest actions</h3>${m.acts.slice(-14).reverse().map((a) => `<div class="vg-l"><time>${vgHour(a.t).slice(0, 5)}</time> ${esc(a.text)}</div>`).join('') || '<p class="t-dim">Nothing yet.</p>'}
     <h3>What it said</h3>${said.slice().reverse().map((l) => `<div class="vg-l ${l.tone || ''}"><time>${vgHour(l.t).slice(0, 5)}</time> ${esc(l.text)}</div>`).join('') || '<p class="t-dim">Nothing yet.</p>'}
     ${typeof agents !== 'undefined' && agents.has(key) ? `<p><a href="#${esc(key)}">Open the full session</a></p>` : ''}`;
@@ -757,7 +801,7 @@ function vgDraw() {
     else if (e.k === 'dit') {
       const to = vgKnown(e.a || e.envers); if (!show && lane) continue;
       const n = put(e, lane, 'say ' + (e.ton || ''), lane ? '💬' : '📣', (lane ? TONES[e.ton]?.[0] || 'Says' : 'You') + (to ? ' → ' + to : ''), x, to ? M.said.get(to) : null, TONES[e.ton]?.[1]); M.said.set(e.q || '', n);
-    } else if (vgStaffed(e)) { put(e, 0, e.k === 'vire' ? 'no' : 'yes', e.k === 'vire' ? '📦' : '👋', `${e.q} is ${e.k === 'vire' ? 'fired' : 'hired'}`, '');
+    } else if (vgStaffed(e)) { put(e, 0, e.k === 'vire' && !e.bureau ? 'no' : 'yes', e.bureau ? '🪑' : e.k === 'vire' ? '📦' : '👋', `${e.q} is ${e.bureau ? 'back at its desk' : e.k === 'vire' ? 'fired' : 'hired'}`, '');
     } else if (e.k === 'cadre') { M.said.set('', put(e, 0, 'prop', '🎯', 'The goal' + (e.q ? ', framed by ' + e.q : ''), x + (e.criteres || []).map((c, i) => `<i>${i + 1}. ${esc(c)}</i>`).join('')));
     } else if (e.k === 'piste') {
       if (!e.scelle) M.tracks.set(e.n, put(e, lane, 'prop', '🧭', `Track ${e.n}: ${e.titre}`, x, M.said.get(''), '#ebcb8b'));
@@ -801,8 +845,8 @@ async function vgDo(what) {
 function vgMount(host, office) {
   vg.office = office;
   const mic = '<button type="button" class="mic" data-for="vg-text" hidden aria-pressed="false" aria-label="Speak" title="Speak (click to start and stop, or hold)"></button>';
-  const head = office ? `<div class="vg-top"><b>Council room</b> <span id="vg-name"></span> <span id="vg-state"></span><a id="vg-full" class="chip" href="dialogue/#equipe">Launch a swarm</a><button id="vg-pause" type="button" class="chip" hidden></button><button id="vg-stop" type="button" class="chip" hidden>Stop</button></div>`
-    : `<header class="head"><button id="vg-back" class="back" aria-label="Back to the team">‹</button><div class="who"><b id="vg-name"></b><span id="vg-state"></span></div>
+  const head = office ? `<div class="vg-top"><b>Council room</b> <span id="vg-name"></span> <span id="vg-state"></span><a id="vg-full" class="chip" href="dialogue/#swarms">Launch a swarm</a><button id="vg-pause" type="button" class="chip" hidden></button><button id="vg-stop" type="button" class="chip" hidden>Stop</button></div>`
+    : `<header class="head"><button id="vg-back" class="back" aria-label="Back to Swarms">‹</button><div class="who"><b id="vg-name"></b><span id="vg-state"></span></div>
       <div class="vg-tabs" role="tablist"><button type="button" role="tab" data-view="map" aria-selected="true">Map</button><button type="button" role="tab" data-view="table" aria-selected="false">Table</button></div><button id="vg-pause" type="button" hidden></button><button id="vg-stop" type="button" class="stop" hidden>Stop</button></header>`;
   host.innerHTML = `${head}<div class="vg-main${office ? ' office' : ''}">
     <div id="vg-stage" class="vg-stage"><canvas id="vg-canvas" aria-label="The agents around the table"></canvas><div id="vg-over" class="vg-over" aria-live="polite"></div><div id="vg-vote" class="vg-vote" hidden></div><div id="vg-duel" class="vg-duel" hidden></div><div id="vg-homecut" class="vg-homecut" aria-hidden="true" hidden></div><div id="vg-cut" class="vg-cut" aria-hidden="true" hidden></div><button id="vg-again" type="button" class="vg-again" hidden>▶ Replay from the start</button></div>
@@ -829,7 +873,7 @@ function vgMount(host, office) {
   $('vg-canvas').addEventListener('pointerleave', () => { vg.hover = ''; });
   $('vg-side').addEventListener('click', async (e) => { const j = e.target.closest('[data-judge]'); if (j) { j.disabled = true; await vgDo('juger'); j.disabled = false; return; } const b = e.target.closest('[data-who]'); if (b) vgChoose(b.dataset.who); });
   $('vg-side').addEventListener('toggle', (e) => { const k = e.target.dataset.k; if (!k || !e.target.isConnected) return; if (e.target.open) vg.unfold.add(k); else vg.unfold.delete(k); vg.dirty = true; }, true);
-  $('vg-back')?.addEventListener('click', () => { location.hash = 'equipe'; });
+  $('vg-back')?.addEventListener('click', () => { location.hash = 'swarms'; });
   $('vg-again').addEventListener('click', vgAgain);
   $('vg-play').addEventListener('click', () => { if (!vg.play && vg.at === vg.events.length && vg.S.closed) vgAgain(); else { vg.play = !vg.play; vg.until = 0; if (!vg.play) vg.live = false; } vg.dirty = true; });
   $('vg-seek').addEventListener('input', () => { vg.play = false; vgSeek(+$('vg-seek').value); vg.live = false; });
@@ -839,7 +883,7 @@ function vgMount(host, office) {
   $('vg-pause').addEventListener('click', () => vgDo(vg.etat?.pause || vg.etat?.perdu ? 'reprendre' : 'pause'));
   const staff = document.createElement('button');
   staff.type = 'button'; staff.id = 'vg-staff'; staff.hidden = true;
-  staff.className = 'chip'; staff.textContent = '👋 Hire · 📦 Fire';
+  staff.className = 'chip'; staff.textContent = 'Hire or fire';
   staff.onclick = () => manageStaff(vg.name);
   $('vg-pause').before(staff);
   $('vg-stop').addEventListener('click', () => { if (confirm(`Stop the swarm “ ${vg.name} ” for good? The files already made stay.`)) vgDo('arreter'); });
@@ -860,8 +904,48 @@ function vgMount(host, office) {
 }
 if (document.getElementById('village')) vgMount(document.getElementById('village'), false); // the dialogue page; the office mounts its own
 
+// ─── the models a new member can run on ("provider:model") ───
+const SEAT_CLAUDE = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']].map(([id, name]) => ({ provider: 'claude', id, name }));
+const seatOf = (v) => { const i = v.indexOf(':'); return { provider: v.slice(0, i), model: v.slice(i + 1) }; };
+// machine: where the swarm runs, '' for the server. Without a list, fail gets
+// the status and the reason.
+async function seatModels(root, machine = '', fail = () => {}) {
+  try {
+    const r = await api(root + 'office/modeles' + (machine ? '?machine=' + encodeURIComponent(machine) : ''), 'GET');
+    if (!r.ok) fail(r.status, (await r.text()).trim());
+    if (!r.ok) return null;
+    const l = await r.json(); // without Claude if it is not installed there
+    return [...SEAT_CLAUDE.filter((c) => l.some((m) => m.provider === 'claude' && m.id === c.id)), ...l.filter((m) => m.provider !== 'claude')];
+  } catch (_) { fail(0, ''); return null; }
+}
+// seatOn: this list has the model v; seatUnion: the models of a machine, then
+// those that only the others have, with the first one that does.
+const seatOn = (l, v) => { const { provider, model } = seatOf(v); return l.some((m) => m.provider === provider && (m.id === model || model === 'auto')); };
+function seatUnion(models, others) {
+  const out = models.slice();
+  for (const [on, l] of others) for (const m of l) if (!out.some((x) => x.provider === m.provider && x.id === m.id)) out.push({ ...m, on });
+  return out;
+}
+function seatGroups(models) {
+  const of = (p) => models.filter((m) => m.provider === p), open = of('opencode');
+  return [['Claude', of('claude')], ['Codex', of('codex')], ['OpenCode', open.length ? [{ provider: 'opencode', id: 'auto', name: 'Automatic: all different', on: open.every((m) => m.on) ? open[0].on : '' }, ...open] : []]].filter(([, l]) => l.length);
+}
+const seatValues = (models) => seatGroups(models).flatMap(([, l]) => l.map((m) => m.provider + ':' + m.id));
+function seatOptions(select, models, value) {
+  select.replaceChildren(...seatGroups(models).map(([title, l]) => {
+    const g = document.createElement('optgroup');
+    g.label = title;
+    g.append(...l.map((m) => new Option(m.name + (m.free && !/free/i.test(m.name) ? ' (free)' : '') + (m.provider === 'opencode' && m.id !== 'auto' && !m.id.startsWith('opencode/') ? ' · ' + m.id.split('/')[0] : '') + (m.on ? ' · on ' + m.on : ''), m.provider + ':' + m.id)));
+    return g;
+  }));
+  select.value = value;
+  if (select.selectedIndex < 0) select.selectedIndex = 0;
+}
+
 // Shared by the office, the team list and the live council.
-async function manageStaff(name, refreshed) {
+// join: the key of an open session to propose, dropped on the swarm.
+// leave: the key of a member to let go.
+async function manageStaff(name, refreshed, join = '', leave = '') {
   const url = (vg.office ? '' : '../') + 'office/essaims/' + encodeURIComponent(name) + '/effectif';
   const dialog = document.createElement('dialog');
   dialog.className = 'staff';
@@ -869,9 +953,12 @@ async function manageStaff(name, refreshed) {
   dialog.innerHTML = `<form>
     <h2 id="staff-title">Hire or fire · ${esc(name)}</h2>
     <p class="staff-summary" aria-live="polite">Loading…</p>
+    <div class="staff-open" role="group" aria-label="Agents already open"></div>
     <fieldset disabled>
       <label>Action<select name="actionType"><option value="hire">Hire</option><option value="remove">Fire</option></select></label>
-      <label>Agents<input type="number" name="count" min="1" step="1" required value="1"></label>
+      <label class="staff-count">Agents<input type="number" name="count" min="1" step="1" required value="1"></label>
+      <label class="staff-model">Machine<select name="machine"></select></label>
+      <label class="staff-model">Model<select name="model"></select></label>
     </fieldset>
     <div class="staff-details"></div>
     <p class="staff-error" role="alert"></p>
@@ -880,30 +967,122 @@ async function manageStaff(name, refreshed) {
   document.body.append(dialog);
   const el = s => dialog.querySelector(s), form = el('form'), action = el('select'), count = el('input');
   const submit = el('[type=submit]'), cancel = el('[type=button]'), error = el('.staff-error');
+  const model = el('[name=model]'), from = el('[name=machine]');
   let view, payload, pending = false;
+  const picked = new Set(join ? [join] : []), leaving = new Set(leave ? [leave] : []);
+  let to = 'desk';
+  if (leave) action.value = 'remove';
+  seatOptions(model, SEAT_CLAUDE, 'claude:opus');
+  // The models of all the machines: one that is not on the chosen machine
+  // takes the agents to a machine that has it.
+  const offers = new Map(), whys = new Map();
+  let asked = false;
+  const drawModels = (moved) => {
+    const at = from.value, here = offers.get(at) || (offers.has(at) || at !== view.machine ? [] : SEAT_CLAUDE);
+    error.textContent = whys.get(at) || '';
+    let want = model.value;
+    if (moved && here.length && !seatOn(here, want)) want = (here.find((m) => m.provider === seatOf(want).provider) || here[0]), want = want.provider + ':' + want.id;
+    const all = seatUnion(here, [...offers].filter(([m, l]) => m !== at && l));
+    seatOptions(model, all.length ? all : SEAT_CLAUDE, want);
+    if (!pending) preview();
+  };
+  const askModels = () => {
+    for (const o of from.options) seatModels(vg.office ? '' : '../', o.value, (status, why) => whys.set(o.value, why || o.value + ' is not answering.')).then((l) => { offers.set(o.value, l); drawModels(false); });
+  };
+  from.onchange = () => drawModels(true);
+  model.onchange = () => {
+    if (offers.get(from.value) && !seatOn(offers.get(from.value), model.value)) {
+      const other = [...offers].find(([, l]) => l && seatOn(l, model.value));
+      if (other) { from.value = other[0]; drawModels(false); return; }
+    }
+    preview();
+  };
   cancel.onclick = () => dialog.close();
   dialog.oncancel = e => { if (pending) e.preventDefault(); };
   dialog.onclose = () => dialog.remove();
   dialog.showModal();
   function preview() {
-    const removing = action.value === 'remove', max = view[action.value], n = count.valueAsNumber;
+    drawOpen();
+    if (action.value === 'hire' && picked.size) { previewJoin(); return; }
+    if (action.value === 'remove') { previewLeave(); return; }
+    el('.staff-count').hidden = false;
+    const max = view[action.value], n = count.valueAsNumber;
     count.max = max;
     count.disabled = !max;
     const valid = max > 0 && count.checkValidity();
-    const total = view.roster.length, next = total + (removing ? -n : n);
-    el('.staff-summary').textContent = (valid ? total + ' → ' + next : total) + ' agents · ' + max + (removing ? ' can be fired' : ' can be hired');
-    submit.disabled = !valid;
-    submit.textContent = valid ? (removing ? 'Fire ' : 'Hire ') + n : 'Confirm';
-    submit.classList.toggle('remove', removing);
-    const selected = removing && valid ? view.ranked.slice(0, n).map(p => p.key) : [];
-    payload = { roster: view.roster, selected, [action.value]: n };
-    el('.staff-details').innerHTML = removing ? `
-      <p>Lowest points per turn first. Ties go to the agent with more turns, then by name. At least two agents stay. Those who are working now cannot be fired.</p>
-      <details><summary>How points are counted</summary><p>Completed task +5 · adopted proposal +4 · conceded objection raised +3 · published track +2 · vote on another proposal +1. This estimates contribution from recorded actions.</p></details>
-      <ol>${view.ranked.map(p => `<li class="${selected.includes(p.key) ? 'leaving' : ''}">
-       <div><b>${esc(p.name)}</b> ${selected.includes(p.key) ? ' · 📦 Fired' : ''}<small>${esc(p.protected || (p.points / p.turns).toFixed(2) + ' pts/turn')}</small></div>
-       <span>${p.turns} turns · ${p.tasks} tasks · ${p.plans} adopted · ${p.fixes} objections conceded · ${p.tracks} tracks · ${p.votes} votes</span>
-      </li>`).join('')}</ol>` : `<p>${max ? 'New agents join this swarm with fresh sessions. The model, permissions, turn limit and parallelism stay the same.' : 'The team is full: ${view.roster.length} agents.'}</p>`;
+    const total = view.roster.length, next = total + n;
+    el('.staff-summary').textContent = (valid ? total + ' → ' + next : total) + ' agents · ' + max + ' can be hired';
+    submit.disabled = !valid || !!offers.get(from.value) && !seatOn(offers.get(from.value), model.value);
+    submit.textContent = valid ? 'Hire ' + n : 'Confirm';
+    submit.classList.remove('remove');
+    for (const x of dialog.querySelectorAll('.staff-model')) x.hidden = false;
+    payload = { roster: view.roster, selected: [], hire: n, seat: { ...seatOf(model.value), machine: from.value } };
+    el('.staff-details').innerHTML = `<p>${max ? 'New agents join this swarm with fresh sessions. They work at the same time as the others. The permissions and turn limit stay the same.' : 'The team is full (' + view.roster.length + ' agents).'}</p>`;
+  }
+  // Who leaves, one click each, and where they go.
+  function previewLeave() {
+    for (const x of dialog.querySelectorAll('.staff-model, .staff-count')) x.hidden = true;
+    count.disabled = true; // hidden: it must not hold the form back
+    for (const k of leaving) if (!view.ranked.some(p => p.key === k)) leaving.delete(k);
+    const total = view.roster.length, n = leaving.size, max = view.free, gone = view.ranked.filter(p => leaving.has(p.key));
+    const fresh = to === 'desk' ? gone.filter(p => !p.lent && !p.turns) : [];
+    const at = document.activeElement, focus = at?.dataset?.key || at?.dataset?.to, top = el('ol')?.scrollTop || 0;
+    el('.staff-summary').textContent = (n ? total + ' → ' + (total - n) : total) + ' agents · ' + max + ' can leave';
+    submit.disabled = !n || n > max || !!fresh.length;
+    submit.textContent = !n ? 'Choose who leaves' : (to === 'desk' ? 'Send ' : 'Fire ') + n;
+    submit.classList.toggle('remove', to === 'home');
+    payload = { roster: view.roster, selected: [...leaving], remove: n, to };
+    const held = gone.filter(p => p.protected && p.turns), lent = gone.filter(p => p.lent);
+    el('.staff-details').innerHTML = `
+      <h3>Who leaves?</h3>
+      <ol>${view.ranked.map(p => `<li><button type="button" class="staff-who" data-key="${esc(p.key)}" aria-pressed="${leaving.has(p.key)}"${!leaving.has(p.key) && n >= max ? ' disabled' : ''}>
+       <b>${esc(p.name)}</b><small>${esc(p.protected || (p.points / p.turns).toFixed(2) + ' pts/turn')}</small>
+       <span>${p.lent ? 'From the office · ' : ''}${p.turns} turns · ${p.tasks} tasks · ${p.plans} adopted · ${p.fixes} objections conceded · ${p.tracks} tracks · ${p.votes} votes</span></button></li>`).join('')}</ol>
+      <details><summary>How points are counted</summary><p>Lowest points per turn first. Completed task +5 · adopted proposal +4 · conceded objection raised +3 · published track +2 · vote on another proposal +1. This estimates contribution from recorded actions.</p></details>
+      <h3>Where to?</h3>
+      <div class="staff-to" role="group" aria-label="Where to?">
+       <button type="button" data-to="desk" aria-pressed="${to === 'desk'}"><b>🪑 Back to a desk</b><span>Same agent, same conversation: it remembers everything and waits for you in the office.</span></button>
+       <button type="button" data-to="home" aria-pressed="${to === 'home'}"><b>🚪 Out of the office</b><span>Its session ends. You can call it back from Former agents.</span></button>
+      </div>
+      ${max ? '' : '<p>At least two agents stay in a swarm.</p>'}
+      ${fresh.length ? `<p>${esc(fresh.map(p => p.name).join(', '))}: no turn yet, so there is nothing to bring back to a desk.</p>` : ''}
+      ${held.length ? `<p>⚠ ${esc(held.map(p => p.name + ' (' + p.protected.toLowerCase() + ')').join(', '))}: what is in progress goes back to the swarm.</p>` : ''}
+      ${to === 'home' && lent.length ? `<p>⚠ ${esc(lent.map(p => p.name).join(', '))}: this closes the session you had lent to the swarm.</p>` : ''}`;
+    el('ol').scrollTop = top;
+    for (const b of dialog.querySelectorAll('.staff-who')) b.onclick = () => { const k = b.dataset.key; if (!leaving.delete(k)) leaving.add(k); error.textContent = ''; preview(); };
+    for (const b of dialog.querySelectorAll('[data-to]')) b.onclick = () => { to = b.dataset.to; preview(); };
+    if (focus) [...dialog.querySelectorAll('[data-key], [data-to]')].find(x => (x.dataset.key || x.dataset.to) === focus)?.focus({ preventScroll: true });
+  }
+  // First, the agents that are already open and free: one click chooses.
+  // They come with all their memory.
+  function drawOpen() {
+    const box = el('.staff-open'), list = [...(view.sessions || [])].sort((a, b) => (b.machine === view.machine) - (a.machine === view.machine) || a.name.localeCompare(b.name));
+    for (const k of picked) if (!list.some(a => a.key === k)) {
+      picked.delete(k);
+      error.textContent = 'This agent is not free: it is at work, at its usage limit, closed, or already in a swarm. Try again when it has finished.';
+    }
+    box.hidden = action.value !== 'hire' || !view.hire;
+    const at = document.activeElement?.closest?.('.staff-pick')?.dataset.key;
+    box.innerHTML = '<h3>Already open</h3>' + (list.length ? `<div>${list.map(a => `<button type="button" class="staff-pick" data-key="${esc(a.key)}" aria-pressed="${picked.has(a.key)}"${!picked.has(a.key) && picked.size >= view.hire ? ' disabled' : ''} title="${esc([a.name, a.machine, a.project].filter(Boolean).join(' · '))}">
+      <canvas width="104" height="100" aria-hidden="true"></canvas><b>${esc(a.name)}</b><small>${esc(a.machine)}</small></button>`).join('')}</div>` : '<p>No free agent right now.</p>') + (picked.size ? '' : '<h3>Or a new one</h3>');
+    list.forEach((a, i) => {
+      const b = box.querySelectorAll('.staff-pick')[i], g = b.querySelector('canvas').getContext('2d');
+      g.setTransform(4, 0, 0, 4, 0, 0);
+      drawClawd(g, 13, 24, { pose: picked.has(a.key) ? 'wave' : 'stand', look: lookOf({ provider: a.provider }), t: 1 });
+      b.onclick = () => { if (!picked.delete(a.key)) picked.add(a.key); error.textContent = ''; preview(); };
+      if (a.key === at) b.focus({ preventScroll: true });
+    });
+  }
+  function previewJoin() {
+    const total = view.roster.length, n = picked.size, far = (view.sessions || []).filter(a => picked.has(a.key) && a.machine !== view.machine);
+    for (const x of dialog.querySelectorAll('.staff-model, .staff-count')) x.hidden = true;
+    count.disabled = true; // hidden: it must not hold the form back
+    el('.staff-summary').textContent = total + ' → ' + (total + n) + ' agents · ' + view.hire + ' can be hired';
+    submit.disabled = n > view.hire;
+    submit.textContent = 'Add ' + n;
+    submit.classList.remove('remove');
+    payload = { roster: view.roster, selected: [], hire: n, keys: [...picked] };
+    el('.staff-details').innerHTML = `<p>It stays in its own conversation and keeps its memory, model and permissions. Its turns arrive there${vg.name === name && vg.etat?.pause ? ' once the swarm resumes' : ''}.</p>${far.length ? `<p>⚠ ${esc(far.map(a => a.name).join(', '))}: the shared folder is on ${esc(view.machine)} and may be out of reach.</p>` : ''}`;
   }
   async function load() {
     el('fieldset').disabled = submit.disabled = true;
@@ -913,6 +1092,11 @@ async function manageStaff(name, refreshed) {
       view = await r.json();
       if (!view.hire) action.value = 'remove';
       el('fieldset').disabled = false;
+      if (!asked) {
+        asked = true;
+        from.replaceChildren(...[...new Set([view.machine, ...(view.machines || [])])].map((m) => new Option(m + (m === view.machine ? ' (where the swarm runs)' : ''), m)));
+        askModels();
+      }
       preview();
     } catch (e) { error.textContent = e.message; }
   }
@@ -923,9 +1107,28 @@ async function manageStaff(name, refreshed) {
     if (pending || submit.disabled) return;
     pending = cancel.disabled = submit.disabled = el('fieldset').disabled = true;
     try {
+      const before = vg.events.length;
       const r = await api(url, 'POST', payload);
       if (!r.ok) throw new Error((await r.text()).trim());
       dialog.close();
+      const n = payload.hire || payload.remove;
+      const total = payload.roster.length + (payload.hire ? n : -n), after = ' · ' + total + ' agents';
+      const status = document.createElement('div');
+      status.className = 'staff-result';
+      status.setAttribute('role', 'status');
+      status.textContent = (payload.keys ? 'Added ' + n : payload.hire ? 'Hired ' + n : staffLeft(view.ranked.filter(p => payload.selected.includes(p.key)).map(p => ({ name: p.name, to: payload.to, state: '' })))) + after;
+      document.querySelector('.staff-result')?.remove();
+      document.body.append(status);
+      if (payload.to) staffFollow(url, payload.selected, status, after);
+      else setTimeout(() => status.remove(), 5500);
+      if (vg.name === name && vg.etat && !vg.etat.fini) {
+        // A staffing decision is live, even when the viewer was replaying.
+        // Keep events received during the POST so their animation still plays.
+        if (!vg.live || !vg.play) { vgSeek(before); vg.live = vg.play = true; }
+        if (!vg.office) document.querySelector('.vg-tabs [data-view="table"]')?.click();
+        vgChoose('');
+        $('vg-stage').scrollIntoView({ block: 'center', behavior: vgCalm.matches ? 'instant' : 'smooth' });
+      }
       refreshed?.();
     } catch (e) {
       error.textContent = e.message;
@@ -934,3 +1137,74 @@ async function manageStaff(name, refreshed) {
   };
   await load();
 }
+
+const staffLeft = (l) => l.map((d) => d.name + (d.to === 'desk'
+  ? d.state === 'done' ? ' is back at its desk' : d.state ? ' could not get back to its desk (' + d.why + '). Try Rehire in Former agents' : ' is going back to its desk…'
+  : d.state === 'failed' ? ' left the swarm, but its session stays open (' + d.why + ')' : d.state ? ' has left the office' : ' is leaving the office…')).join(' · ');
+// The server ends or opens the sessions: say how it went.
+async function staffFollow(url, keys, status, after) {
+  let l = [];
+  for (let i = 0; i < 110 && status.isConnected; i++) {
+    try {
+      const r = await api(url, 'GET');
+      if (r.status === 404) break; // the swarm has ended
+      if (r.ok) {
+        const left = (await r.json()).left || [];
+        l = keys.map((k) => left.findLast((d) => d.key === k)).filter(Boolean);
+        if (l.length) status.textContent = staffLeft(l) + after;
+        if (l.length === keys.length && l.every((d) => d.state)) break;
+      }
+    } catch (_) { /* asked again */ }
+    await new Promise((done) => setTimeout(done, 1800));
+  }
+  setTimeout(() => status.remove(), l.some((d) => d.state === 'failed') ? 20e3 : 5500);
+}
+
+// ─── an open session dragged onto a swarm that runs ───
+// While it is dragged, each open swarm is a place to drop it; the council room
+// itself is one too. On a phone: Hire shows them first.
+const JOIN_TYPE = 'application/x-clawd-agent';
+let joinZone = null;
+function staffDrag(e, key, name) {
+  e.dataTransfer.clearData();
+  e.dataTransfer.setData(JOIN_TYPE, key);
+  e.dataTransfer.effectAllowed = 'copy';
+  joinZone?.remove();
+  const zone = joinZone = document.createElement('div');
+  zone.className = 'join-zone'; zone.dataset.key = key;
+  // Later: a page that changes during dragstart cancels the drag.
+  setTimeout(async () => {
+    try {
+      const r = await api((vg.office ? '' : '../') + 'office', 'GET');
+      if (!r.ok || joinZone !== zone) return;
+      const d = await r.json(), free = d.agents.find((a) => a.key === key)?.available;
+      const open = d.swarms.filter((w) => w.auto && !w.closed && !(w.members || {})[key]);
+      if (!open.length) return;
+      zone.innerHTML = open.map((w) => `<div class="join-spot${free ? '' : ' no'}" ${free ? `data-join="${esc(w.name)}"` : ''}><b>🐝 ${esc(w.name)}</b><span>${free ? 'Drop here to add ' + esc(name) : esc(name) + ' is not free right now'}</span></div>`).join('');
+      if (free) document.body.classList.add('joining');
+      document.body.append(zone);
+    } catch (_) { /* no place to drop it */ }
+  }, 0);
+}
+function joinSpot(e) {
+  if (!joinZone || ![...(e.dataTransfer?.types || [])].includes(JOIN_TYPE) || !document.body.classList.contains('joining')) return null;
+  const spot = e.target.closest?.('[data-join], .vg-main');
+  const name = spot?.dataset.join || (spot && vg.etat && !vg.etat.fini ? vg.name : '');
+  return name ? { spot, name } : null;
+}
+document.addEventListener('dragover', (e) => {
+  const at = joinSpot(e);
+  for (const x of document.querySelectorAll('.join-over')) if (x !== at?.spot) x.classList.remove('join-over');
+  if (at) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; at.spot.classList.add('join-over'); }
+});
+document.addEventListener('drop', (e) => {
+  const at = joinSpot(e); if (!at) return;
+  e.preventDefault();
+  const key = e.dataTransfer.getData(JOIN_TYPE);
+  joinEnd(); manageStaff(at.name, null, key);
+});
+function joinEnd() {
+  joinZone?.remove(); joinZone = null; document.body.classList.remove('joining');
+  for (const x of document.querySelectorAll('.join-over')) x.classList.remove('join-over');
+}
+document.addEventListener('dragend', joinEnd);

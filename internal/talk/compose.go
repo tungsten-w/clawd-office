@@ -25,8 +25,7 @@ import (
 //	GET  /talk/{sid}/commands        skills and custom commands of the session
 //	GET  /talk/{sid}/files?q=        project files, for @mentions
 //	POST /talk/{sid}/upload?name=    keep an attachment here -> {"path"}
-//	GET  /talk/new                   {"dirs","waiting"} folders Claude Code was used in
-//	POST /talk/new                   {"cwd","prompt"} -> {"session_id","tmux"}, then see launch.go
+//	/talk/new...                     starting a session, see launch.go
 
 const (
 	maxUpload  = 20 << 20
@@ -46,7 +45,7 @@ func (s *Service) commands(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []Command{}
-	if !strings.HasPrefix(sess.SessionID, "codex-") && sess.Provider != "opencode" {
+	if sess.IsClaude() {
 		out = listCommands(s.Opts.ClaudeHome(), sess.Cwd)
 	}
 	writeJSON(w, map[string]any{"commands": out})
@@ -249,7 +248,7 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "empty file", http.StatusBadRequest)
 		return
 	}
-	dir := filepath.Join(filepath.Dir(s.TokenPath), "uploads")
+	dir := s.uploads()
 	name := strings.Trim(unsafeName.ReplaceAllString(filepath.Base(r.URL.Query().Get("name")), "-"), "-.")
 	if name == "" {
 		name = "fichier"
@@ -321,10 +320,6 @@ func (s *Service) setMode(ctx context.Context, socket, pane, want string) error 
 	return errNoMode
 }
 
-func (s *Service) newDirs(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"dirs": recentDirs(s.Opts.ClaudeHome(), 30), "waiting": s.waiting(r.Context())})
-}
-
 // recentDirs lists the folders of past sessions, latest first.
 func recentDirs(claude string, n int) []string {
 	type proj struct {
@@ -374,55 +369,6 @@ func cwdOf(file string) string {
 		}
 	}
 	return ""
-}
-
-func (s *Service) newSession(w http.ResponseWriter, r *http.Request) {
-	var req struct{ Cwd, Prompt string }
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req) != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	home, _ := os.UserHomeDir()
-	if req.Cwd == "~" || strings.HasPrefix(req.Cwd, "~/") {
-		req.Cwd = filepath.Join(home, req.Cwd[1:])
-	}
-	if st, err := os.Stat(req.Cwd); err != nil || !st.IsDir() || !filepath.IsAbs(req.Cwd) {
-		http.Error(w, "this folder does not exist on this machine", http.StatusBadRequest)
-		return
-	}
-	bin, err := exec.LookPath("claude")
-	if err != nil {
-		bin = filepath.Join(home, ".local", "bin", "claude")
-		if _, err := os.Stat(bin); err != nil {
-			http.Error(w, "claude is not installed on this machine", http.StatusConflict)
-			return
-		}
-	}
-	b := make([]byte, 16)
-	rand.Read(b)
-	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	sid := fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
-	name := "claude-" + sid[:8]
-	// A login shell, for the user's PATH.
-	shell := os.Getenv("SHELL")
-	if shell == "" {
-		shell = "/bin/sh"
-	}
-	script := "exec " + shellQuote(bin) + " --session-id " + sid
-	if p := strings.TrimSpace(cleanText(req.Prompt)); p != "" {
-		script += " -- " + shellQuote(p)
-	}
-	args := []string{"new-session", "-d", "-s", name, "-x", "120", "-y", "40", "-c", req.Cwd, shell, "-l", "-c", script}
-	if sock := s.liveServer(r.Context()); sock != "" {
-		_, err = s.tmux(r.Context(), sock, "", args...)
-	} else {
-		err = s.startServer(r.Context(), args)
-	}
-	if err != nil {
-		http.Error(w, "tmux: "+err.Error(), http.StatusBadGateway)
-		return
-	}
-	writeJSON(w, map[string]string{"session_id": sid, "tmux": name})
 }
 
 // shellQuote works in sh and in fish. It never ends in ";", which tmux would

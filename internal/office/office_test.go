@@ -213,7 +213,7 @@ func TestSwarm(t *testing.T) {
 	w.want("bob", "lire", "", 200, "refaire le site")
 	w.want("bob", "essaim_rejoindre", `{"essaim":"Site"}`, 200)
 	w.want("eve", "essaim_rejoindre", `{"essaim":"site"}`, 200)
-	w.want("bob", "essaim_prendre", "", 200, "Task 1", "maquette")
+	w.want("bob", "essaim_prendre", "", 200, "Task 1", "maquette", "OpenCode helpers")
 	w.want("bob", "essaim_prendre", "", 200, "already")
 	w.want("eve", "essaim_prendre", "", 200, "Task 2")
 	w.want("ada", "essaim_prendre", "", 200, "No free task")
@@ -413,4 +413,138 @@ func TestCodexServerIdentity(t *testing.T) {
 	if _, ok := w.s.identify(ctx, q); ok {
 		t.Fatal("stale thread")
 	}
+}
+
+// Neither its work nor a swarm that the agents opened keeps a session out.
+func TestDeployedFromElsewhere(t *testing.T) {
+	w := newWorld(t, "ada", "bob")
+	w.s.Launch = func(string) error { return nil }
+	w.want("ada", "essaim_creer", `{"essaim":"own","but":"Search","taches":[{"texte":"Read"},{"texte":"Write"}]}`, 200)
+	w.list[0].State = claudestate.Working
+	launch := func(name string) int {
+		code, _ := w.post("/office/essaims", map[string]any{"essaim": name, "but": "Review", "keys": []string{"helium/sid-ada"}, "nombre": 2, "tours": 120, "modele": "haiku", "droits": "fichiers"})
+		return code
+	}
+	if code := launch("demo"); code != 204 {
+		t.Fatal(code)
+	}
+	if code := launch("again"); code != 409 {
+		t.Fatal("held by a launched swarm", code)
+	}
+	own, demo := w.s.st.Swarms[0], w.s.st.Swarms[1]
+	if got, err := w.s.member(Agent{Key: "helium/sid-ada"}, ""); err != nil || got != demo {
+		t.Fatal(got, err)
+	}
+	w.list[0].State = claudestate.Idle
+	n := len(w.told)
+	w.s.rouse(own, "")
+	if len(w.told) != n {
+		t.Fatal("woken for the other swarm", w.told)
+	}
+}
+
+func TestDeployedRoster(t *testing.T) {
+	w := newWorld(t, "ada", "bob", "eve", "dan", "busy", "limited")
+	for i, v := range []string{"opencode", "opencode", "claude", "codex"} {
+		w.list[i].Provider = v
+	}
+	w.list[4].State = claudestate.Error
+	w.list[5].Limited = true
+	w.s.Launch = func(string) error { return nil }
+	post := func(name string, keys ...string) int {
+		code, _ := w.post("/office/essaims", map[string]any{"essaim": name, "but": "Review", "keys": keys, "nombre": 5, "ensemble": 2, "tours": 120, "modele": "haiku", "droits": "fichiers", "criteres": "Tests pass"})
+		return code
+	}
+	a, b := "helium/sid-ada", "helium/sid-bob"
+	for _, key := range []string{a, "helium/sid-busy", "helium/sid-limited", "missing"} {
+		if post("demo", a, key) != 409 || len(w.told) != 0 {
+			t.Fatal(key)
+		}
+	}
+	if code := post("demo", a, b, "helium/sid-eve", "helium/sid-dan"); code != 204 {
+		t.Fatal(code)
+	}
+	if post("other", a, b) != 409 {
+		t.Fatal("double booking")
+	}
+	sw := w.s.st.Swarms[0]
+	if len(sw.Auto.Peers) != 5 || sw.Auto.Coordinator != a || sw.Auto.Peers[3].Provider != "codex" || sw.Auto.Peers[4].Deployed {
+		t.Fatal(sw.Auto)
+	}
+	tick := func() EngineReply { return w.s.engine(sw, &EngineAsk{Free: 5, Dir: "/swarm"}) }
+	if r := tick(); len(r.Turns) != 0 || len(w.told) != 1 || !strings.HasPrefix(w.told[0], "ada ") || r.Model != "haiku" {
+		t.Fatal(r, w.told)
+	}
+	w.want("ada", "lire", "", 200, "Review", "essaim_cadrer", "Tests pass", "/swarm", "No shell commands")
+	w.want("ada", "essaim_cadrer", `{"compris":"Review the files"}`, 200)
+	tick()
+	w.now = w.now.Add(7 * time.Second)
+	tick()
+	if len(w.told) != 3 {
+		t.Fatal(w.told)
+	}
+	tick()
+	if len(w.told) != 3 {
+		t.Fatal("exceeded parallel limit")
+	}
+	w.now = w.now.Add(3 * time.Minute)
+	if !tick().Paused {
+		t.Fatal("unread turns must pause")
+	}
+}
+
+// An agent that moves to another machine keeps its swarm, task and messages.
+func TestFollow(t *testing.T) {
+	w := newWorld(t, "ada", "bob")
+	w.want("ada", "essaim_creer", `{"essaim":"attic","but":"ranger","taches":[{"texte":"trier"},{"texte":"jeter"}]}`, 200)
+	w.want("ada", "essaim_prendre", "", 200, "Task 1")
+	w.want("bob", "dire", `{"a":"ada","texte":"garde la lampe"}`, 200)
+	there := mesh.Machine{Name: "neon", Online: true}
+	view := w.s.View
+	w.s.View = func() mesh.View {
+		v := view()
+		v.Machines = append(v.Machines, there)
+		return v
+	}
+	member := func() string {
+		w.s.mu.Lock()
+		defer w.s.mu.Unlock()
+		w.s.tend(w.s.agents())
+		sw := w.s.st.Swarms[0]
+		if len(sw.Members) != 1 || sw.Members[sw.Lead] != sw.LeadName || sw.Tasks[0].By != sw.Lead {
+			t.Errorf("%+v %+v", sw, sw.Tasks[0])
+		}
+		return sw.Lead + " " + sw.LeadName
+	}
+	there.Agents = append(there.Agents, w.list[0])
+	if got := member(); got != "helium/sid-ada ada-sid-" { // open on both: nothing moves
+		t.Error(got)
+	}
+	w.list = w.list[1:]
+	there.Agents[0].Name = "hugo"
+	if got := member(); got != "neon/sid-ada hugo" {
+		t.Error(got)
+	}
+	if c, text := w.post("/office/op/lire", map[string]any{"machine": "neon", "sid": "sid-ada"}); c != 200 || !strings.Contains(text, "la lampe") {
+		t.Error(c, text)
+	}
+	w.want("bob", "dire", `{"a":"hugo","texte":"merci"}`, 200, "Sent to hugo")
+}
+
+// Codex ids begin with the date: the end tells two sessions of one name apart.
+func TestSameNameCodex(t *testing.T) {
+	w := newWorld(t, "ada", "ada")
+	for i, id := range []string{"codex-01a2c313-000001", "codex-01a2c313-000002"} {
+		w.list[i].Provider, w.list[i].SessionID = "codex", id
+	}
+	if l := w.s.agents(); l[0].Name != "ada-000001" || l[1].Name != "ada-000002" {
+		t.Error(l[0].Name, l[1].Name)
+	}
+}
+
+// An agent outside a launched swarm is told why it cannot write to a member.
+func TestWriteAcrossSwarm(t *testing.T) {
+	w := newWorld(t, "ada", "bob")
+	w.s.st.Swarms = []*Swarm{{Name: "villa", Members: map[string]string{"helium/sid-bob": "Chloé"}, Auto: &Auto{Peers: []*Peer{{Key: "helium/sid-bob", Name: "Chloé"}}}}}
+	w.want("ada", "dire", `{"a":"Chloé","texte":"salut"}`, 422, "is online, but")
 }

@@ -65,4 +65,3 @@
 }
 @media (prefers-reduced-motion: reduce) { .race li, .race .val i, #all { transition: none; } }
 @media (forced-colors: active) { .race .val i { background: CanvasText; } .race .lead .val i { background: Highlight; } .lines path { stroke: CanvasText; } .lines path.lead { stroke: Highlight; } }
-.modes a[aria-current] { background: var(--panel-2); color: var(--text); }

@@ -32,7 +32,12 @@
         const b = document.createElement('button');
         b.type = 'button'; b.dataset.mode = m; b.title = title; b.setAttribute('aria-label', name + ' theme');
         b.innerHTML = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="${m === 'auto' ? 'currentColor' : 'none'}" fill-rule="evenodd"><path d="${icon}"/></svg>`;
-        b.addEventListener('click', () => choose(m));
+        // A phone shows only the current one (navigation.css): a tap goes to the next.
+        b.addEventListener('click', () => {
+          const all = Object.keys(MODES), alone = [...box.children].filter((x) => x.offsetParent).length === 1;
+          choose(alone ? all[(all.indexOf(m) + 1) % all.length] : m);
+          if (alone) box.querySelector('[aria-pressed=true]').focus();
+        });
         box.append(b);
       }
     }

@@ -1,0 +1,64 @@
+/* Usage page: tokens, cost and limits. Colours and header from style.css. */
+/* Token types have no colour of their own: shades of ink, the dearest is the strongest. */
+:root { --kind-0: var(--text); --kind-1: color-mix(in srgb, var(--text) 65%, var(--panel)); --kind-2: color-mix(in srgb, var(--text) 42%, var(--panel)); --kind-3: color-mix(in srgb, var(--text) 22%, var(--panel));
+  --claude: var(--accent); --codex: var(--thinking); --opencode: var(--delegating); }
+.modes a[aria-current] { background: var(--panel-2); color: var(--text); }
+.top .right { margin-left: auto; }
+.usage { width: 100%; max-width: 1180px; margin: 0 auto; padding: 20px 18px 40px; display: grid; gap: 16px; }
+.usage h2 { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+.usage .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.usage .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+.usage small, .usage .dim { color: var(--dim); font-size: 12px; }
+.usage .num { font-variant-numeric: tabular-nums; }
+.usage .red { color: var(--error); font-weight: 700; }
+
+.account h2 { display: flex; gap: 8px; align-items: baseline; }
+.meter { margin-top: 10px; }
+.meter p { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
+.bar { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 4px; background: var(--c); }
+.full .bar i { background: var(--error); }
+
+.bar { position: relative; }
+.bar u { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
+.usage small.ahead { color: var(--waiting); }
+.usage small.spare { color: var(--idle); }
+.meter small { display: block; }
+
+.figure { display: flex; flex-direction: column; gap: 8px; }
+.usage .figure h2 { margin: 0; color: var(--dim); font-weight: 400; }
+.figure b { font-size: 26px; line-height: 1.2; }
+.split { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
+.split span { flex: 0 1 0; min-width: 2px; background: var(--c); }
+.split.tall { height: 26px; margin-bottom: 12px; }
+.key::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: var(--c); }
+.usage .over { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 18px; }
+.usage .over h2 { margin: 0; }
+.legend { display: flex; gap: 14px; margin-right: auto; color: var(--dim); font-size: 12px; }
+
+.plot { display: grid; grid-template-columns: 52px minmax(0, 1fr); }
+.axis { position: relative; height: 200px; font-size: 11px; color: var(--dim); }
+.axis span { position: absolute; right: 8px; transform: translateY(50%); }
+.chart { display: flex; align-items: stretch; gap: 3px; height: 220px; border-left: 1px solid var(--line); }
+.col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 4px; outline-offset: -2px; }
+.col:hover, .col:focus-visible, .col.now { background: var(--panel-2); }
+.col span { flex: none; background: var(--c); margin: 0 auto; width: 76%; max-width: 46px; min-height: 2px; border-top: 1px solid var(--panel); }
+.col em { flex: none; height: 20px; font-style: normal; font-size: 11px; line-height: 20px; text-align: center; color: var(--dim); white-space: nowrap; }
+.col.now em { color: var(--text); }
+.usage .detail { min-height: 20px; margin: 10px 0 0; }
+
+.usage .two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.heat { display: grid; grid-template-columns: 30px repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
+.heat i { height: 18px; border-radius: 3px; background: color-mix(in srgb, var(--accent) calc(var(--l) * 19% + 5%), var(--panel-2)); --l: 0; }
+.heat i[data-level="0"] { background: var(--panel-2); }
+.heat i[data-level="1"] { --l: 1; } .heat i[data-level="2"] { --l: 2; } .heat i[data-level="3"] { --l: 3; } .heat i[data-level="4"] { --l: 4; } .heat i[data-level="5"] { --l: 5; }
+.heat i:hover { outline: 1px solid var(--text); }
+.heat .hour { font-size: 11px; white-space: nowrap; }
+
+.usage table { width: 100%; border-collapse: collapse; }
+.usage th { font-weight: 400; font-size: 12px; color: var(--dim); text-align: right; padding: 0 0 6px 12px; }
+.usage td { padding: 5px 0 5px 12px; text-align: right; border-top: 1px solid var(--line); white-space: nowrap; }
+.usage :is(th, td):first-child { text-align: left; padding-left: 0; white-space: normal; overflow-wrap: anywhere; }
+.usage td .bar { height: 4px; margin-top: 4px; }
+.wide { overflow-x: auto; }
+@media (max-width: 600px) { .chart { gap: 1px; } .col.skip em { visibility: hidden; } .plot { grid-template-columns: 44px minmax(0, 1fr); } .heat { gap: 1px; } }

@@ -8,18 +8,22 @@ import (
 
 func TestGoChibi(t *testing.T) {
 	for model, want := range map[string]string{
-		"local/qwen4-35b-a3b":                 "qwen4-35b-a3b",
-		"opencode-go/kimi-k3":                 "kimi-k3",
-		"opencode/hy4-flash-free":             "hy4-flash",
-		"z-ai/GLM-5.3":                        "glm-5.3",
-		"glm-5.3:free":                        "glm-5.3",
-		"opencode/iceman-free":                "iceman-contributor-free",
-		"opencode-go/iceman-contributor-free": "iceman-contributor-free",
-		"opencode-go/beam-contributor":        "beam-contributor",
-		"glm-5.2":                             "",
-		"claude-opus-5-6":                     "",
-		"/":                                   "",
-		"":                                    "",
+		"opencode-go/kimi-k3":                  "kimi-k3",
+		"local/qwen4-35b-a3b":                  "qwen4-35b-a3b",
+		"opencode/hy4-flash-free":              "hy4-flash",
+		"z-ai/GLM-5.3":                         "glm-5.3",
+		"glm-5.3:free":                         "glm-5.3",
+		"opencode/iceman-free":                 "iceman-contributor-free",
+		"opencode-go/iceman-contributor-free":  "iceman-contributor-free",
+		"opencode-go/beam-contributor":         "beam-contributor",
+		"opencode/big-pickle":                  "big-pickle",
+		"opencode/nemotron-3.5-lightning-free": "nemotron-3.5-lightning",
+		"opencode/nemotron-3.5-super-vl-free":  "nemotron-3.5-super-vl",
+		"opencode/flint-v1.1-free":             "flint-v1.1",
+		"glm-5.2":                              "",
+		"claude-opus-5-6":                      "",
+		"/":                                    "",
+		"":                                     "",
 	} {
 		if got := GoChibi(model); got != want {
 			t.Errorf("%q: %q, want %q", model, got, want)
@@ -37,7 +41,7 @@ func TestGoChibiData(t *testing.T) {
 			Deco                                         []string
 		}
 	}
-	if err := json.Unmarshal(GoChibis(), &doc); err != nil || len(doc.Chibis) != 35 {
+	if err := json.Unmarshal(GoChibis(), &doc); err != nil || len(doc.Chibis) != 39 {
 		t.Fatal(err, len(doc.Chibis))
 	}
 	colour := func(c rune) bool { return c == '.' || c == 'S' || c == 'R' || c == 'L' || doc.Colours[string(c)] != "" }

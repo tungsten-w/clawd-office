@@ -1,0 +1,25 @@
+#!/bin/sh
+# Qwen4-35B-A3B on an 8 GB card and the graphics chip of the processor.
+# The card takes everything but the experts of the layers 4 to 39: these stay
+# in RAM, computed by the integrated chip. Measured on a Framework 16 (RX 7700S
+# + 780M), in power-saver: 14 tokens/s, against 9 with the processor, which
+# also got 30 °C hotter.
+set -eu
+model=/srv/llm/Qwen4-35B-A3B/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
+
+# The number of a Vulkan device can change: find them by name.
+devices=$(llama-server --list-devices 2>&1)
+device() { printf '%s\n' "$devices" | sed -n "s/^ *\(Vulkan[0-9]*\):.*$1.*/\1/p" | head -n 1; }
+card=$(device 'RX 7700S') chip=$(device '780M')
+if [ -z "$card" ] || [ -z "$chip" ]; then
+	echo "graphics card not found:"
+	printf '%s\n' "$devices"
+	exit 1
+fi
+
+# After 10 minutes without a question, the model leaves the memory by itself.
+exec llama-server --model "$model" --alias qwen4-35b-a3b --host 127.0.0.1 --port 8439 \
+	--device "$card,$chip" --tensor-split 1,0 -ngl 99 \
+	--override-tensor "blk\.([4-9]|[1-3][0-9])\.ffn_.*_exps.*=$chip" \
+	--ubatch-size 1024 --ctx-size 65536 --parallel 1 --spec-type draft-mtp \
+	--sleep-idle-seconds "${QWEN4_IDLE:-600}" --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0

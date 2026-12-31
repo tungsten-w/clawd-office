@@ -18,7 +18,8 @@ import (
 // Event is one thing that happened in a launched swarm. The village page
 // plays them, live or again later. Words, plans and tasks come from the
 // board; the rest (who is awake, reads, writes, thinks) from the
-// transcripts of the members, which Claude Code writes as it goes. Their
+// transcripts of the members, which Claude Code writes as it goes, and the
+// engine for the others, in the same form (cmd/clawd-office/seats.go). Their
 // reasoning is there as a summary, because the engine asks for it
 // (showThinkingSummaries); without it, only that they think.
 type Event struct {
@@ -45,7 +46,9 @@ type Event struct {
 	Plan      int      `json:"plan,omitempty"`
 	Position  string   `json:"position,omitempty"`
 	Change    string   `json:"change,omitempty"`
-	Notes     []Note   `json:"notes,omitempty"` // of the judge
+	Notes     []Note   `json:"notes,omitempty"`       // of the judge
+	Proxy     string   `json:"procuration,omitempty"` // a vote of the clerk, and why (proxy.go)
+	Desk      bool     `json:"bureau,omitempty"`      // it left for a desk in the office
 }
 
 const (
@@ -86,7 +89,10 @@ type feed struct {
 }
 
 // badCall is a tool call that failed.
-type badCall struct{ tool, text string }
+type badCall struct {
+	Tool string `json:"tool"`
+	Text string `json:"text"`
+}
 
 type call struct {
 	name string
@@ -95,17 +101,22 @@ type call struct {
 
 const officeTool = "mcp__clawd-office__"
 
-func (f *feed) read(home, sid, name string) []Event {
+func (f *feed) read(home, seats, sid, name string) []Event {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.path == "" {
 		if time.Since(f.looked) < 2*time.Second {
-			return nil
+			return f.events // those of another machine (remote.go)
 		}
 		f.looked = time.Now()
 		l, _ := filepath.Glob(filepath.Join(home, "projects", "*", sid+".jsonl"))
+		if p := filepath.Join(seats, sid+".jsonl"); len(l) == 0 && seats != "" {
+			if _, err := os.Stat(p); err == nil {
+				l = []string{p}
+			}
+		}
 		if len(l) == 0 {
-			return nil
+			return f.events
 		}
 		f.path, f.calls, f.names = l[0], map[string]call{}, map[string]string{}
 	}
@@ -293,7 +304,9 @@ func (s *Service) history(sw *Swarm) []Event {
 	peers = append(peers, sw.Auto.Former...)
 	names := map[string]string{}
 	for _, p := range peers {
-		names[p.Key] = p.Name
+		if names[p.Key] == "" { // hired again: its present name
+			names[p.Key] = p.Name
+		}
 	}
 	feeds := make([]*feed, len(peers))
 	if s.feeds == nil {
@@ -311,9 +324,12 @@ func (s *Service) history(sw *Swarm) []Event {
 		}
 	}
 	for _, p := range sw.Auto.Former {
-		out = append(out, Event{ID: "x." + p.SID, T: ms(sw.firedAt(p)), Kind: evFire, Who: p.Name, Yes: !p.Fired.IsZero()})
+		out = append(out, Event{ID: "x." + p.SID, T: ms(sw.firedAt(p)), Kind: evFire, Who: p.Name, Yes: !p.Fired.IsZero(), Desk: p.atDesk()})
 	}
 	for _, m := range s.st.Messages {
+		if m.Created.Before(sw.Created) || (!sw.Closed.IsZero() && m.Created.After(sw.Closed)) {
+			continue
+		}
 		if m.Objection != 0 { // a copy: the register tells it better
 			continue
 		}
@@ -344,8 +360,13 @@ func (s *Service) history(sw *Swarm) []Event {
 			if at.After(last) {
 				last = at
 			}
-			if k != p.By {
+			if k != p.By && v.Proxy == "" {
 				own[key{p.ID, v.Name}] = Event{T: ms(at), Kind: evVote, Who: v.Name, N: p.ID, Yes: v.Yes, Text: v.Why}
+			}
+		}
+		for k, x := range p.Proxies { // stays there if the member voted itself later
+			if x.State == proxyVoted && names[k] != "" {
+				out = append(out, Event{ID: fmt.Sprint("v.", p.ID, ".", names[k], ".p"), T: ms(x.At), Kind: evVote, Who: names[k], N: p.ID, Yes: x.Yes, Text: x.Why, Proxy: x.Reason})
 			}
 		}
 		if p.Status != "" {
@@ -369,13 +390,15 @@ func (s *Service) history(sw *Swarm) []Event {
 	if !sw.Closed.IsZero() {
 		out = append(out, Event{ID: "f", T: ms(sw.Closed) + 2, Kind: evClose, Yes: !sw.stopped()})
 	}
+	closed := !sw.Closed.IsZero()
 	s.mu.Unlock()
+	s.fetch(sw, closed, peers, feeds)
 
 	lastVote := map[int]int64{}
 	voteID := func(e Event, k int) string { return fmt.Sprint("v.", e.N, ".", e.Who, ".", k) }
 	for i, p := range peers {
 		nth := map[int]int{}
-		for _, e := range feeds[i].read(s.Claude, p.SID, p.Name) {
+		for _, e := range feeds[i].read(s.Claude, s.Seats, p.SID, p.Name) {
 			if e.Kind == evVote {
 				e.ID = voteID(e, nth[e.N])
 				nth[e.N]++
@@ -482,15 +505,22 @@ func (w *Swarm) debateEvents() (out []Event) {
 func (s *Service) picture(sw *Swarm) map[string]any {
 	a := sw.Auto
 	type peer struct {
-		Name  string `json:"nom"`
-		Angle string `json:"angle"`
-		SID   string `json:"sid"`
-		Turns int    `json:"tours"`
-		Awake bool   `json:"eveille"`
-		Hired int64  `json:"embauche,omitempty"` // ms
-		Fired int64  `json:"vire,omitempty"`
-		Level int    `json:"etoiles,omitempty"`
+		Name    string `json:"nom"`
+		Angle   string `json:"angle"`
+		SID     string `json:"sid"`
+		Turns   int    `json:"tours"`
+		Awake   bool   `json:"eveille"`
+		Hired   int64  `json:"embauche,omitempty"` // ms
+		Fired   int64  `json:"vire,omitempty"`
+		Level   int    `json:"etoiles,omitempty"`
+		Model   string `json:"modele,omitempty"`
+		Look    string `json:"look,omitempty"`
+		Rests   bool   `json:"repos,omitempty"`
+		Machine string `json:"machine,omitempty"`
+		Lost    bool   `json:"perdu,omitempty"` // its machine does not answer
+		Desk    bool   `json:"bureau,omitempty"`
 	}
+	on := func(p *Peer) string { return strings.TrimSuffix(p.provider()+" · "+a.model(p), " · ") }
 	date := func(t time.Time) int64 {
 		if t.IsZero() {
 			return 0
@@ -499,10 +529,10 @@ func (s *Service) picture(sw *Swarm) map[string]any {
 	}
 	peers, former := []peer{}, []peer{}
 	for _, p := range a.Peers {
-		peers = append(peers, peer{p.Name, p.Angle, p.SID, p.Turns, p.Running && sw.Closed.IsZero(), date(p.Hired), 0, p.Level})
+		peers = append(peers, peer{p.Name, p.Angle, p.SID, p.Turns, p.Running && sw.Closed.IsZero(), date(p.Hired), 0, p.Level, on(p), p.look(), p.Resting, machineOf(p), p.Away == outOffline, false})
 	}
 	for _, p := range a.Former {
-		former = append(former, peer{p.Name, p.Angle, p.SID, p.Turns, false, date(p.Hired), date(sw.firedAt(p)), p.Level})
+		former = append(former, peer{p.Name, p.Angle, p.SID, p.Turns, false, date(p.Hired), date(sw.firedAt(p)), p.Level, on(p), p.look(), false, machineOf(p), false, p.atDesk()})
 	}
 	tasks := []map[string]any{}
 	for _, t := range sw.Tasks {
@@ -540,7 +570,7 @@ func (s *Service) picture(sw *Swarm) map[string]any {
 	if a.Judge != nil {
 		why = a.Judge.Error
 	}
-	return map[string]any{"juge": sw.judgeState(), "juge_erreur": why, "pannes": a.Faults, "nom": sw.Name, "but": sw.Goal, "debut": sw.Created.UnixMilli(), "membres": peers, "anciens": former, "taches": tasks, "machine": a.Machine,
+	return map[string]any{"juge": sw.judgeState(), "juge_erreur": why, "pannes": a.Faults, "nom": sw.Name, "but": sw.Goal, "debut": sw.Created.UnixMilli(), "membres": peers, "anciens": former, "taches": tasks, "machine": a.Machine, "machines": sw.machines(),
 		"modele": a.Model, "tours": a.Turns, "max": a.Max, "cout": a.Cost, "pause": a.Paused, "attente": a.Why, "dossier": a.Dir,
 		"fini": !sw.Closed.IsZero(), "perdu": sw.Closed.IsZero() && !a.Paused && time.Since(a.Beat) > time.Minute,
 		"debat": a.fresh(), "compris": a.Understood, "criteres": a.Criteria, "scelle": sw.sealed(), "pistes": tracks, "boucle": a.loop(), "sterile": a.Barren,

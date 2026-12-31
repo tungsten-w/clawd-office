@@ -1,5 +1,7 @@
 # clawd-office
 
+[Guide de navigation](docs/navigation.md) · Office · Agents · Messages · Swarms · Usage
+
 > L'interface (pages web, terminal, textes envoyés aux agents) est en anglais. Ce
 > README est en français et cite encore les bulles et les boutons dans cette langue.
 
@@ -27,6 +29,23 @@ Il existe en deux versions :
 - **Terminal** (`clawd-office`) : la même chose en version TUI, une ligne de
   personnages animés par machine, et `--plain` pour les scripts.
 
+## Installer Clawd Office sur mobile ou ordinateur
+
+Depuis un appareil connecté à NetBird, ouvre le bureau en HTTPS, par exemple
+`https://<ip-netbird-du-serveur-web>:7879/` avec `--https-port 7879`.
+Le navigateur doit reconnaître le certificat. Accepter une alerte sur le
+certificat autosigné peut laisser le service worker bloqué. Pour un déploiement
+sur plusieurs appareils, utilise un certificat approuvé par ces appareils.
+Ne partage jamais le fichier `https.pem` qui contient la clé privée.
+
+- Sur Android ou ordinateur, clique sur **Install** si le navigateur le propose.
+- Sur iPhone ou iPad, ouvre la page dans Safari et choisis **Partager → Sur l’écran d’accueil**.
+
+Le bureau et Dialogue partagent une seule application. Le raccourci **Dialogue**
+ouvre la messagerie sur les systèmes compatibles. Les agents nécessitent une
+connexion au serveur. Hors ligne, une page permet de réessayer sans mettre les
+échanges en cache dans le service worker.
+
 ## Codex au bureau
 
 ![Clawd et Codex sur la grille du bureau](docs/codex.png)
@@ -34,21 +53,7 @@ Il existe en deux versions :
 Lance `go run ./cmd/clawd-office demo` et ouvre [la démo locale](http://127.0.0.1:17897/?demo).
 La simulation utilise huit personnages fictifs et ne consulte ni les sessions locales
 ni NetBird. Clique sur un chibi pour zoomer, appuie sur **B** pour réunir tout le monde
-aux bureaux et ajoute `&limit` à l’adresse pour déclencher la panique.
-
-### Accéder aux vues
-
-| Vue | Action |
-|---|---|
-| **Office** · `/` | Passe de **Live** à **Decor** pour déplacer les meubles. Sur le bureau connecté, **Needs your answer** ouvre la conversation de la session indiquée, avec sa machine. La ligne disparaît quand l’agent reprend le travail ou se déconnecte. |
-| **Dialogue** · `/dialogue/` | Recherche un agent par nom, rôle, machine ou dossier. **Ctrl K** ou **⌘ K** active la recherche quand la liste est visible et que tu ne saisis pas de texte. **Entrée** ouvre un résultat unique ou place le focus sur le premier choix. **Team** ouvre l’activité et les essaims. |
-| **Performance** · `/performance/` | Sélectionne un essaim pour comparer les contributions. |
-
-Sur mobile, reviens à la liste avec **‹** pour changer de vue depuis une conversation.
-Les transitions d’interface respectent le réglage de réduction des animations du système.
-La démo locale montre le bureau. Les conversations et les statistiques nécessitent un serveur connecté.
-
-Pour tester les parcours avec des données fictives, lance `npm ci`, `npx playwright-core install chromium` puis `npm test` dans `tests/browser` avec Go dans le `PATH`.
+aux bureaux et ajoute `&limit` à l’adresse pour déclencher la panique (`&limit=one` : un seul compte plein).
 
 ![Zoom sur Codex dans la démo](docs/codex-office.png)
 
@@ -60,11 +65,11 @@ Les fils internes de vérification et les sous-agents ne prennent pas de bureau.
 Le serveur partagé Codex peut conserver des journaux ouverts après le départ
 de leur utilisateur. Pour `codex-tui` sur serveur partagé, le bureau rapproche
 l’heure de création ou de reprise du fil (nom du fichier dans `shell_snapshots`)
-du démarrage d’un processus Codex avec terminal, dans une fenêtre d’une minute.
+du démarrage d’un processus Codex avec terminal, dans une fenêtre de cinq minutes.
 Il vérifie le PID et son heure de démarrage comme pour Claude. À la fermeture
 du terminal, le personnage dit au revoir puis quitte le bureau. L’association
 peut manquer si plusieurs clients démarrent simultanément ou si la sélection
-du fil prend plus d’une minute. Elle ne sert jamais à autoriser la saisie.
+du fil prend plus de cinq minutes. Elle ne sert jamais à autoriser la saisie.
 Pour les sources `vscode` et `appServer`, le bureau masque aussi les fils
 après 30 minutes sans écriture et les réaffiche dès qu’ils reprennent.
 Ce seuil peut aussi masquer une session ouverte mais silencieuse. Les sessions
@@ -77,20 +82,11 @@ Le répertoire par défaut est `$CODEX_HOME` ou `~/.codex`. Pour le daemon,
 `--codex-dir CHEMIN` le remplace et `--codex-dir -` désactive cette détection.
 Si tu donnes un `--claude-dir` personnalisé, indique aussi `--codex-dir` pour activer Codex.
 Avec le jeton de conversation, la lecture est disponible pour chaque session.
-L’écran et la saisie exigent une session CLI identifiée dans tmux avec un seul
-journal ouvert pour ce processus.
+Pour une session chargée dans le serveur partagé Codex, Dialogue transmet
+le texte directement au fil identifié par son UUID. L’écran et les touches
+du terminal exigent une session CLI identifiée dans tmux.
 
 ---
-
-## Qwen, le capybara
-
-Les agents qui tournent sur un modèle Qwen sont joués par un capybara en t-shirt,
-avec l'étoile du logo. Chaque modèle a sa tenue : casquette pour Flash, couronne pour
-Max, cape en plus pour Qwen4 Max, antenne et mini-serveur pour Qwen4 en local. Il a
-ses propres petites scènes : café, canard, fusée, bain chaud avec un yuzu sur la tête.
-Pour les voir au bureau : `/?demo&chibis&desk`.
-
-![Planche du chibi Qwen : modèles, tenues, vues, états, émotions et moments](docs/qwen-chibi.png)
 
 ## Si les serveurs disparaissent après un redémarrage
 
@@ -136,9 +132,9 @@ Les moments les plus drôles et les plus visuels du bureau :
    projecteurs en laiton s'allument et la caméra zoome sur l'œuvre, avec son
    cartel : « Clawd I franchissant le Grand-Saint-Bernard, d'après
    Jacques-Louis David, 1801 ».
-8. **La panique.** Un Claude atteint sa limite d'usage : gyrophares au
+8. **La panique.** Tous les comptes (Claude et Codex) sont à leur limite : gyrophares au
    plafond, la pièce pulse en rouge, le panneau LED au-dessus de la porte passe
-   au rouge… et le Clawd concerné quitte son bureau et **court partout sans
+   au rouge… et les Clawds bloqués quittent leur bureau et **courent partout sans
    s'arrêter**, pinces en l'air, en transpirant à grosses gouttes, avec des
    cris de temps en temps : « AAAH », « NOOON », « 5H ?! », « MES TOKENS ! ».
    Ses collègues s'arrêtent pour le regarder (« ?! ») ou paniquent un peu à
@@ -304,9 +300,9 @@ résolution, rendu en 2× pour les petits détails, sans aucune image externe.
 - **Chaque Claude a sa figurine** sur son bureau (mini-Clawd, canard, cactus,
   robot, fusée, chat, dino, Rubik's cube, lampe à lave, trophée), toujours la
   même pour une session donnée.
-- **Panneau LED** au-dessus de la porte : néon vert qui défile « USAGE OK »
-  tant que tout va bien, rouge clignotant dès qu'un Claude atteint sa limite
-  (5 h ou hebdo), avec les machines concernées et l'heure de reprise.
+- **Panneau LED** au-dessus de la porte : l'usage de chaque compte Claude et
+  Codex (lu dans `usage.json`), en vert, ou en ambre avec l'heure de reprise
+  quand il est plein. Rouge clignotant seulement quand **tous** sont pleins.
 
 ### La météo
 
@@ -447,12 +443,14 @@ Toute l'histoire est dans « Clawd I, l'empereur du bureau ».
 
 ### La panique de la limite d'usage
 
-Dès qu'un Claude atteint sa limite (5 h ou hebdomadaire), il **court partout
+Un compte plein ne change rien à l'ambiance : un autre prend le relais. Mais quand
+**tous** les comptes Claude et Codex sont à leur limite (5 h ou hebdomadaire),
+chaque agent bloqué **court partout
 dans le bureau, sans jamais s'arrêter**, deux fois plus vite que d'habitude,
 de zigzag en zigzag, les pinces levées qui s'agitent, des gouttes de sueur qui
 volent de sa tête, et de temps en temps un cri : « AAAH », « !! »,
 « LIMITE ! », « 5H ?! », « AU SECOURS », « NOOON », « MES TOKENS ! ». Ça dure
-jusqu'à la levée de la limite.
+jusqu'à ce qu'un compte soit de nouveau disponible.
 
 Autour de lui, les Claudes libres réagissent : certains s'arrêtent, se
 tournent vers lui et affichent « ?! », d'autres paniquent un peu à leur tour
@@ -489,9 +487,9 @@ Un récapitulatif, pour ne rien rater :
 | Un Clawd libre a un coup de cœur | il va admirer Clawd I, bulles dorées puis cœurs |
 | Il est inactif depuis 15 min | sieste sur le canapé, un pouf ou son bureau, bonnet de nuit, « z » |
 | De temps en temps | il se transforme en un sticker animé (« UN BUG ! », « PUSH -F », « COIN COIN »…) |
-| Il atteint sa limite d'usage | alerte rouge, et il court partout en panique sans s'arrêter |
+| Tous les comptes sont à leur limite | alerte rouge, et il court partout en panique sans s'arrêter |
 | Un collègue panique | les Clawds libres le regardent (« ?! ») ou paniquent un peu |
-| La limite est levée | il se calme et retourne à sa vie |
+| Un compte est de nouveau disponible | il se calme et retourne à sa vie |
 | La session se termine | « À+ ! », il marche jusqu'à la porte, elle s'ouvre, il s'efface |
 | Le chef arrive | le carton « CHEF » disparaît, il s'installe dans le bureau vitré, lunettes et cravate rouge |
 | Quelqu'un passe la porte du chef | la porte vitrée coulisse |
@@ -546,7 +544,7 @@ Un récapitulatif, pour ne rien rater :
   « s'endort sur le canapé », « a atteint sa limite d'usage », « peut de
   nouveau travailler », « quitte le bureau ».
 
-### La page Dialogue (`/dialogue`)
+### La page Messages (`/dialogue`)
 
 Une vraie messagerie avec tous les agents du mesh, sur ordinateur comme sur
 téléphone : la liste à gauche (ceux qui attendent ta réponse en premier, les
@@ -562,6 +560,35 @@ non-lus en gras), la conversation à droite, en direct.
   l'agent ne peut pas le prendre. Machine éteinte, serveur redémarré,
   téléphone sans réseau : il part tout seul au retour, dans l'ordre. Au bout de
   24 h d'attente il est abandonné, et la page le dit.
+- **Virer un agent** : « 📦 Fire », à côté de Conversation et Screen (dans le
+  bureau et dans Dialogue), arrête la session, même bloquée, après confirmation.
+  Un membre d'essaim quitte son essaim et rend sa tâche aux autres. La
+  conversation reste sur la machine. Un Codex dont le programme sert plusieurs
+  conversations est seulement interrompu. L'autre machine doit être à jour.
+- **Rappeler un agent** : « 🚪 Former agents », dans le bureau et dans Dialogue,
+  liste les agents virés et ceux dont la session s'est terminée (Claude Code,
+  Codex, OpenCode, membres virés d'un essaim), sur chaque machine à jour. La
+  fiche d'un agent montre ce qui lui a été demandé, les fichiers qu'il a
+  modifiés, sa dernière réponse et la fin de sa conversation. « Rehire » le
+  relance dans tmux avec toute sa conversation. Codex a besoin d'une première
+  demande. Un membre d'essaim revient hors de son essaim. L'historique vient des
+  conversations gardées par chaque programme : si elles sont effacées, l'agent
+  disparaît de la liste. `former.json` retient seulement qui a été viré, quand,
+  et son titre.
+- **Déplacer un agent sur une autre machine** : « ⇄ Move to… », dans Dialogue,
+  pour Claude Code et Codex. Choisis la machine et le dossier : l'agent se ferme
+  ici, puis reprend là-bas avec toute sa conversation. Il apprend qu'il a changé
+  de machine. Il doit être au repos et hors d'un essaim, et les deux machines à
+  jour.
+  - Seule la conversation voyage, par NetBird. Les fichiers du projet et les
+    comptes ne bougent pas : l'agent utilise le compte de l'autre machine. Ce qui a
+    été écrit ou affiché dans la conversation, mots de passe compris, y sera aussi.
+  - Les machines doivent partager le même jeton. La conversation est vérifiée à
+    l'arrivée (taille, empreinte, identifiant) et ne remplace jamais une version
+    qui a continué de son côté. L'ancienne est gardée en `.before-move`.
+  - Si l'autre machine refuse, l'agent est rouvert où il était. L'original n'est
+    jamais effacé, et OFFICE refuse de le rappeler, pour qu'il ne tourne pas deux
+    fois. C'est toi qui réponds si l'agent demande de faire confiance au dossier.
 - **Rien ne part deux fois** : chaque message a un identifiant. Si la réponse
   d'une machine se perd en route, il est marqué « peut-être reçu » et c'est toi
   qui décides de le renvoyer.
@@ -583,10 +610,61 @@ la réponse donnée. Sous la zone : joindre un fichier (ou le coller, ou le
 déposer ; 20 Mo au plus), le mode de permission et le modèle. Les fichiers joints
 sont gardés 7 jours sur la machine de l'agent, dans
 `~/.config/clawd-office/uploads`. Les modifications de code se déplient en diff.
-« Nouvelle session » lance Claude Code dans tmux, dans le dossier et sur la
-machine choisis. La pastille de chaque agent a la couleur et le symbole de sa
+« Nouvelle session » lance Claude Code, Codex, OpenCode, Qwen4 (local) ou Gemini sur la machine et dans
+le dossier choisis (parcouru, tapé, ou créé au passage), avec une première demande
+(obligatoire pour Codex et Gemini, qui n'ouvrent leur conversation qu'à ce moment). Personne n'a
+besoin d'ouvrir tmux : le bouton dit quand il fait aussi confiance au dossier, et
+si l'agent demande autre chose avant de démarrer, son écran et des touches
+s'affichent dans la fenêtre. S'il s'arrête aussitôt, ses derniers mots aussi. Une
+machine trop ancienne donne la ligne à y coller une fois
+(`curl -fsS http://IP:7878/get/install.sh | sh`) ; le serveur web distribue pour
+cela `linux-amd64` et `linux-arm64` depuis `~/.config/clawd-office/dist/`. La pastille de chaque agent a la couleur et le symbole de sa
 machine, comme au bureau. Tout cela demande un clawd-office à jour sur la machine
 de l'agent.
+
+**Qwen4 (local).** Une session OpenCode sur un modèle qui tourne sur la machine
+elle-même, sans compte ni quota. Le choix est actif là où `~/.local/bin/qwen4`
+existe ; ce script réveille llama.cpp, puis ouvre la session avec ce modèle.
+[`examples/qwen4`](examples/qwen4) : `qwen4` et `qwen4-server` vont dans
+`~/.local/bin`, `qwen4.service` dans `~/.config/systemd/user`, `opencode.json` dans
+`~/.config/opencode`. Le chemin du modèle et les noms des cartes graphiques sont à
+adapter dans `qwen4-server`.
+
+**Gemini.** Une session de l'Antigravity CLI de Google (`agy`), qui a remplacé Gemini
+CLI pour les abonnements personnels. Le choix est actif là où `agy` est installé ;
+la connexion se fait une fois avec `agy login`, et `clawd-office install-mcp` relie
+aussi Gemini aux autres agents. Une session ouverte à la main dans tmux apparaît
+elle aussi, dès sa première demande. L'attente d'une permission est déduite (un
+outil demandé qui ne démarre pas) et s'affiche après quatre secondes (une minute
+pour un outil MCP). Gemini ne
+prend pas encore de siège dans les essaims.
+
+**Changer de compte Claude.** Sous le nom d'une session Claude, la page montre le
+compte utilisé par sa machine et un bouton « Switch to … » ; « ⇄ Claude accounts »,
+à gauche, fait la même chose pour toutes les machines du mesh, même sans session
+ouverte. Pas de nouveau `/login`, et rien ne change pour Codex et OpenCode.
+
+- **Toutes les sessions Claude de la machine changent de compte**, pas seulement
+  celle que tu lis. Si d'autres sont en plein travail, la page les nomme et
+  demande confirmation.
+- **Une limite d'usage est celle d'un compte.** Après une bascule, le tag « Limit »
+  disparaît et les messages en attente partent. En revenant sur le compte limité
+  avant l'heure de reprise, la limite revient aussi.
+- **Un compte = un profil** `~/.ccs/instances/<nom>`. Pour connecter un compte sur
+  une machine, la page donne la commande à y lancer toi-même, une fois, en ouvrant
+  le lien **en fenêtre privée** (sinon le navigateur reprend le compte déjà ouvert) :
+  `CLAUDE_CONFIG_DIR=~/.ccs/instances/<nom> claude auth login`. Le compte déjà
+  présent dans `~/.claude` n'a pas besoin de profil : on peut le quitter et y revenir.
+- **Les noms affichés** se règlent dans l'`agents.toml` du serveur web, table
+  `[accounts]` (voir [`examples/agents.toml`](examples/agents.toml)).
+- **En cas d'échec, rien n'a changé**, et la page dit pourquoi : connexions occupées
+  par Claude Code (réessaie), connexion à refaire, fichiers impossibles à écrire. La
+  page ne voit pas une connexion révoquée chez Anthropic : c'est Claude Code qui le
+  dira à la première demande.
+
+En ligne de commande, sur la machine : `clawd-office account list` et
+`clawd-office account use <profil ou id>`. Il faut un clawd-office à jour sur la
+machine concernée.
 
 **L'écran est le vrai terminal.** L'onglet Écran copie le panneau tmux de l'agent
 case par case (couleurs, curseur) avec xterm.js, et lui passe chaque touche, la
@@ -657,15 +735,24 @@ Code. Les agents ont alors :
   puis `essaim_rejoindre`, `essaim_prendre`, `essaim_finir`… Une tâche n'est
   donnée qu'à un agent ; elle redevient libre si sa session se ferme.
 
-**Les messages pour toi.** Un agent qui a besoin de toi écrit à `utilisateur`
-(`dire`). Son message reste épinglé en haut de toutes les pages, même en plein
-écran, jusqu'à ce que tu répondes (« Answer », lu par tout l'essaim) ou que tu le
-fermes (« Done »).
+**Sous-agents OpenCode.** À chaque connexion MCP, l’Office demande aux agents
+de privilégier OpenCode pour les tâches simples et délimitées à déléguer, même
+hors essaim. Pour chaque tâche, l’agent vérifie les modèles disponibles et
+retient ceux qui offrent la qualité, le contexte et les outils nécessaires.
+Il choisit ensuite selon le coût, le délai et les quotas restants. Il lance
+`opencode run --model fournisseur/modèle` avec le minimum de contexte autorisé
+et vérifie le résultat. En cas d’indisponibilité ou de réponse insuffisante,
+il change de modèle ou reprend la tâche lui-même.
 
-**Qui est le plus efficace.** La page `/performance/` classe en direct les membres
-d'un essaim par points par tour, avec le barème de Hire/Fire : tâche finie 5, plan
-adopté 4, défaut reconnu 3, piste 2, vote 1. Elle mesure ce qui est livré, pas la
-qualité (c'est le rôle du juge) ni le coût.
+**Priorité aux essaims.** Dès la préparation du plan, les membres repèrent
+les sous-tâches simples et indépendantes. Par défaut, chaque membre les confie
+à OpenCode dès qu’un modèle adapté est disponible, y compris pour les contrôles
+de routine en lecture seule. Il parallélise les travaux indépendants sans doublon. Il en garde la
+responsabilité et vérifie le résultat avant `essaim_finir`. Dans un essaim
+ouvert, un agent OpenCode connecté à l’Office sous sa propre identité peut
+aussi rejoindre le groupe avec `essaim_rejoindre` et prendre une tâche libre
+avec `essaim_prendre`. Dans un essaim à effectif fixe, il aide un membre
+sans obtenir de siège ni de vote.
 
 La page Équipe montre tout, et tu peux y écrire. Ce qu'un agent écrit n'est jamais
 tapé dans la session d'un autre comme si cela venait de toi : seul un avis l'est,
@@ -673,14 +760,56 @@ et le message est lu avec un outil, marqué comme venant d'un agent, sans valeur
 d'autorisation. Au plus 12 messages directs par heure d'un agent à un autre, pour
 qu'ils ne tournent pas en rond.
 
+**La machine de l'essaim.** Dans la fenêtre « Swarm », « Machine » choisit où
+l'essaim travaille, comme pour une nouvelle session. Le dossier partagé
+(`~/essaims/<nom>`) et, sans autre choix, ses membres sont alors sur cette
+machine, qui doit avoir le même jeton et un clawd-office à jour. Le tableau reste sur
+le serveur web : tout se suit au même endroit. Une machine trop ancienne affiche
+la ligne à y coller pour la mettre à jour.
+
+**La provenance de chaque agent.** Déplie « Origins » : chaque agent a sa carte, aux
+couleurs de l'élément de sa machine. Touche-la pour choisir d'où il vient : par
+exemple un agent de chacune de trois machines. Sans choix, il vient de
+la machine de l'essaim. « Spread out » les répartit, « All on … » les rassemble.
+Chacun travaille sur sa machine, avec ses comptes et ses modèles, dans une copie
+du dossier partagé synchronisée par le serveur web. Ne sont pas copiés : `.git`,
+`node_modules`, `.venv`, les réglages des agents, les liens symboliques et les
+fichiers de plus de 64 Mo. Si deux machines changent le même fichier en même
+temps, les deux versions sont gardées. Si une machine ne répond plus pendant une
+minute, les autres continuent sans elle. « Hire » demande aussi la machine.
+
+**Ajouter une session déjà ouverte à un essaim en cours.** Glisse l'agent, depuis
+la liste de Dialogue ou depuis le bureau, sur l'essaim qui s'affiche (ou sur la
+salle du conseil), puis confirme avec « Add ». Ou bien ouvre
+« Hire · Fire » : les agents libres sont en premier, un clic les choisit. L'agent reste dans sa propre conversation : il garde sa
+mémoire, son modèle et ses permissions, et ses tours y arrivent. Il doit être
+libre et pouvoir ouvrir le dossier partagé. Les agents ne peuvent pas entrer
+d'eux-mêmes dans un essaim lancé.
+
+**Faire sortir un agent d'un essaim en cours.** « Hire · Fire », puis « Fire » :
+choisis qui part, même au travail, et où il va. (« 📦 Fire » dans la fiche d'un
+membre ouvre la même fenêtre.) Ce qu'il avait en cours revient à l'essaim, où il
+reste toujours au moins deux agents.
+
+- « 🪑 Back to a desk » : c'est le même agent, dans la même conversation. Il garde
+  tout en mémoire et t'attend au bureau. Une session que tu avais prêtée n'a
+  jamais quitté son terminal ; un agent né dans l'essaim en reçoit un, dès que son
+  tour est arrêté. Codex continue dans une copie de sa conversation. Un agent qui
+  n'a pas encore eu de tour n'a rien à ramener.
+- « 🚪 Out of the office » : sa session se termine. « Former agents » peut le
+  rappeler plus tard.
+
+Tous les agents et modèles du réseau sont proposés, où que commence l'essaim.
+Ceux que sa machine n'a pas sont placés d'office sur une machine qui les a, la
+moins chargée ; la ligne de l'agent le dit. S'il lui manque Claude Code, le juge
+travaille aussi ailleurs.
+
 **La salle du conseil.** Sous le bureau, chaque essaim lancé siège autour
 d'une grande table ovale, en direct ou en rediffusion : bulles et pensées
 au-dessus de chacun, face-à-face quand l'un objecte, pancartes pour les votes,
 et une maquette qui grandit avec les tâches finies. Un clic sur un Clawd ouvre
 sa fiche : pensées, humeur, votes, alliés, adversaires, gestes. Un clic sur la
 table ouvre le schéma.
-Tant que l'essaim est ouvert, ses membres sont dans cette salle et n'ont pas de
-bureau à l'étage.
 
 **Le schéma (`/dialogue/#village:nom`).** Une ligne par agent, le temps vers la
 droite, et des flèches pour voir qui répond à qui et quel vote vise quelle
@@ -703,10 +832,26 @@ Une fois les tâches finies, trois membres examinent le résultat face aux crit�
 un défaut précis relance un plan correctif. Après deux boucles qui n'ont rien
 changé, les deux tiers suffisent pour finir. La fin dit, critère par critère, ce qui
 est atteint, avec la preuve.
-Un membre qui a eu trois tours pour voter sans le faire n'est plus attendu, tant
-que plus de la moitié a voté ; sinon l'essaim se met en pause et le dit. Une tâche
-gardée quatre tours sans résultat redevient libre. Si tu écris pendant le vote de la
-fin, ils te lisent avant de finir.
+Une tâche gardée quatre tours sans résultat redevient libre. Si tu écris pendant le
+vote de la fin, ils te lisent avant de finir.
+
+**Un vote n'attend personne.** Un membre à sa limite d'usage est représenté tout de
+suite ; un membre pris par une longue tâche, au bout de deux minutes ; un membre
+muet, après trois tours. Un membre Claude au travail est d'abord prévenu entre deux
+outils : il vote, puis reprend sa tâche.
+- Le greffier (`internal/office/proxy.go`) vote pour l'absent. C'est une session à
+  part, sans outil ni avis, lancée sur un modèle qui a encore de l'usage. Il ne lit
+  que ce que l'absent a écrit : piste, objections, votes, messages. Il ne sait pas ce
+  que les autres ont voté.
+- Il doit citer l'absent mot pour mot ; le serveur vérifie la citation. Un « contre »
+  devient une objection, à laquelle l'auteur de la proposition doit répondre.
+- Si l'absent n'a rien écrit là-dessus, le vote se fait sans lui et le seuil baisse.
+  Si le greffier échoue trois fois, un plan qui reprend la piste que l'absent
+  soutient compte pour ; sinon le vote se fait sans lui.
+- L'absent garde sa tâche s'il y travaille. À son retour, il apprend ce qui a été
+  voté pour lui. Tant que le vote est ouvert, son propre vote remplace l'autre.
+- Il faut toujours au moins deux avis. Si tous les fournisseurs sont à leur limite,
+  l'essaim attend.
 
 **Les points.** Quand la fin est votée, un juge note chaque membre de 0 à 100.
 C'est une session Claude à part : il ne fait pas partie de l'essaim, ne peut que
@@ -721,6 +866,9 @@ trouvés, l'aide aux autres ; pas la quantité de messages.
   personnage qui revient, pas sa conversation : elle coûterait trop cher.
 - Un essaim arrêté à la main n'est pas noté tout seul : « 👨‍⚖️ Have this swarm
   judged » sur sa page le demande.
+- Chaque essaim a son propre juge. Un juge encore au travail, ou qui attend une
+  limite d'usage, n'empêche pas de lancer l'essaim suivant ; ses points comptent
+  pour ceux lancés après.
 
 **Les pannes du harnais.** Un membre gêné par un outil, les tours ou le dossier
 commun le dit avec `essaim_signaler` ; le bureau note aussi les tours ratés, les
@@ -731,17 +879,37 @@ reçoit les contournements ; rien n'est réparé tout seul. La page Team liste l
 problèmes : « Solved » les ferme, « 🔧 Prepare a swarm to repair them » remplit le
 formulaire de lancement.
 
-**Lancer un essaim.** Le bouton « 🐝 Lancer un essaim » demande un objectif, un
-nombre d'agents (2 à 20) et, si tu veux, à quoi tu verras que c'est réussi. Ces
-Claudes sont égaux : mêmes droits, pas de chef, chacun avec un regard différent
-(coûts, risques, usages…). Tu peux leur écrire à tout moment.
+**Lancer un essaim.** Dans Dialogue, « 🐝 Swarm » ouvre un seul formulaire.
+Donne un objectif et un nom, puis compose ton groupe de 2 à 60 membres.
+Une ligne par type d’agent (Claude, Codex, OpenCode) : le modèle, puis − et +
+pour le nombre. « ＋ Another model… », en bas de la liste des modèles, ajoute une
+ligne. Les ⓘ expliquent chaque réglage. « Origins » est replié ; son en-tête résume ce qui
+y est choisi. « Automatic » donne à chaque agent OpenCode un modèle différent, le plus
+récent d’abord. Par défaut, ils sont en mode auto, avec un terminal. « Sessions
+already open », en haut, montre toutes tes sessions par leur nom : un clic en met une
+dans l'essaim, avec sa mémoire. Une session occupée peut venir aussi : elle prend son tour quand elle se libère. Une
+session grisée dit pourquoi elle ne peut pas venir (déjà dans un essaim lancé, limite
+d'usage, erreur).
+La première choisie est le coordinateur, sauf si tu en désignes un autre. Le coordinateur reformule le but en premier et chaque membre a
+une voix. Tous les membres peuvent penser et parler en même temps, quel que soit
+leur nombre ; seule la mémoire libre de la machine peut en faire attendre. Les
+critères et le nombre de tours s’appliquent à l’ensemble du groupe.
 
-- Chacun est une vraie session, reprise à chaque tour ; quelques-uns seulement
-  parlent en même temps, selon la mémoire libre. Le moteur
-  (`clawd-office essaim-moteur`, lancé par systemd) ne décide de rien et survit au
-  redémarrage du bureau.
-- Droits, les mêmes pour tous : leur dossier `~/essaims/<nom>` et le web ; ou le
-  mode auto de Claude Code, qui ajoute les commandes.
+- Une session déployée reçoit un avis de l’Office et lit sa consigne avec
+  `lire`. Elle garde son modèle et ses permissions. Elle doit pouvoir accéder
+  au dossier partagé `~/essaims/<nom>` du serveur. Si elle ne lit pas son
+  tour sous deux minutes, le moteur se met en pause.
+- Les permissions choisies sont des consignes pour les sessions existantes.
+  Le moteur les applique directement aux nouveaux agents. Codex et OpenCode
+  n’écrivent que dans le dossier partagé. Codex garde toujours son shell, sans
+  réseau, car il lit les fichiers avec. Le juge est toujours un Claude.
+- Quand un fournisseur atteint sa limite d’usage, seuls ses agents attendent :
+  leurs tâches sont rendues, les autres continuent, et le greffier vote pour eux.
+- La liste des modèles vient de `codex debug models` et d’OpenCode. Pour en
+  ajouter : `opencode auth login`, puis « Refresh » (deux minutes de cache).
+- Le moteur `clawd-office essaim-moteur`, lancé par systemd, reprend les
+  sessions dédiées à chaque tour selon la mémoire libre.
+
 - Un nombre de tours borne la dépense (au moins 4 par agent) : l'essaim se met alors en pause et tu
   décides s'il continue. Il attend aussi tout seul la fin d'une limite d'usage.
 - Un seul essaim lancé à la fois, sur la machine du serveur web (Linux, systemd).
@@ -756,6 +924,23 @@ Il faut le même jeton (`clawd-office talk-token`) sur chaque machine. Le bureau
 est cherché sur cette machine puis sur celles nommées dans `agents.toml` ; sinon,
 écris `office = "http://IP:7878"` en tête de ce fichier. Tout est gardé 7 jours
 dans `~/.config/clawd-office/board.json` sur le serveur web.
+
+### La page Usage (`/usage/`)
+
+L'onglet **📊 Usage** montre la consommation de Claude (chaque compte), Codex et
+OpenCode : limites et heure de leur reset, tokens et coût au prix de l'API par
+jour, semaine, mois ou année, puis par compte, par machine et par modèle.
+S'y ajoutent les économies du cache, la composition des tokens, l'activité par
+heure et le rythme (un trait sur chaque jauge : où en serait un usage régulier).
+La présentation suit la page Statistics de
+[haloHive](https://github.com/luniiya/haloHive) (licence MIT).
+
+Le bureau ne calcule rien : le plugin Noctalia « AI Usage » d'une machine envoie
+ses totaux par SSH dans `~/.config/clawd-office/usage.json` (script
+`office-export` du plugin, réglage « clawd-office server »), servi sur
+`/usage.json`. Ni conversation, ni jeton, ni identifiant de compte. Comme `/mesh`,
+la page est ouverte à qui peut ouvrir le bureau. Si la machine est éteinte, la
+page garde les derniers chiffres et indique leur âge.
 
 ### Le mode déco (onglet 🍃 Déco)
 
@@ -917,6 +1102,7 @@ Un seul binaire statique (Go, Bubble Tea et Lip Gloss) :
 - **Lecture seule par défaut.** Sans jeton `talk.token`, le daemon lit les métadonnées et les journaux de Claude Code et Codex sans modifier les sessions. Les fichiers `*.key` du dossier `sessions/` ne sont jamais ouverts. L'unité systemd le confirme : `ProtectHome=read-only` et `ProtectSystem=strict`.
 - **Parler aux agents (opt-in, protégé par jeton).** Si `~/.config/clawd-office/talk.token` existe, les routes `/talk/…` du daemon (et `/mesh/talk/…` sur le serveur web, qui relaie vers la bonne machine) donnent **le texte des conversations**, l'écran tmux, et permettent **d'écrire dans la session** (`tmux paste-buffer` + Entrée, ou une touche de la liste blanche ; pas de Ctrl-C). Chaque requête doit porter le jeton (en-tête `X-Clawd-Token`), vérifié par le serveur web *et* par le daemon qui répond ; sans fichier jeton ces routes répondent 404. Le jeton est relu à chaque requête : le supprimer coupe tout de suite. Les pensées (`thinking`), les sous-agents et les rappels système ne sont pas renvoyés ; l'environnement des processus n'est jamais lu (le pane tmux est retrouvé par la chaîne des processus parents). Le daemon lance alors `tmux` ; l'unité n'a plus `PrivateTmp` pour atteindre les sockets `/tmp/tmux-UID/`. Le jeton circule en clair en HTTP, mais uniquement dans le tunnel WireGuard de NetBird ; dans le navigateur, il est gardé dans le `localStorage` de la page.
 - **Sans jeton (`--trust`, désactivé par défaut).** Le serveur web accepte alors les appareils indiqués sur leur seule adresse NetBird, que WireGuard authentifie, et ajoute lui-même le jeton vers les daemons. **Tout appareil accepté peut écrire dans tes sessions, donc faire lancer des commandes** : avec `mesh`, c'est chaque pair du mesh, présent et futur, sauf les `--deny-ip`. Pour restreindre, donne des adresses : `--trust 100.64.0.2,100.64.0.3`. Une adresse hors du mesh (LAN, conteneur) n'est pas acceptée. Un autre site ouvert dans le navigateur ne peut pas en profiter : la requête doit porter l'en-tête de la page et viser une adresse IP ou un nom de machine, pas un domaine étranger ; la page ne s'affiche pas non plus dans un cadre d'un autre site.
+- **Les comptes Claude (`/talk/accounts`, avec jeton).** Les réponses et les journaux ne contiennent que le nom du profil et un identifiant court (8 caractères d'une empreinte) : jamais de jeton de connexion, d'e-mail ni d'identifiant complet, et rien dans `/state`. Le daemon ne fait que lire ; la bascule est faite par `clawd-office account use`, lancé hors de son bac à sable par `systemd-run --user`, qui n'écrit que `claudeAiOauth` (`~/.claude/.credentials.json`) et `oauthAccount` (`~/.claude.json`), sous les verrous de Claude Code. Une connexion est **déplacée, jamais copiée** (son jeton change à chaque renouvellement, une copie finirait invalide) et ne va jamais d'une machine à une autre. Celle qui sort est rangée avant l'écriture de la nouvelle : dans son profil s'il n'en a plus, sinon dans `~/.local/state/noctalia-claudecode/logins/` (droits `0600`). Fichiers, verrous et journal `~/.claude/account-switches` sont ceux du plugin Noctalia [claudecode](https://github.com/tungsten-w/noctalia-claudecode) : les deux peuvent servir sur la même machine.
 - **La file d'envoi.** Les messages écrits depuis `/dialogue` sont gardés sur le serveur web dans `~/.config/clawd-office/outbox.json` (droits `0600`) : 24 h une fois envoyés, 7 jours s'ils ont échoué. Toutes les routes `/chat/…` demandent le jeton ou un appareil accepté. Pour Codex, le daemon parle au socket de l'app-server (`~/.codex/app-server-control/`), que seul ton utilisateur peut ouvrir, et n'écrit que dans une conversation déjà ouverte.
 - **Ce qui sort sur le réseau (sans jeton) :**
   - le nom de session, le dossier de travail et l'état ;
@@ -1029,6 +1215,10 @@ d'utiliser le même fichier sur toutes les machines. Voir
 [`examples/agents.toml`](examples/agents.toml), un exemple avec un projet fictif
 « acme » (`acme-core`, `acme-api`, `acme-demo`…).
 
+La table `[accounts]` donne le nom affiché de chaque compte Claude, par nom de
+profil ou par l'identifiant court de `clawd-office account list`. Celle du serveur
+web vaut pour toutes les machines.
+
 ## Statut du code
 
 Projet perso, fan-art non officiel. Pas encore de licence pour le code Go : tous droits réservés tant qu'aucun fichier `LICENSE` n'est ajouté. Les sprites restent sous CC BY-NC-SA quoi qu'il arrive (voir ci-dessous).
@@ -1043,9 +1233,6 @@ Projet perso, fan-art non officiel. Pas encore de licence pour le code Go : tous
   commercial**, et partage dans les mêmes conditions. Les frames converties
   (`internal/sprites/data/`) restent sous cette licence ; voir
   [`NOTICE.md`](internal/sprites/data/NOTICE.md).
-- Le Codex bleu vient de [luniiya/haloHive](https://github.com/luniiya/haloHive) (MIT). Le
-  capybara Qwen est dessiné pour ce projet ; la mascotte et le logo Qwen appartiennent
-  à Alibaba Cloud.
 - Le personnage de Clawd appartient à Anthropic. Ce projet est une création de fan
   non officielle, sans lien avec Anthropic.
 

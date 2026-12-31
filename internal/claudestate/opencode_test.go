@@ -28,7 +28,7 @@ func TestOpenCodeSession(t *testing.T) {
 		case "/api/session/ses_abc/message":
 			var msgs []map[string]any
 			msgs = append(msgs, map[string]any{
-				"id": "m2", "type": "assistant", "time": map[string]any{"created": 6000},
+				"id": "m2", "type": "assistant", "time": map[string]any{"created": 6000}, "error": map[string]any{"message": "Free usage limit reached."},
 				"model": map[string]any{"id": "deepseek"},
 				"content": []any{
 					map[string]any{"type": "tool", "id": "c1", "name": "edit", "time": map[string]any{"created": 5500}, "state": map[string]any{"status": "running", "input": map[string]any{"path": "/home/u/proj/a.go"}}},
@@ -83,7 +83,7 @@ func TestOpenCodeSession(t *testing.T) {
 		t.Fatalf("session: %+v %v", sess, ok)
 	}
 	ms := OpenCodeConversation(opts, "ses_abc", 10)
-	if len(ms) != 2 || ms[0].Role != "user" || ms[1].Role != "tool" || ms[1].Tool != "Edit" {
+	if len(ms) != 3 || ms[0].Role != "user" || ms[1].Role != "tool" || ms[1].Tool != "Edit" || !ms[2].Error || ms[2].Text != "Free usage limit reached." {
 		t.Fatalf("messages: %+v", ms)
 	}
 	// The API no longer answers: same character, same place.
@@ -100,5 +100,37 @@ func TestOpenCodeGoLook(t *testing.T) {
 		if got := (Agent{Provider: "opencode", Brain: brainOf(model)}).Look(); got != look {
 			t.Errorf("%s is drawn as %q, want %q", model, got, look)
 		}
+	}
+}
+
+// A one-shot run called by another agent shows as its model while it lasts.
+func TestOpenCodeRun(t *testing.T) {
+	d := t.TempDir()
+	proc := func(pid string, args ...string) {
+		p := filepath.Join(d, "proc", pid)
+		os.MkdirAll(p, 0o755)
+		os.WriteFile(filepath.Join(p, "cmdline"), []byte(strings.Join(args, "\x00")+"\x00"), 0o644)
+		os.WriteFile(filepath.Join(p, "stat"), []byte(pid+" (opencode) S 1 1 1 0 "+strings.Repeat("0 ", 14)+"777 0"), 0o644)
+	}
+	proc("10", "/x/opencode", "run", "--model", "opencode/hy4-flash-free", "Say ok")
+	proc("11", "opencode", "run", "-m=acme/secret", "hi")
+	proc("12", "opencode", "run", "--model", "opencode/hy4-flash-free", "--agent", "member", "--session", "ses_abc")
+	proc("13", "bash", "-c", "opencode run")
+	opts := Options{ClaudeDir: filepath.Join(d, "claude"), CodexDir: "-", OpenCodeDir: filepath.Join(d, "oc"), ProcDir: filepath.Join(d, "proc")}
+	at := time.Unix(1000, 0)
+	snap, err := Scan(opts, at)
+	if err != nil || len(snap.Agents) != 2 {
+		t.Fatal(err, snap.Agents)
+	}
+	for _, a := range snap.Agents {
+		if want := map[int]string{10: "hy4-flash", 11: "opencode"}[a.PID]; a.Look() != want || a.State != Working || strings.Contains(a.Name, "acme") {
+			t.Errorf("%+v", a)
+		}
+	}
+	if s, ok := FindSession(opts, "run-10-777"); !ok || !s.NoTerminal {
+		t.Error(s, ok)
+	}
+	if again, _ := Scan(opts, at.Add(time.Minute)); !again.Agents[0].Since.Equal(snap.Agents[0].Since) {
+		t.Error("since moves")
 	}
 }

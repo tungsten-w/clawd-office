@@ -28,7 +28,7 @@ async function loadCommands(key) {
 
 // ─── menu ───────────────────────────────────────────────────────────────
 const menu = { kind: '', items: [], at: 0, from: 0 };
-const isClaude = () => { const a = agents.get(current); return !!a && a.provider !== 'codex' && a.provider !== 'opencode'; };
+const isClaude = () => { const a = agents.get(current); return !!a && runsClaude(a); };
 function closeMenu() { menu.kind = ''; menu.items = []; menu.seq = 0; $('pop').hidden = true; }
 function openMenu(kind, items, at = 0) {
   Object.assign(menu, { kind, items, at });
@@ -196,80 +196,232 @@ for (const ev of ['dragenter', 'dragover', 'dragleave', 'drop']) $('thread').add
 });
 
 // ─── new session ────────────────────────────────────────────────────────
-// Claude Code asks whether a folder it does not know can be trusted, and shows
-// up nowhere until someone answers. The question is asked here instead.
-let starting = '';
+// A machine, an agent, a folder, a first request. Whatever the agent asks
+// before its conversation opens is shown and answered here: nobody should
+// need its terminal.
+const NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', qwen4: 'Qwen4 (local)', agy: 'Gemini' };
+// Their characters: Qwen4 is a model, it has its own.
+const AGENT_LOOK = { claude: '', codex: 'codex', opencode: 'opencode', qwen4: 'qwen4-35b-a3b', agy: 'gemini' };
+// Their conversation, the only thing the office can see, opens with it.
+const NEEDS_ASK = new Set(['codex', 'agy']);
+const fresh = { agent: 'claude', model: '', models: null, dirs: [], folder: null, seq: 0, timer: 0, old: false };
+let starting = ''; // tmux name of the session being followed
 const startUrl = (m, tmux) => `../mesh/talk/${encodeURIComponent(m)}/new/${encodeURIComponent(tmux)}/start`;
-const askTrust = (m, w) => `<div class="new-ask"><p><b>Trust this folder?</b><br><code>${esc(w.cwd)}</code><br>Its files can make Claude run code without asking. Say yes only if you know where it comes from.</p>
-  <button type="button" data-start="${esc(w.tmux)}" data-on="${esc(m)}" data-trust="1">Trust and start</button><button type="button" class="plain" data-start="${esc(w.tmux)}" data-on="${esc(m)}">Do not start</button></div>`;
+const why = (err, m) => (err.name === 'Error' ? err.message : `${m} is not answering.`);
+const folderOf = (p) => p.replace(/\/+$/, '').replace(/[^/]*$/, '') || '/';
+
+const askTrust = (m, w) => `<div class="new-ask"><p><b>Trust this folder?</b><br><code>${esc(w.cwd)}</code><br>Its files can make the agent run code without asking. Say yes only if you know where it comes from.</p>
+  ${act(m, w, { trust: true }, 'Trust and start')}${act(m, w, { trust: false }, 'Do not start', 1)}</div>`;
+const act = (m, w, body, label, plain) => `<button type="button"${plain ? ' class="plain"' : ''} data-start="${esc(w.tmux)}" data-on="${esc(m)}" data-body="${esc(JSON.stringify(body))}">${label}</button>`;
+const KEYS = [['↑', 'Up'], ['↓', 'Down'], ['Enter', 'Enter'], ['Esc', 'Escape'], ['1', '1'], ['2', '2'], ['3', '3']];
+const showScreen = (m, w) => `<div class="new-ask"><p>${w.state === 'failed' ? `<b>${esc(NAMES[w.agent] || 'Claude Code')} stopped as soon as it started.</b> Its last words:`
+  : `${esc(NAMES[w.agent] || 'Claude Code')} is getting ready on ${esc(m)}. If it asks something, answer with these keys.`}</p><pre>${esc(w.screen || '…')}</pre>
+  ${w.state === 'failed' ? '' : KEYS.map(([l, key]) => act(m, w, { key }, l, 1)).join('')}${act(m, w, { stop: true }, w.state === 'failed' ? 'Close it' : 'Stop it', 1)}</div>`;
+// An old clawd-office there: the line to paste once, see internal/web/dist.go.
+const updateCard = (m, what = fresh.old ? 'Codex and OpenCode' : 'sessions') => `<div class="new-ask"><p><b>OFFICE is too old on ${esc(m)}</b> to start ${what}. Paste this once in a terminal there; its sessions keep running:</p>
+  <pre>curl -fsS http://${esc(location.hostname)}:${location.protocol === 'https:' ? 7878 : esc(location.port || 80)}/get/install.sh | sh</pre></div>`;
+const waitCard = (m, w) => (w.state === 'trust' ? askTrust(m, w).replace('Trust this folder?', 'A session started earlier still waits. Trust its folder?').replace('<button type="button"', '<button type="button" class="plain"') : `<div class="new-ask"><p>${esc(NAMES[w.agent] || 'Claude Code')} ${w.state === 'failed' ? 'could not start' : 'is still starting'} in <code>${esc(w.cwd)}</code></p>
+  <button type="button" data-follow="${esc(w.tmux)}" data-on="${esc(m)}">Show it</button>${act(m, w, { stop: true }, 'Stop it', 1)}</div>`);
+
 $('new-wait').addEventListener('click', async (e) => {
+  const f = e.target.closest('[data-follow]');
+  if (f) { watch(f.dataset.on, f.dataset.follow); return; }
   const b = e.target.closest('[data-start]'); if (!b) return;
-  const box = b.closest('.new-ask'), trust = !!b.dataset.trust, { start: tmux, on: m } = b.dataset;
-  for (const x of box.querySelectorAll('button')) x.disabled = true;
+  const { start: tmux, on: m } = b.dataset, body = JSON.parse(b.dataset.body), box = b.closest('.new-ask');
+  $('new-err').textContent = '';
+  if (!body.key) for (const x of box.querySelectorAll('button')) x.disabled = true;
   try {
-    const r = await api(startUrl(m, tmux), 'POST', { trust });
+    const r = await api(startUrl(m, tmux), 'POST', body);
     if (!r.ok) throw new Error((await r.text()).trim());
+    if (body.key) return;
     box.remove();
-    if (trust && starting !== tmux) flash('Claude is starting: it will appear in the list.', 6e3);
+    if (body.trust && starting !== tmux) watch(m, tmux);
   } catch (err) {
-    $('new-err').textContent = err.name === 'Error' ? err.message : `${m} is not answering.`;
+    $('new-err').textContent = why(err, m);
     for (const x of box.querySelectorAll('button')) x.disabled = false;
   }
 });
-// follow waits until the new session is there, and shows what holds it.
-async function follow(m, key, tmux) {
-  let shown = '', since = Date.now();
-  while (!agents.has(key)) {
+
+// follow waits until the session is in the office and returns its key, ""
+// if the box was closed meanwhile (the session goes on without us).
+async function follow(m, tmux, sid) {
+  const since = Date.now(), agent = NAMES[tmux.split('-')[0]];
+  let shown = '', ready = 0, asked = 0;
+  for (;;) {
+    if (sid && agents.has(m + '/' + sid)) return m + '/' + sid;
     await new Promise((ok) => setTimeout(ok, 700));
-    if (starting !== tmux) return false; // the box was closed
+    if (starting !== tmux) return '';
     let w;
-    try { const r = await api(startUrl(m, tmux), 'GET'); if (r.ok) w = await r.json(); else if (r.status === 401) return false; } catch (_) { /* again */ }
-    if (starting !== tmux || agents.has(key)) continue;
-    if (w?.state === 'gone') throw new Error(shown === 'trust' ? 'Not started.' : 'Claude stopped as soon as it started. Check that it works in a terminal on ' + m + '.');
-    const slow = Date.now() - since > 15e3, now = w?.state === 'trust' ? 'trust' : slow ? 'slow' : '';
-    if (w?.state === 'ready') since = Math.max(since, Date.now() - 14e3);
-    if (now === shown && now !== 'slow') continue;
-    if (now === 'trust') $('new-wait').innerHTML = askTrust(m, w);
-    else if (now === 'slow') $('new-wait').innerHTML = `<div class="new-ask"><p>Claude is taking its time. Its screen on ${esc(m)} (<code>tmux attach -t ${esc(tmux)}</code>):</p><pre>${esc(w?.screen || '…')}</pre></div>`;
-    else { $('new-wait').innerHTML = ''; since = Date.now(); }
-    shown = now;
-    $('new-go').textContent = now === 'trust' ? 'Waiting for your answer…' : 'Starting…';
+    try { const r = await api(startUrl(m, tmux), 'GET'); if (r.ok) w = await r.json(); else if (r.status === 401) return ''; } catch (_) { /* again */ }
+    if (starting !== tmux) return '';
+    if (!w) continue;
+    if (w.session_id) sid = w.session_id;
+    if (w.state === 'gone') throw new Error(shown === 'ask' ? 'Not started.' : `${agent} closed before its conversation opened.`);
+    if (w.state === 'ready') { // the list follows within seconds
+      ready ||= Date.now(); $('new-wait').innerHTML = ''; shown = '';
+      if (Date.now() - ready > 20e3) throw new Error(`${agent} has started on ${m}, but this page does not show it yet. Reload the page.`);
+      continue;
+    }
+    const s = Math.round((Date.now() - since) / 1e3);
+    $('new-go').textContent = w.state === 'trust' ? 'Waiting for your answer…' : `Starting… ${s} s`;
+    let html = '', now = '';
+    if (w.state === 'trust') { asked ||= Date.now(); now = 'ask'; if (fresh.trusted === tmux && Date.now() - asked < 12e3) continue; html = askTrust(m, w); }
+    else if (w.state === 'failed' || s >= 4) { now = 'screen'; html = showScreen(m, w); }
+    // Same buttons, new picture: a click must not lose its button.
+    if (now === 'screen' && shown === now && w.state !== 'failed') { const p = $('new-wait').querySelector('pre'); if (p) { p.textContent = w.screen || '…'; continue; } }
+    if (now === 'ask' && shown === now) continue;
+    $('new-wait').innerHTML = html; shown = now;
+    if (w.state === 'failed') throw new Error(`${agent} did not start.`);
   }
-  return true;
 }
-async function newDirs() {
-  const m = $('new-machine').value; $('new-err').textContent = ''; $('new-dirs').innerHTML = ''; if (!starting) $('new-wait').innerHTML = ''; $('new-go').disabled = true;
+async function watch(m, tmux, sid) {
+  starting = tmux; $('new-go').disabled = true; $('new-go').textContent = 'Starting…'; $('new-err').textContent = ''; $('new-wait').innerHTML = '';
+  $('new-no').textContent = 'Close (it goes on)';
+  try {
+    const key = await follow(m, tmux, sid);
+    if (key) { $('nouveau').hidden = true; location.hash = key; }
+  } catch (err) { if (starting === tmux) $('new-err').textContent = why(err, m); }
+  if (starting === tmux) { starting = ''; $('new-no').textContent = 'Cancel'; renderGo(); }
+}
+
+function renderAgents(list) {
+  if (!list.some((a) => a.ok && a.id === fresh.agent)) fresh.agent = list.find((a) => a.ok)?.id || '';
+  $('new-agents').innerHTML = list.map((a) => `<button type="button" role="radio" data-agent="${a.id}" aria-checked="${a.id === fresh.agent}"${a.ok ? '' : ' disabled'}>${lookCanvas(AGENT_LOOK[a.id] || '')}<span>${esc(a.name)}</span>${a.ok ? '' : `<small>${fresh.old ? 'update OFFICE there' : 'not installed'}</small>`}</button>`).join('');
+  drawLooks($('new-agents'));
+  renderModels();
+}
+// OpenCode runs on many models: the ones of the chosen machine, each with its
+// character. The first choice leaves it to OpenCode.
+function renderModels() {
+  const box = $('new-models');
+  box.hidden = fresh.agent !== 'opencode';
+  if (box.hidden) return;
+  if (!fresh.models) { box.innerHTML = '<p>Looking for its models…</p>'; loadModels(); return; }
+  const { list, note } = fresh.models;
+  if (!list.some((m) => m.id === fresh.model)) fresh.model = '';
+  const size = (n) => (n >= 1e6 ? Math.round(n / 1e5) / 10 + 'M' : Math.round(n / 1e3) + 'k');
+  const tile = (m, look, small) => `<button type="button" role="radio" data-model="${esc(m.id)}" title="${esc(m.id || 'The model chosen in OpenCode')}" aria-checked="${m.id === fresh.model}">${lookCanvas(look)}<span>${esc(m.name)}</span><small>${esc(small)}</small></button>`;
+  box.innerHTML = tile({ id: '', name: 'Automatic' }, 'opencode', 'OpenCode chooses')
+    + list.map((m) => tile({ id: m.id, name: m.free ? m.name.replace(/\s*\(?free\)?$/i, '') : m.name }, lookOf({ provider: 'opencode', brain: m.brain }),
+      [m.id.split('/')[0] === 'opencode' ? '' : m.id.split('/')[0], m.free ? 'free' : '', m.context ? size(m.context) : ''].filter(Boolean).join(' · '))).join('')
+    + (note ? `<p>${esc(note)}</p>` : '');
+  drawLooks(box);
+}
+async function loadModels(tries = 0) {
+  const m = $('new-machine').value, seq = tries ? fresh.modelSeq : (fresh.modelSeq = (fresh.modelSeq || 0) + 1);
+  let got = null, late = true;
+  try {
+    const r = await api(`../mesh/talk/${encodeURIComponent(m)}/new/models`, 'GET');
+    if (r.ok) { const d = await r.json(); late = !d.known && !d.models.length; got = { list: d.models, note: late ? 'OpenCode has not given its list of models.' : '' }; }
+    else if (r.status === 404 || r.status === 405) { late = false; got = { list: [], note: `Update OFFICE on ${m} to choose a model.` }; }
+  } catch (_) { /* again */ }
+  if (seq !== fresh.modelSeq || m !== $('new-machine').value || $('nouveau').hidden) return;
+  if (late && tries < 3) { setTimeout(() => { if (seq === fresh.modelSeq) loadModels(tries + 1); }, 1500); return; }
+  fresh.models = got || { list: [], note: `${m} did not give its models.` };
+  renderModels(); renderGo();
+}
+$('new-models').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-model]'); if (!b) return;
+  fresh.model = b.dataset.model;
+  for (const x of $('new-models').querySelectorAll('[data-model]')) x.setAttribute('aria-checked', x === b);
+  renderGo();
+});
+const chosenModel = () => (fresh.agent === 'opencode' && fresh.model && fresh.models?.list.find((m) => m.id === fresh.model)?.name) || '';
+$('new-agents').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-agent]'); if (!b) return;
+  fresh.agent = b.dataset.agent;
+  for (const x of $('new-agents').children) x.setAttribute('aria-checked', x === b);
+  renderModels(); renderGo();
+});
+// The button says all that it does: creating the folder, trusting it.
+function plan() {
+  const f = fresh.folder, create = !!f && !f.exists;
+  return { create, trust: !!f && (create || f.trusted?.[fresh.agent] === false) };
+}
+function renderGo() {
+  if (starting) return;
+  const { create, trust } = plan(), n = (NAMES[fresh.agent] || '') + (chosenModel() && ' on ' + chosenModel());
+  $('new-first').textContent = NEEDS_ASK.has(fresh.agent) ? 'First request' : 'First request (optional)';
+  $('new-prompt').required = NEEDS_ASK.has(fresh.agent);
+  $('new-go').textContent = create ? `Create this folder and start ${n}` : trust ? `Trust this folder and start ${n}` : `Start ${n}`;
+  $('new-go').disabled = !n || !!fresh.busy;
+  $('new-note').hidden = !create && !trust;
+  $('new-note').textContent = create ? `${fresh.folder.path} does not exist yet.` : trust ? `${n} does not know this folder. Its files can make it run code without asking: go on only if you know where they come from.` : '';
+}
+// The list under the folder: the last ones used, then what can be opened from here.
+async function renderFolder(typed) {
+  const m = $('new-machine').value, v = $('new-dir').value.trim(), seq = ++fresh.seq;
+  const get = async (p) => { const r = await api(`../mesh/talk/${encodeURIComponent(m)}/new/folder?path=${encodeURIComponent(p)}`, 'GET'); return r.ok ? r.json() : null; };
+  fresh.folder = null; fresh.busy = !fresh.old;
+  if (fresh.old) { $('new-list').innerHTML = folderList('Used before', fresh.dirs.map((d) => [d, d])); renderGo(); return; }
+  renderGo();
+  let f = null, up = null, part = '';
+  try {
+    f = v ? await get(v) : null;
+    if (f && !f.exists) { up = await get(folderOf(v)); part = v.replace(/\/+$/, '').split('/').pop().toLowerCase(); }
+  } catch (_) { if (seq === fresh.seq) $('new-err').textContent = `${m} is not answering.`; }
+  if (seq !== fresh.seq) return;
+  fresh.busy = false; fresh.folder = f;
+  const at = f?.exists ? f : up?.exists ? up : null, base = at ? at.path.replace(/\/$/, '') + '/' : '';
+  const used = fresh.dirs.filter((d) => !typed || d.toLowerCase().includes(v.toLowerCase().replace(/^~/, '')));
+  $('new-list').innerHTML = folderList('Used before', used.slice(0, typed ? 4 : 8).filter((d) => d !== at?.path).map((d) => [d, d]))
+    + (at ? folderList('In ' + at.path, [...(at.path === '/' ? [] : [[folderOf(at.path), '↑ up']]), ...at.dirs.filter((d) => d.toLowerCase().startsWith(part)).map((d) => [base + d, d])]) : '');
+  if (!f && v) $('new-err').textContent = 'Write the whole path of the folder, from / or ~.'; else if (typed) $('new-err').textContent = '';
+  renderGo();
+}
+const folderList = (title, l) => (l.length ? `<b>${esc(title)}</b>` + l.map(([p, label]) => `<button type="button" data-dir="${esc(p)}">${esc(label)}</button>`).join('') : '');
+$('new-list').addEventListener('click', (e) => { const b = e.target.closest('[data-dir]'); if (b) { $('new-dir').value = b.dataset.dir; $('new-list').scrollTop = 0; renderFolder(); } });
+$('new-dir').addEventListener('input', () => { fresh.busy = !fresh.old; fresh.seq++; renderGo(); clearTimeout(fresh.timer); fresh.timer = setTimeout(() => renderFolder(true), 200); });
+
+const asksAgain = (r) => r.status === 502 || r.status === 504;
+async function newDirs(tries = 0) {
+  const m = $('new-machine').value;
+  const again = () => { // a busy machine answers late
+    if (m !== $('new-machine').value || $('nouveau').hidden) return;
+    if (tries < 4) newDirs(tries + 1); else { $('new-go').textContent = 'Start'; $('new-err').textContent = `${m} is not answering.`; }
+  };
+  fresh.old = false; fresh.models = null; fresh.modelSeq = (fresh.modelSeq || 0) + 1; $('new-models').hidden = true; fresh.seq++; fresh.folder = null; fresh.busy = true;
+  $('new-err').textContent = ''; $('new-list').innerHTML = ''; $('new-agents').innerHTML = ''; $('new-note').hidden = true; if (!starting) $('new-wait').innerHTML = ''; $('new-go').disabled = true;
+  $('new-go').textContent = `Asking ${m}…`;
   try {
     const r = await api(`../mesh/talk/${encodeURIComponent(m)}/new`, 'GET');
+    if (asksAgain(r)) { again(); return; }
     if (m !== $('new-machine').value) return;
-    if (!r.ok) { if (r.status !== 401) $('new-err').textContent = r.status === 404 ? `clawd-office is too old on ${m} : update it to start a session there.` : (await r.text()).trim(); return; }
-    const { dirs, waiting } = await r.json();
-    if (!starting) $('new-wait').innerHTML = (waiting || []).map((w) => askTrust(m, w)).join('');
-    $('new-dirs').innerHTML = dirs.map((d) => `<option value="${esc(d)}">`).join('');
-    $('new-dir').value = dirs[0] || '~'; $('new-go').disabled = false;
-  } catch (_) { $('new-err').textContent = `${m} is not answering.`; }
+    if (!r.ok) { $('new-go').textContent = 'Start'; if (r.status !== 401) { if (r.status === 404) $('new-wait').innerHTML = updateCard(m); else $('new-err').textContent = (await r.text()).trim(); } return; }
+    const d = await r.json();
+    if (m !== $('new-machine').value) return;
+    fresh.old = !d.agents; fresh.dirs = d.dirs || [];
+    renderAgents(d.agents || Object.entries(NAMES).map(([id, name]) => ({ id, name, ok: id === 'claude' })));
+    if (!starting) $('new-wait').innerHTML = (fresh.old ? updateCard(m) : '') + (d.waiting || []).map((w) => waitCard(m, w)).join('');
+    $('new-dir').value = fresh.dirs[0] || '~';
+    await renderFolder();
+  } catch (_) { again(); }
 }
 $('new').addEventListener('click', () => {
+  $('nouveau').classList.remove('comeback'); $('new-t').textContent = 'New session';
   const ms = (lastMesh?.machines || []).filter((m) => m.online);
   const here = current ? parts(current)[0] : ms.find((m) => m.self)?.name;
   $('new-machine').innerHTML = ms.map((m) => `<option value="${esc(m.name)}"${m.name === here ? ' selected' : ''}>${esc(m.title || m.name)}</option>`).join('');
-  $('nouveau').hidden = false; $('new-prompt').value = ''; newDirs(); $('new-dir').focus();
+  $('nouveau').hidden = false; $('new-prompt').value = ''; $('new-no').textContent = 'Cancel'; newDirs(); $('new-prompt').focus();
 });
-$('new-machine').addEventListener('change', newDirs);
+$('new-machine').addEventListener('change', () => newDirs());
 const closeNew = () => { starting = ''; $('nouveau').hidden = true; };
 $('new-no').addEventListener('click', closeNew);
-$('nouveau').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNew(); });
+$('nouveau').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeNew();
+  else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('new-go').disabled) { e.preventDefault(); $('nouveau').requestSubmit(); }
+});
 $('nouveau').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const m = $('new-machine').value; $('new-go').disabled = true; $('new-err').textContent = '';
+  if (starting || fresh.busy || $('nouveau').classList.contains('comeback')) return;
+  const m = $('new-machine').value, { create, trust } = plan();
+  $('new-go').disabled = true; $('new-err').textContent = ''; $('new-note').hidden = true;
   try {
-    const r = await api(`../mesh/talk/${encodeURIComponent(m)}/new`, 'POST', { cwd: $('new-dir').value.trim(), prompt: $('new-prompt').value });
+    const r = await api(`../mesh/talk/${encodeURIComponent(m)}/new`, 'POST', { agent: fresh.agent, model: chosenModel() ? fresh.model : '', cwd: $('new-dir').value.trim(), prompt: $('new-prompt').value, create, trust });
     if (!r.ok) throw new Error((await r.text()).trim());
-    const { session_id: sid, tmux } = await r.json(), key = m + '/' + sid;
-    $('new-go').textContent = 'Starting…';
-    starting = tmux; $('new-wait').innerHTML = '';
-    if (!await follow(m, key, tmux)) return;
-    $('nouveau').hidden = true; location.hash = key;
-  } catch (err) { $('new-err').textContent = err.name === 'Error' ? err.message : `${m} is not answering.`; }
-  finally { starting = ''; $('new-go').textContent = 'Start Claude Code'; $('new-go').disabled = false; }
+    const { session_id: sid, tmux } = await r.json();
+    fresh.trusted = trust ? tmux : '';
+    if ($('nouveau').hidden) { flash(`${NAMES[fresh.agent]} is starting: it will appear in the list.`, 6e3); return; }
+    await watch(m, tmux, sid);
+  } catch (err) { renderGo(); $('new-err').textContent = why(err, m); }
 });

@@ -3,36 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#11121b">
 <title>clawd-office</title>
+<link rel="manifest" href="/office.webmanifest">
+<link rel="apple-touch-icon" href="/office-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clawd Office">
+<script defer src="/install.js"></script>
 <script src="theme.js"></script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="council.css">
 <link rel="stylesheet" href="theme.css">
-<link rel="stylesheet" href="pins.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 9' shape-rendering='crispEdges'%3E%3Crect x='2' width='11' height='7' fill='%23d77757'/%3E%3Crect y='3' width='15' height='2' fill='%23d77757'/%3E%3Crect x='5' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='11' y='1' width='1' height='2' fill='%231a1a1a'/%3E%3Crect x='3' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='5' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='9' y='7' width='1' height='2' fill='%23d77757'/%3E%3Crect x='11' y='7' width='1' height='2' fill='%23d77757'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="workspace.css">
+<link rel="stylesheet" href="navigation.css">
+<link rel="stylesheet" href="pins.css">
+<link rel="stylesheet" href="/workspace.css">
 </head>
 <body>
 <header class="top">
   <div class="brand"><canvas id="logo" width="15" height="9"></canvas><span>clawd-office</span></div>
-  <nav class="modes" aria-label="Main">
-    <a href="./" aria-current="page">Office</a>
-    <a href="dialogue/">Dialogue</a>
-    <a href="performance/">Performance</a>
+  <nav class="modes primary" aria-label="Main">
+    <button id="mode-live" class="on" aria-current="page">Office</button>
+    <a id="mode-agents" href="dialogue/#agents">Agents</a>
+    <a id="mode-dialogue" href="dialogue/#">Messages</a>
+    <a id="mode-swarms" href="dialogue/#swarms">Swarms</a>
+    <a id="mode-usage" href="usage/">Usage</a>
   </nav>
-  <div class="tools" role="group" aria-label="Office mode">
-    <button id="mode-live" aria-pressed="true" class="on">Live</button>
-    <button id="mode-deco" aria-pressed="false" title="Arrange furniture (D)">Decor</button>
-  </div>
+  <button id="mode-deco" class="chip fs-btn" aria-pressed="false" title="Arrange furniture (D)">Decor</button>
+  <div id="stats" class="stats"></div>
   <div class="right">
     <span id="weather" class="chip" title="Weather (changes every 5 min)"></span>
-    <label class="toggle"><input type="checkbox" id="names" checked> Names</label>
+    <label class="toggle"><input type="checkbox" id="names" checked> names</label>
     <span class="theme"></span>
+    <button id="install" class="chip fs-btn" type="button" hidden>Install</button>
+    <a id="former-link" class="chip fs-btn" href="dialogue/#former" title="Fired or closed: read what they did, call them back">Former agents</a>
     <button id="fs-btn" aria-label="Full screen" class="chip fs-btn" title="Full screen (F key)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg><span>Full screen</span></button>
     <span id="conn" class="conn">connecting…</span>
   </div>
 </header>
-<div id="stats" class="stats" role="group" aria-label="Office overview"></div>
 <main class="layout">
   <section id="rooms" class="rooms"></section>
   <aside class="side">
@@ -63,7 +71,8 @@
   <div class="talk-head">
     <div class="talk-who"><b id="talk-name"></b> <span id="talk-meta"></span></div>
     <div class="talk-tabs"><button data-tab="conv" class="on">Conversation</button><button data-tab="screen">Screen</button></div>
-    <a id="talk-full" class="talk-full" title="Open this conversation in the Dialogue page">Open full size</a>
+    <button id="talk-fire" class="talk-fire" title="End this session, even if it is stuck">Fire</button>
+    <a id="talk-full" class="talk-full" title="Open this conversation in Messages">Open in Messages</a>
     <button id="talk-close" class="talk-x" title="Close (Esc or click outside)" aria-label="Close">×</button>
   </div>
   <div id="talk-body" class="talk-body"></div>
@@ -82,7 +91,10 @@
       <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
       <span id="talk-status" class="talk-status"></span>
     </div>
+    <div id="talk-files" class="talk-files" hidden></div>
     <form id="talk-form" class="talk-form">
+      <input id="talk-pick" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+      <button id="talk-attach" class="talk-attach" type="button" title="Give it an image (or paste one, or drop it on the character)" aria-label="Give it an image"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12v10H2Zm0 8 4-4 3 3 2-2 3 3"/></svg></button>
       <textarea id="talk-input" rows="2" placeholder="Write to it… (Enter to send, Shift+Enter for a new line)"></textarea>
       <button type="submit">Send</button>
     </form>
@@ -90,7 +102,8 @@
 </div>
 <button id="fs-exit" class="fs-exit" title="Leave full screen (Esc)">×</button>
 <script src="machines.js"></script>
-<script src="deepseek-art.js"></script>
+<script src="deepseek.js"></script>
+<script src="gemini.js"></script>
 <script src="qwen.js"></script>
 <script src="go-chibis.js"></script>
 <script src="pixels.js"></script>
@@ -101,5 +114,6 @@
 <script src="objects.js"></script>
 <script src="deco.js"></script>
 <script src="pins.js"></script>
+<script src="palette.js"></script>
 </body>
 </html>

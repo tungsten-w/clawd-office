@@ -3,6 +3,7 @@ package claudestate
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -80,7 +81,7 @@ func codexTerminals(o Options, pids []int, sessions []Session) []Session {
 			latest[id] = time.Unix(0, n)
 		}
 	}
-	// A client can take a few seconds to start the daemon. Assign only
+	// Account selection and resume can delay the first snapshot by minutes. Assign only
 	// its first snapshot, so a nearby closed session cannot take its place.
 	owner := map[string]codexTerminal{}
 	first := map[int]time.Time{}
@@ -88,13 +89,27 @@ func codexTerminals(o Options, pids []int, sessions []Session) []Session {
 		var match codexTerminal
 		for _, c := range clients {
 			dt := at.Sub(c.started)
-			if dt >= 0 && dt < time.Minute && c.started.After(match.started) {
+			if dt >= 0 && dt < 5*time.Minute && c.started.After(match.started) {
 				match = c
 			}
 		}
 		owner[id] = match
 		if t := first[match.pid]; t.IsZero() || at.Before(t) {
 			first[match.pid] = at
+		}
+	}
+	// A conversation that never left the server keeps its old hours when it is
+	// resumed: then the command of the terminal tells, unless its hour already
+	// gave it another one (/new, /resume).
+	for id, at := range latest {
+		if c := owner[id]; c.pid != 0 && at.Equal(first[c.pid]) {
+			continue
+		}
+		for _, c := range clients {
+			if first[c.pid].IsZero() && Resumes(o.ProcDir, c.pid, id) {
+				owner[id], first[c.pid] = c, at
+				break
+			}
 		}
 	}
 	live := sessions[:0]
@@ -109,8 +124,21 @@ func codexTerminals(o Options, pids []int, sessions []Session) []Session {
 			// input on an inferred terminal.
 			s.appServerPID = s.PID
 			s.PID = c.pid
+			s.shared = len(clients) > 1 // the match could be the neighbour
 		}
 		live = append(live, s)
 	}
 	return live
+}
+
+// Resumes: the command of this process is "codex [options] resume [options]
+// ID [-- request]", for this thread.
+func Resumes(proc string, pid int, thread string) bool {
+	b, _ := os.ReadFile(filepath.Join(proc, strconv.Itoa(pid), "cmdline"))
+	args := strings.Split(string(b), "\x00")
+	if i := slices.Index(args, "--"); i >= 0 {
+		args = args[:i]
+	}
+	i := slices.Index(args, "resume")
+	return i > 0 && slices.Contains(args[i+1:], thread)
 }

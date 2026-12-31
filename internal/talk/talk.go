@@ -5,11 +5,16 @@
 // that file the routes answer 404: the feature is off.
 //
 //	GET  /talk/check                    204 if the token is right
+//	GET  /talk/titles                   what each session is about, by session id
 //	GET  /talk/{sid}/conversation       last messages of the transcript
 //	GET  /talk/{sid}/screen             text copy of its tmux pane
 //	POST /talk/{sid}/send               {"text": "..."} or {"key": "Escape"}
+//	POST /talk/{sid}/fire               ends the session, see fire.go
+//	GET  /talk/former                   who left, their history, their way back: former.go
+//	GET  /talk/move, …                   to another machine: move.go
 //	GET  /talk/{sid}/term, POST /talk/{sid}/input   live terminal, see term.go
 //	commands, files, upload, new                      see compose.go
+//	GET  /talk/accounts, POST /talk/accounts/use      see accounts.go
 package talk
 
 import (
@@ -26,9 +31,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/tungsten-w/clawd-office/internal/account"
 	"github.com/tungsten-w/clawd-office/internal/claudestate"
 	"github.com/tungsten-w/clawd-office/internal/codexrpc"
 )
@@ -106,6 +113,24 @@ type Service struct {
 	SocketDir string           // tmux sockets, default /tmp/tmux-<uid>
 	Codex     *codexrpc.Client // app-server of this user, nil: Codex only through tmux
 
+	// Models lists the models of OpenCode on this machine, nil: no choice.
+	// known is false while it has not answered yet.
+	Models func() (list []Model, known bool)
+
+	bins sync.Map // agent -> its program, for the tests
+
+	dirsMu sync.Mutex
+	dirs   []string // see usedDirs
+	dirsAt time.Time
+
+	Accounts     *account.Store           // default: the one of this user
+	AccountNames func() map[string]string // from agents.toml, may be nil
+	switcher     switcher
+
+	// Dismissed lists the members fired from the swarms, nil: none here.
+	Dismissed func() []Dismissed
+	former    formerBook
+
 	typed atomic.Int64 // last keystroke (unix ns): live terminals speed up
 }
 
@@ -125,16 +150,26 @@ var keys = map[string]bool{
 // Register adds the /talk routes to mux.
 func (s *Service) Register(mux *http.ServeMux) {
 	mux.Handle("GET /talk/check", s.guard(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	mux.Handle("GET /talk/titles", s.guard(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, claudestate.Titles(s.Opts)) }))
 	mux.Handle("GET /talk/{sid}/conversation", s.guard(s.conversation))
 	mux.Handle("GET /talk/{sid}/screen", s.guard(s.screen))
 	mux.Handle("POST /talk/{sid}/send", s.guard(s.send))
+	mux.Handle("POST /talk/{sid}/fire", s.guard(s.fire))
+	mux.Handle("GET /talk/former", s.guard(s.formerList))
+	mux.Handle("GET /talk/former/{sid}/history", s.guard(s.formerHistory))
+	mux.Handle("POST /talk/former/{sid}/rehire", s.guard(s.rehire))
+	s.registerMove(mux)
 	mux.Handle("GET /talk/{sid}/commands", s.guard(s.commands))
 	mux.Handle("GET /talk/{sid}/files", s.guard(s.files))
 	mux.Handle("POST /talk/{sid}/upload", s.guard(s.upload))
-	mux.Handle("GET /talk/new", s.guard(s.newDirs))
+	mux.Handle("GET /talk/new", s.guard(s.newInfo))
 	mux.Handle("POST /talk/new", s.guard(s.newSession))
+	mux.Handle("GET /talk/new/models", s.guard(s.models))
+	mux.Handle("GET /talk/new/folder", s.guard(s.folder))
 	mux.Handle("GET /talk/new/{name}/start", s.guard(s.startState))
 	mux.Handle("POST /talk/new/{name}/start", s.guard(s.startAnswer))
+	mux.Handle("GET /talk/accounts", s.guard(s.accounts))
+	mux.Handle("POST /talk/accounts/use", s.guard(s.useAccount))
 	mux.Handle("GET /talk/{sid}/term", s.guard(s.term))
 	mux.Handle("POST /talk/{sid}/input", s.guard(s.input))
 }
@@ -242,6 +277,15 @@ type convReply struct {
 }
 
 func (s *Service) conversation(w http.ResponseWriter, r *http.Request) {
+	// A subagent can only be read; the other routes do not know it.
+	if path, ok := claudestate.FindSubagent(s.Opts, r.PathValue("sid")); ok {
+		ms := claudestate.Conversation(path, 1<<20, 160)
+		if ms == nil {
+			ms = []claudestate.Message{}
+		}
+		writeJSON(w, convReply{Messages: ms})
+		return
+	}
 	sess, ok := s.session(w, r)
 	if !ok {
 		return
@@ -259,7 +303,7 @@ func (s *Service) conversation(w http.ResponseWriter, r *http.Request) {
 	socket, pane, inTmux := s.pane(r.Context(), sess)
 	if rep.Tmux = inTmux; inTmux {
 		rep.Input = "tmux"
-		if !strings.HasPrefix(sess.SessionID, "codex-") && sess.Provider != "opencode" {
+		if sess.IsClaude() {
 			rep.Mode, _ = s.mode(r.Context(), socket, pane)
 		}
 	} else if id := s.codexThread(sess); id != "" && s.Codex.Loaded(r.Context(), id) {
@@ -340,7 +384,14 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request) {
 		}
 	case strings.TrimSpace(req.Text) != "":
 		// Paste (bracketed, so newlines stay inside the prompt), then Enter.
-		if err = s.paste(ctx, socket, pane, req.Text); err == nil {
+		text, images := req.Text, []string(nil)
+		if takesImages(sess) {
+			text, images = s.splitFiles(req.Text, isImage)
+		}
+		if err = s.paste(ctx, socket, pane, text); err == nil {
+			err = s.pasteImages(ctx, socket, pane, images)
+		}
+		if err == nil {
 			time.Sleep(150 * time.Millisecond)
 			_, err = s.tmux(ctx, socket, "", "send-keys", "-t", pane, "Enter")
 		}
@@ -377,8 +428,8 @@ func (s *Service) sendCodex(w http.ResponseWriter, r *http.Request, thread strin
 		http.Error(w, "only Escape can be sent to this Codex session", http.StatusBadRequest)
 		return
 	case strings.TrimSpace(req.Text) != "":
-		text, sounds := s.splitFiles(req.Text, isAudio)
-		err = s.Codex.Send(r.Context(), thread, cleanText(text), sounds...)
+		text, files := s.splitFiles(req.Text, func(p string) bool { return isImage(p) || isAudio(p) })
+		err = s.Codex.Send(r.Context(), thread, cleanText(text), files...)
 	default:
 		http.Error(w, "nothing to send", http.StatusBadRequest)
 		return

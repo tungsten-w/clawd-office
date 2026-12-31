@@ -16,6 +16,9 @@ var machineRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 var talkClient = &http.Client{Timeout: 8 * time.Second}
 
+// Codex may take minutes to close a conversation and its subagents.
+var closeClient = &http.Client{Timeout: 5 * time.Minute}
+
 var uploadClient = &http.Client{Timeout: 2 * time.Minute}
 
 // The live terminal lasts as long as it is watched.
@@ -78,6 +81,8 @@ func talkProxy(agg *mesh.Aggregator, local http.Handler, gate talk.Gate) http.Ha
 		switch {
 		case strings.HasSuffix(rest, "/term"):
 			client = streamClient
+		case strings.HasSuffix(rest, "/fire"):
+			client = closeClient
 		case strings.HasSuffix(rest, "/upload"):
 			client, limit = uploadClient, 21<<20
 		}

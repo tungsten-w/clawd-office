@@ -144,7 +144,7 @@ func TestNoPrivateContentInOutput(t *testing.T) {
 func TestTailSkipsPartialLine(t *testing.T) {
 	big := strings.Repeat("x", 1000)
 	data := `{"type":"user","message":{"content":"` + big + `"}}` + "\n" + editUse + "\n"
-	info := parseTail(strings.NewReader(data), int64(len(editUse)+200))
+	info := parseTail(strings.NewReader(data), int64(len(editUse)+200), false)
 	if info.pending == nil || info.pending.name != "Edit" {
 		t.Fatalf("got %+v", info)
 	}

@@ -438,6 +438,9 @@ func Detail(a claudestate.Agent, now time.Time) string {
 	case claudestate.Delegating:
 		return "sous-agents"
 	case claudestate.Idle, claudestate.Sleeping:
+		if a.Limited { // beside the state, which the badge already gives
+			return "se bave dessus"
+		}
 		if !a.Since.IsZero() {
 			return "depuis " + Age(now.Sub(a.Since))
 		}

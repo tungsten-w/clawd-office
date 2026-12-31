@@ -5,20 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#11121b">
 <title>Performance · clawd-office</title>
+<link rel="manifest" href="/office.webmanifest">
+<link rel="apple-touch-icon" href="/office-180.png">
 <script src="../theme.js"></script>
 <link rel="stylesheet" href="../style.css">
 <link rel="stylesheet" href="performance.css">
 <link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="../navigation.css">
 <link rel="stylesheet" href="../pins.css">
-<link rel="stylesheet" href="../workspace.css">
+<link rel="stylesheet" href="/workspace.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span>clawd-office</span></div>
-  <nav class="modes" aria-label="Main">
-    <a href="../">Office</a>
-    <a href="../dialogue/">Dialogue</a>
-    <a href="./" aria-current="page">Performance</a>
+  <a class="brand" href="../"><svg aria-hidden="true" width="30" height="18" viewBox="0 0 15 9" shape-rendering="crispEdges"><path fill="#d77757" d="M2 0h11v3h2v2h-2v2h-1v2h-1V7h-1v2H9V7H6v2H5V7H4v2H3V7H2V5H0V3h2Z"/><path fill="#1a1a1a" d="M5 1h1v2H5Zm6 0h1v2h-1Z"/></svg><span>clawd-office</span></a>
+  <nav class="modes primary" aria-label="Main">
+    <a id="mode-live" href="../">Office</a>
+    <a id="mode-agents" href="../dialogue/#agents">Agents</a>
+    <a id="mode-dialogue" href="../dialogue/#">Messages</a>
+    <a id="mode-swarms" href="../dialogue/#swarms" aria-current="true">Swarms</a>
+    <a id="mode-usage" href="../usage/">Usage</a>
   </nav>
   <div class="right"><span class="theme"></span><span id="fresh" class="conn" role="status">loading…</span></div>
 </header>
@@ -41,5 +46,6 @@
 <div id="tip" class="tip" role="tooltip" hidden></div>
 <script src="performance.js"></script>
 <script src="../pins.js"></script>
+<script src="../palette.js"></script>
 </body>
 </html>

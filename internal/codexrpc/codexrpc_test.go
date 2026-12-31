@@ -171,6 +171,16 @@ func TestLostAnswerIsUnsure(t *testing.T) {
 	}
 }
 
+func TestSendImage(t *testing.T) {
+	f, c := start(t)
+	if err := c.Send(context.Background(), "t1", "", "/u/a.png"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.log(), `"input":[{"path":"/u/a.png","type":"localImage"}]`) {
+		t.Fatal(f.log())
+	}
+}
+
 func TestSendRecording(t *testing.T) {
 	f, c := start(t)
 	if err := c.Send(context.Background(), "t1", "", "/u/a.webm"); err != nil {
@@ -178,5 +188,27 @@ func TestSendRecording(t *testing.T) {
 	}
 	if !strings.Contains(f.log(), `"input":[{"path":"/u/a.webm","type":"localAudio"}]`) {
 		t.Fatal(f.log())
+	}
+}
+
+func TestClose(t *testing.T) {
+	f, c := start(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // the browser left: it must still come back from the archive
+	if err := c.Close(ctx, "t1"); err != nil {
+		t.Fatal(err)
+	}
+	a, b := strings.Index(f.log(), `thread/archive {"threadId":"t1"}`), strings.Index(f.log(), `thread/unarchive {"threadId":"t1"}`)
+	if a < 0 || b < a {
+		t.Fatal(f.log())
+	}
+	f, c = start(t)
+	if err := c.Close(context.Background(), "t2"); err == nil || strings.Contains(f.log(), "archive") {
+		t.Error("archived a conversation that is not open", err)
+	}
+	f, c = start(t)
+	f.drop = "thread/archive"
+	if err := c.Close(context.Background(), "t1"); !errors.Is(err, ErrUnsure) || !strings.Contains(f.log(), "thread/unarchive") {
+		t.Error("left in the archive", err)
 	}
 }

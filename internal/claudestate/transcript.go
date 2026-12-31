@@ -94,11 +94,12 @@ func readTranscript(opts Options, sf sessionFile) transcriptInfo {
 		return transcriptInfo{}
 	}
 	defer f.Close()
-	return parseTail(f, opts.TailBytes)
+	return parseTail(f, opts.TailBytes, false)
 }
 
-// parseTail reads the last tailBytes of a transcript and replays it.
-func parseTail(f io.ReadSeeker, tailBytes int64) transcriptInfo {
+// parseTail reads the last tailBytes of a transcript and replays it. side:
+// it is the transcript of a subagent.
+func parseTail(f io.ReadSeeker, tailBytes int64, side bool) transcriptInfo {
 	size, err := f.Seek(0, io.SeekEnd)
 	if err != nil {
 		return transcriptInfo{}
@@ -120,10 +121,10 @@ func parseTail(f io.ReadSeeker, tailBytes int64) transcriptInfo {
 			_, err = r.ReadSlice('\n')
 		}
 	}
-	return replay(r)
+	return replay(r, side)
 }
 
-func replay(r io.Reader) transcriptInfo {
+func replay(r io.Reader, side bool) transcriptInfo {
 	var info transcriptInfo
 	open := map[string]pendingTool{}
 	var order []string
@@ -137,7 +138,7 @@ func replay(r io.Reader) transcriptInfo {
 			continue
 		}
 		var rec record
-		if json.Unmarshal(line, &rec) != nil || rec.IsSidechain || rec.Message == nil {
+		if json.Unmarshal(line, &rec) != nil || rec.IsSidechain != side || rec.Message == nil {
 			continue
 		}
 		if rec.Type != "assistant" && rec.Type != "user" {
