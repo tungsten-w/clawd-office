@@ -156,11 +156,11 @@ function vgCraters(g) {
 function vgSlamArms(g) {
   for (const b of vg.bots.values()) {
     if (!b.slam || (performance.now() - b.slam.from) % 620 < 372) continue;
-    const [x, y] = vgPlace(b);
+    const [x, y] = vgPlace(b), [arm, fist, glint] = vgRages(b) ? [Qwen.paw(b.look), '#363a4b', '#61677f'] : ['#b9432f', '#cf4f38', '#e8705a'];
     for (const side of [-1, 1]) {
       const x0 = b.x + side * 6, y0 = b.y - 9, x1 = x + side * 3, n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y - y0)));
-      for (let k = 0; k < n; k++) rect(g, x0 + (x1 - x0) * k / n, y0 + (y - y0) * k / n, 2, 2, '#b9432f');
-      rect(g, x1 - 2, y - 2, 4, 4, '#cf4f38'); rect(g, x1 - 2, y - 2, 4, 1, '#e8705a');
+      for (let k = 0; k < n; k++) rect(g, x0 + (x1 - x0) * k / n, y0 + (y - y0) * k / n, 2, 2, arm);
+      rect(g, x1 - 2, y - 2, 4, 4, fist); rect(g, x1 - 2, y - 2, 4, 1, glint);
     }
   }
 }
@@ -345,7 +345,7 @@ function vgHomecoming(L) {
 function vgFeelTick(dt, now, t) {
   for (const b of vg.bots.values()) {
     if (b.goal && b.goal !== b.seat) { // the chairs close up, or make room
-      const u = Math.min(1, dt * 4), rest = b.arrival == null && !b.trip;
+      const u = Math.min(1, dt * 4), rest = b.arrival == null && !b.trip && !b.rage;
       const s = [b.seat[0] + (b.goal[0] - b.seat[0]) * u, b.seat[1] + (b.goal[1] - b.seat[1]) * u];
       b.seat = Math.hypot(b.goal[0] - s[0], b.goal[1] - s[1]) < 0.4 ? b.goal : s;
       if (rest) [b.x, b.y] = b.seat;
@@ -357,6 +357,7 @@ function vgFeelTick(dt, now, t) {
     if (hits > s.hits) { s.hits = hits; vgImpact(b); }
     if (now - s.from > s.times * 620) b.slam = null;
   }
+  vgRageTick(dt);
   for (const L of vg.leavers) vgLeaverTick(L, dt, t);
   const gone = vg.leavers.filter((L) => L.alpha <= 0);
   if (gone.length) { vg.leavers = vg.leavers.filter((L) => L.alpha > 0); const fired = gone.filter((L) => !L.home).at(-1); if (fired) vgHomecoming(fired); vg.dirty = true; }

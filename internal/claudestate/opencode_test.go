@@ -138,10 +138,10 @@ func TestOpenCodeRun(t *testing.T) {
 // A past session on a local model goes back to the program that wakes it up.
 func TestOpenCodePastLocal(t *testing.T) {
 	for model, want := range map[[2]string]string{
-		{"local", "qwen4-35b-a3b"}:          "qwen4",
-		{"local", "gemma3-12b-abliterated"}: "unsensored",
-		{"local", "other"}:                  "opencode",
-		{"opencode", "qwen4-35b-a3b"}:       "opencode",
+		{"local", "qwen4-35b-a3b"}:    "qwen4",
+		{"local", "unsensored"}:       "unsensored",
+		{"local", "other"}:            "opencode",
+		{"opencode", "qwen4-35b-a3b"}: "opencode",
 	} {
 		var i openCodePastInfo
 		i.Model.ProviderID, i.Model.ID = model[0], model[1]

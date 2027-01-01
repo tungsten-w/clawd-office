@@ -511,7 +511,7 @@ function bossPose(task, t) {
 }
 // Props in the boss's claws. (X, top): the Clawd's body origin.
 function drawBossProps(g, task, X, top, t, bt, look) {
-  const claw = Qwen.is(look) ? Qwen.paw : ROBOTS[look]?.shell || (isChibi(look) ? CHIBIS[look].claw : BODY);
+  const claw = Qwen.is(look) ? Qwen.paw(look) : ROBOTS[look]?.shell || (isChibi(look) ? CHIBIS[look].claw : BODY);
   switch (task) {
     case 'phone': {
       // Old-school handset at the right claw, curly cord down to the desk.
@@ -567,7 +567,7 @@ function drawMiniClawd(g, sx, sy, t, look) {
     for (const dx of [-1, 1]) { fine(g, x + dx * 2 + 0.25, y - 7, 0.5, 1.5, p.A); rect(g, x + dx + step - (dx > 0 ? 1 : 0), y - 1, 1, 1, p.A); }
     return;
   }
-  if (Qwen.is(look)) return Qwen.mini(g, x, y, step);
+  if (Qwen.is(look)) return Qwen.mini(g, x, y, step, look);
   const robot = ROBOTS[look];
   if (robot) {
     rect(g, x - 2, y - 4, 5, 3, robot.shell);

@@ -1,4 +1,32 @@
 #!/bin/sh
-# UNSENSORED: an OpenCode session on local/gemma3-12b-abliterated. The office
-# starts it with "--session ID [--prompt=TEXT]", like examples/qwen4/qwen4.
-exec "$HOME/.local/bin/gemma3-uncensored" opencode "$@"
+# An OpenCode session on the uncensored model of this machine. The office starts it with
+# "--session ID [--prompt=TEXT]"; by hand, "unsensored" alone is enough.
+set -eu
+unit=qwen4.service url=http://127.0.0.1:8439
+
+sid= prompt= prev=
+for a in "$@"; do
+	[ "$prev" = --session ] && sid=$a
+	case $a in --prompt=*) prompt=${a#--prompt=} ;; esac
+	prev=$a
+done
+[ -n "$sid" ] || sid=ses_$(od -An -N13 -tx1 /dev/urandom | tr -d ' \n')
+
+echo "Waking up UNSENSORED…"
+systemctl --user start "$unit"
+until curl -fs -o /dev/null "$url/health"; do
+	if ! systemctl --user is-active --quiet "$unit"; then
+		journalctl --user -u "$unit" -n 15 -o cat
+		exit 1
+	fi
+	sleep 1
+done
+
+# The terminal has no option for the model: the session is created with it.
+# In a session that exists, it would leave the first request in its box.
+opencode api POST /api/session -d "$(jq -n --arg id "$sid" --arg dir "$PWD" \
+	'{id: $id, model: {providerID: "local", id: "unsensored"}, location: {directory: $dir}}')" >/dev/null
+if [ -n "$prompt" ]; then
+	opencode api POST "/api/session/$sid/prompt" -d "$(jq -n --arg text "$prompt" '{text: $text}')" >/dev/null
+fi
+exec opencode --session "$sid"

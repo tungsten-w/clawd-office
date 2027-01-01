@@ -11,10 +11,14 @@ const QW = 48, QH = 50, CX = 24; // the body is centred between columns 23 and 2
 const QC = { K: '#2b1d1a', T: '#c4a77a', t: '#d8c199', d: '#a98c61', B: '#ae815c', b: '#8d6446', i: '#d19c80',
   N: '#140d0c', W: '#ffffff', w: '#d9d9ee', P: '#615ced', p: '#3a348f', L: '#a5a1ff', pink: '#ee9a88',
   gold: '#ffc83d', goldD: '#d9932a', red: '#e4475b', blue: '#7cc4f0', steel: '#c3c8d8', steelD: '#7d8399', dark: '#262a3d', screen: '#8ff0d2', orange: '#ff9a3c', leaf: '#57a55a' };
+// The evil twin of Qwen4 (UNSENSORED): the same capybara, in black with red eyes.
+const EVIL = { K: '#0f1017', T: '#4b5066', t: '#61677f', d: '#363a4b', B: '#2e3240', b: '#20232e', i: '#ff5a5f', N: '#0a0b10', eye: '#ff5a5f' };
+const furOf = (fur) => ({ ...QC, ...fur });
 // The star of the logo: three folded bands around a triangle.
 const QWEN_STAR = ['...PPP...', 'PPPPPPPPP', 'PWWWWWWWP', 'PPWPPPWPP', '.PPWPWPP.', 'PPPPWPPPP', 'PPPPPPPPP', '...PPP...'];
 const OUTFITS = {
   tee: { shirt: QC.W, shade: QC.w, star: 'violet' },
+  evil: { shirt: '#d23b45', shade: '#9a2530', star: 'white', hood: true },
   hoodie: { shirt: '#615ced', shade: '#4640b8', star: 'white', hood: true },
   bare: { bare: true },
   dark: { shirt: '#2a2747', shade: '#1b1932', star: 'violet' },
@@ -23,7 +27,7 @@ const OUTFITS = {
   stripes: { shirt: '#ffffff', shade: '#d9d9ee', stripes: true },
   kimono: { shirt: '#8f8bff', shade: '#615ced', kimono: true },
 };
-function qwenGrid(o = {}) {
+function qwenGrid(o = {}, QC = furOf(o.fur)) {
   const px = new Array(QW * QH).fill(null);
   const view = o.view || 'front', fit = OUTFITS[o.outfit || 'tee'], dy = o.dy || 0;
   const flip = view === 'left', side = view === 'left' || view === 'right', back = view === 'back';
@@ -149,7 +153,7 @@ function qwenGrid(o = {}) {
       sleepy: ['....', '....', 'KKKK'], x: ['K..K', '.KK.', '.KK.', 'K..K'], wide: ['WWWW', 'WKKW', 'WKKW', 'WWWW'], angry: ['KK...', '.KKK.', '.gKK.', '..KK.'],
       sad: ['..KK', '.K..', '.KK.', '.gK.'], heart: ['R.R.', 'RRRR', '.RR.'], star: ['.KK.', 'KWWK', 'KWKK', 'KKKK', '.KgK'], half: ['KKKK', '.gK.', '.KK.'], wink: ['....', 'KKKK'],
     };
-    const pal = { g: '#ffffff', R: QC.red, Y: QC.gold, V: QC.p };
+    const pal = { K: QC.eye || QC.K, g: '#ffffff', R: QC.red, Y: QC.gold, V: QC.p };
     const mir = (rows) => rows.map((s) => [...s].reverse().join(''));
     const draw = (x, name, m) => { const e = E[name] || E.grumpy; paint(m ? x + 4 - e[0].length : x, hy + 5, m ? mir(e).map((s) => name === 'heart' || name === 'star' ? s.trimStart() : s) : e, pal); };
     const e = o.eyes || 'grumpy';
@@ -166,6 +170,7 @@ function qwenGrid(o = {}) {
 const V = QC.P, T2 = (f) => f & 1;
 const PROPS = {
   crown: (k) => k.stamp(18, k.hy - 7, ['Y....Y....Y', 'YY..YYY..YY', 'YYYYYYYYYYY', 'YYRYYPYYRYY', 'yyyyyyyyyyy'], { Y: QC.gold, y: QC.goldD, R: QC.red, P: V }),
+  flame: (k, f) => k.stamp(18, k.hy - 10, [T2(f) ? '......o.....' : '.....o......', '....oo...o..', '.o..ooo..o..', '.oo.ooo.oo..', '.ooooooooo.o', 'ooooyyoooooo', 'oooyyyyooyoo', '.ooyywyyyoo.', '..oyywwyyo..'], { o: '#ff8a2a', y: QC.gold, w: '#ffffff' }, '#8a2a12'),
   cap: (k) => { k.stamp(13, k.hy - 5, ['.....VVVVVVVVV......', '...VVVVVVVVVVVVV....', '..VVVVVVWWVVVVVVV...', '..VVVVVVVVVVVVVVV...'], { V }); k.stamp(11, k.hy - 1, ['pppppppppppppppppppp'], { p: QC.p }); },
   glasses: (k) => { for (const x of [13, 28]) k.paint(x, k.hy + 4, ['KKKKKKK', 'K.....K', 'K.....K', 'K.....K', 'K.....K', 'KKKKKKK']); k.paint(20, k.hy + 5, ['KKKKKKKK']); },
   phones: (k) => { k.stamp(15, k.hy - 3, ['..PPPPPPPPPPPPPP..', 'PPP............PPP'], { P: QC.dark }); for (const x of [9, 35]) k.stamp(x, k.hy + 4, ['VVVV', 'VLVV', 'VLVV', 'VLVV', 'VVVV', 'VVVV'], { V, L: QC.L }); },
@@ -188,6 +193,7 @@ const MODELS = {
   'qwen3.8-flash': { head: (k, f, side) => (side ? sideCap : PROPS.cap)(k), walk: (k, f) => { k.stamp(3 + T2(f), k.hy + 4, ['..YYY', '.YYY.', 'YYYYY', '..YY.', '.YY..', '.Y...'], pY); k.paint(2 - T2(f), k.by + 1, ['LLLLLL', '......', '.LLLL.', '......', 'LLLLLL']); } },
   'qwen3.8-max': { head: PROPS.crown, rest: { armL: 'hip', armR: 'hip' } },
   'qwen4-35b-a3b': { outfit: 'dark', back: PROPS.antenna, rest: { armL: 'fwd', armR: 'fwd', armsOver: true, mid: (k, f) => k.stamp(18, k.by + 1, ['SSSSSSSSSSSS', 'SKKKKKKKKKKS', 'SK' + (T2(f) ? 'G' : 'g') + 'KKKLLLLKS', 'SKKKKKKKKKKS', 'SK' + (T2(f >> 1) ? 'G' : 'g') + 'KKKLLLLKS', 'SKKKKKKKKKKS', 'ssssssssssss'], { S: QC.steel, s: QC.steelD, G: '#8dfc9b', g: '#3fae58', K: QC.dark, L: QC.L }) } },
+  unsensored: { fur: EVIL, outfit: 'evil', eyes: 'angry', mouth: 'smile', high: 22, head: PROPS.flame, rest: { armR: 'up', front: (k, f) => k.stamp(39, k.hy - 4 + T2(f >> 1), ['...yyy', '..yyy.', '.yyy..', 'yyyyyy', '..yyy.', '.yyy..', '.yy...', '.y....'], { y: QC.gold }, '#6b4a08') } },
   'qwen4-max': { head: (k, f, side) => { PROPS.crown(k); if (!side) PROPS.capeKnot(k); }, back: PROPS.cape, rest: { armL: 'hip' } },
   'qwen3-embedding-8b': { outfit: 'lab', head: (k, f, side) => { if (!side) PROPS.glasses(k); }, rest: { front: (k, f) => { const y = 2 + T2(f >> 1); for (let i = 0; i < 6; i++) k.set(38 + i, y + 4 + i, QC.L); for (let i = 0; i < 7; i++) k.set(37, y + 5 + i, QC.L); for (const [x, j, c] of [[36, 2, V], [42, 9, QC.gold], [36, 12, QC.red]]) k.stamp(x, y + j, ['CCC', 'CCC', 'CCC'], { C: c }); } } },
 };
@@ -228,7 +234,7 @@ function frame(key, make, tint) {
 // Adds what the model wears to a pose.
 function dress(m, p, f, resting) {
   const side = p.view === 'left' || p.view === 'right', r = resting && m.rest || {}, naked = p.bare || p.loaf;
-  return { ...p, outfit: p.outfit || m.outfit, armL: r.armL || p.armL, armR: r.armR || p.armR, armsOver: r.armsOver || p.armsOver,
+  return { ...p, fur: m.fur, eyes: p.eyes || m.eyes, mouth: p.mouth || m.mouth, outfit: p.outfit || m.outfit, armL: r.armL || p.armL, armR: r.armR || p.armR, armsOver: r.armsOver || p.armsOver,
     behind: (k) => { if (!naked) m.back?.(k, f); p.behind?.(k); }, mid: (k) => { r.mid?.(k, f); p.mid?.(k); },
     front: (k) => { if (!naked) m.head?.(k, f, side); if (p.step >= 0) m.walk?.(k, f); r.front?.(k, f); p.front?.(k); } };
 }
@@ -276,7 +282,7 @@ function draw(g, sx, sy, o) {
   const up = pose === 'hop' ? Math.max(0, Math.round(Math.sin(t * 9) * 3)) : o.panic ? Math.floor(t * 12) % 2 : 0;
   if (!o.noShadow) shadow(g, cx, yb);
   blit(g, c, x, yb - up);
-  const h = pose === 'sleep' ? 13 : (m.head || m.back ? 20 : 18) + up;
+  const h = pose === 'sleep' ? 13 : (m.high || (m.head || m.back ? 20 : 18)) + up;
   return { x: cx - 8, y: yb - h, w: 17, h };
 }
 function scene(g, sx, sy, look, name, t) {
@@ -285,12 +291,13 @@ function scene(g, sx, sy, look, name, t) {
   blit(g, frame(['scene', look, name, f].join('|'), () => dress(MODELS[look] || {}, SCENES[name](f), f % 4, false)), cx, yb);
   return { x: cx - 8, y: yb - 20, w: 17, h: 20 };
 }
-function mini(g, x, y, step) {
+function mini(g, x, y, step, look) {
+  const QC = furOf(MODELS[look]?.fur);
   rect(g, x - 2, y - 4, 5, 3, QC.T); fine(g, x - 2, y - 4.5, 1, 1, QC.B); fine(g, x + 2, y - 4.5, 1, 1, QC.B);
-  fine(g, x - 1.5, y - 3, 1, 0.5, QC.K); fine(g, x + 1.5, y - 3, 1, 0.5, QC.K);
+  fine(g, x - 1.5, y - 3, 1, 0.5, QC.eye || QC.K); fine(g, x + 1.5, y - 3, 1, 0.5, QC.eye || QC.K);
   fine(g, x - 0.5, y - 3, 2, 1.5, QC.B); fine(g, x, y - 3, 1, 0.5, QC.N);
-  fine(g, x - 2, y - 1.5, 5, 1, QC.W); fine(g, x, y - 1.5, 1, 1, QC.P);
+  fine(g, x - 2, y - 1.5, 5, 1, look === 'unsensored' ? OUTFITS.evil.shirt : QC.W); fine(g, x, y - 1.5, 1, 1, QC.P);
   fine(g, x - 2 + step, y - 0.5, 1.5, 0.5, QC.b); fine(g, x + 1.5 - step, y - 0.5, 1.5, 0.5, QC.b);
 }
-return { is: (look) => Object.hasOwn(MODELS, look || ''), draw, scene, mini, plays: PLAYS, paw: QC.B };
+return { is: (look) => Object.hasOwn(MODELS, look || ''), draw, scene, mini, plays: PLAYS, paw: (look) => furOf(MODELS[look]?.fur).B };
 })();

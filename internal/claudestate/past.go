@@ -427,7 +427,7 @@ func (i openCodePastInfo) past() *Past {
 	if i.Model.ProviderID == "local" && strings.HasPrefix(i.Model.ID, "qwen4") {
 		p.Agent = "qwen4" // its program wakes the model up
 	}
-	if i.Model.ProviderID == "local" && i.Model.ID == "gemma3-12b-abliterated" {
+	if i.Model.ProviderID == "local" && i.Model.ID == "unsensored" {
 		p.Agent = "unsensored" // same
 	}
 	// The terminal writes the agent it uses; "opencode run" does not.

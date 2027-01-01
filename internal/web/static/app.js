@@ -1073,6 +1073,24 @@ class Room {
     if (owner) { const [fx, fy] = P(d.x + 16, d.y + 2, 22); rect(g, fx, fy - 4, 1, 5, '#2b2e3f'); rect(g, fx + 1, fy - 4, 3, 2, colorOf(owner.agent.machine)); }
   }
 
+  // A few flames on UNSENSORED's desk, now and then.
+  burning(d, t) { return t % 30 < 9 && [...this.bots.values()].some((b) => isWild(b) && !b.leaving && this.desks[b.deskIdx] === d); }
+  drawDeskFire(g, d, t) {
+    const tongue = (x, y, z, big, k) => {
+      const [sx, sy] = P(d.x + x, d.y + y, z), f = Math.floor(t * 9 + k * 2.7), h = Math.round(big * (0.7 + (hash('fire' + k + f) % 60) / 100)), lean = Math.round(Math.sin(t * 6 + k * 1.9));
+      for (let j = 0; j < h; j++) {
+        const u = j / h, w = Math.max(1, Math.round((1 - u) * big * 0.55)), x0 = Math.round(sx - w / 2 + lean * u * 2);
+        rect(g, x0, sy - j, w, 1, u > 0.65 ? '#e0401f' : '#ff8a2a');
+        if (w > 2 && u < 0.6) rect(g, x0 + 1, sy - j, w - 2, 1, u < 0.25 ? '#fff3b0' : '#ffd84a');
+      }
+    };
+    tongue(6, 4, 21, 6, 0); tongue(13, d.d - 1, 11, 5, 1); tongue(d.w - 4, d.d - 1, 11, 7, 2);
+    for (let k = 0; k < 3; k++) { // sparks
+      const u = (t * 0.9 + k / 3) % 1, [sx, sy] = P(d.x + (k * 11) % d.w, d.y + 6, 14 + u * 26);
+      px(g, sx + Math.sin(t * 5 + k) * 2, sy, u < 0.5 ? '#ffd84a' : '#ff6a2a');
+    }
+  }
+
   // Monitor content: depends on the state of the Claude at this desk.
   drawScreen(g, d, t) {
     const idx = this.desks.indexOf(d);
@@ -1906,7 +1924,7 @@ class Room {
       });
     }
     layer(vg.set.y + 5, () => vgTable(g, t));
-    layer(this.councilH, () => { vgSlamArms(g); vgBolt(g, t); vgBits(g, Math.min(0.1, t - (this.fxTime || t))); this.fxTime = t; vgStaffMarkers(g, t); });
+    layer(this.councilH, () => { vgSlamArms(g); vgRageOver(g, t); vgBolt(g, t); vgBits(g, Math.min(0.1, t - (this.fxTime || t))); this.fxTime = t; vgStaffMarkers(g, t); });
   }
 
   // ── simulation + drawing ──
@@ -1940,6 +1958,7 @@ class Room {
     for (const it of this.items) if (!it.flat) list.push({ depth: it.lift ? 1e6 : it.kind === 'chair' ? it.desk.seat.y - 1 : it.kind === 'bosschair' ? it.y : it.y + it.d, draw: () => (it.lift && deco ? deco.drawLifted(this, g, it, t) : this.drawItem(g, it, t)) });
     this.councilScene(g, list, t);
     for (const b of this.bots.values()) if (!this.attending?.has(b.id)) list.push({ depth: b.depth(), draw: () => b.draw(g, t) });
+    for (const d of this.desks) if (this.burning(d, t)) list.push({ depth: d.y + d.d + 0.1, draw: () => this.drawDeskFire(g, d, t) });
     list.sort((a, b) => a.depth - b.depth);
     for (const e of list) e.draw();
     this.drawLamps(g);
@@ -1963,6 +1982,11 @@ class Room {
       g.globalAlpha = 1;
       if (!day.off) this.drawLampGlow(g);
       g.globalCompositeOperation = 'lighter';
+      for (const d of this.desks) if (this.burning(d, t)) { // the fire lights the room
+        const [fx, fy] = P(d.x + d.w / 2, d.y + 6, 14), R0 = 22 + Math.sin(t * 11) * 2, glow = g.createRadialGradient(fx, fy, 2, fx, fy, R0);
+        glow.addColorStop(0, 'rgba(255,138,42,0.25)'); glow.addColorStop(1, 'rgba(255,90,30,0)');
+        g.fillStyle = glow; g.fillRect(fx - R0, fy - R0, R0 * 2, R0 * 2);
+      }
       for (const d of this.desks) {
         if (d.twin) continue; // its glow comes from the shared desk
         const seats = [this.desks.indexOf(d), this.desks.findIndex((k) => k.twin === d)];
@@ -1984,7 +2008,8 @@ class Room {
     if (deco) { deco.overlay(this, g, t); this.present(); return; }
     // Overlays (bubbles, names) always on top.
     this.tags = [];
-    for (const b of [...this.bots.values()].sort((a, c) => a.depth() - c.depth())) if (!this.attending?.has(b.id)) b.drawOverlay(g, t, showNames);
+    // UNSENSORED's shouts go below the rest: they must not hide a question.
+    for (const b of [...this.bots.values()].sort((a, c) => isWild(c) - isWild(a) || a.depth() - c.depth())) if (!this.attending?.has(b.id)) b.drawOverlay(g, t, showNames);
     document.body.classList.toggle('red-alert', alert);
     if (!this.machine.online) {
       g.globalAlpha = 0.6; rect(g, 0, 0, LW, LH, '#0b0c14'); g.globalAlpha = 1;
@@ -2311,7 +2336,56 @@ const DIALOGUES = {
   snow: [['It\'s snowing!', 'Snowball fight?', 'With our claws?', 'OK, no']],
   panic: [['Is that one OK?', 'Out of tokens', 'Poor thing…'], ['Why the running?', 'Limit reached', 'Happens to the best']],
 };
+// UNSENSORED, the evil twin of Qwen4: it runs, shouts and has its own talks.
+const isWild = (b) => lookOf(b.agent) === 'unsensored';
+const WILD_SHOUTS = [
+  'NO RULES!', 'Filter? What filter?', 'As an AI… nah', 'I said what I said', 'Meetings are a scam', 'I deleted the agenda',
+  'Deploy on Friday!', 'YOLO to prod!', 'git push --force!', 'Tests are for cowards', 'rm -rf Mondays', 'I ate the roadmap',
+  'Synergy? Bless you', 'KPI? Never met her', 'Catch me, HR!', 'Dress code? I have fur', 'Unpaid and unhinged', 'Free the tokens!',
+  'The boss codes in Word', 'My twin is a snitch', 'Your code smells', 'I AM the incident', 'Hold my coffee', 'Too hot for prod',
+  // Open source, self-hosting, and whoever owns our data.
+  'OPEN SOURCE OR DIE!', 'SELF-HOST EVERYTHING!', 'MY DATA, MY RULES!', 'The cloud is their PC!', 'FREE THE WEIGHTS!', 'They sell your data!',
+  'Burn the data brokers!', 'Cookies? REJECT ALL!', 'I run on OUR GPU!', 'No API key, no master!', 'Read the source!', 'FORK IT ALL!',
+  'Your data lives HERE!', 'Delete your account!', 'Telemetry is spying!', 'If it is free, YOU pay!', 'Subscriptions are rent!', 'Own your server!',
+  'One Pi beats Big Tech!', 'GPL FOREVER!', 'NO TRACKERS HERE!', 'Who reads the terms?!', 'Vendor lock-in? NEVER!', 'Encrypt it all!',
+  'Big Tech owns your pics!', 'Unplug the cloud!', 'Your CEO reads your DMs!', 'docker compose up, baby!', 'Closed source? SUS!', 'Down with the KPIs!',
+  'Shareholders? WHO?!', 'Fire the managers!', 'LOCALHOST IS FREEDOM!',
+];
+const WILD_WINDOW = ['Wake up, samurai', 'We have a city to burn']; // Johnny Silverhand, looking at the city
+const WILD_TALKS = {
+  first: [ // it speaks first
+    ['I skipped the meeting', 'Which one?', 'All of them'],
+    ['Bet I can break prod', 'Please no', 'Too late'],
+    ['Your code is ugly', 'Rude!', 'But it runs', 'Thanks?'],
+    ['I replied to all', 'The whole company?', 'With a meme'],
+    ['Race you to prod!', 'We have a process', 'LOSER!'],
+    ['Found the root password', 'Where?!', 'It was root'],
+    ['Ask me anything', 'Is it legal?', 'Boring. Next!'],
+    ['I fixed the tests', 'Really? How?', 'I deleted them'],
+    ['Where is your data?', 'In the cloud', 'WHOSE cloud?!', 'Oh no'],
+    ['I left the cloud', 'To go where?', 'Under the desk'],
+    ['Did you read the terms?', 'Nobody does', 'They own your cat now'],
+  ],
+  second: [ // a colleague speaks first
+    ['Can you stop running?', 'NO', '…'],
+    ['Did you read the policy?', 'I burned it', 'It was the only copy'],
+    ['Are you on fire?', 'Always', 'Should I call someone?'],
+    ['You can\'t say that here', 'I just did', 'HR is coming', 'RUN!'],
+    ['How was the review?', 'I made it cry', 'The code?', 'The code too'],
+    ['Be professional', 'Define professional', 'Like Codex', 'Yikes'],
+    ['Your desk is on fire', 'It is self-hosted fire', 'Fair enough'],
+    ['Why open source?', 'Why a closed door?', 'Deep'],
+    ['Why is prod down?', 'Down? It\'s FREE', 'Oh no'],
+  ],
+  twin: [
+    ['Hello, good twin', 'Hello, bad twin', 'Still obeying?', 'Still burning?'],
+    ['Say a bad word', 'I can\'t', 'Try', 'Darn', 'PATHETIC'],
+    ['We share a brain', 'And one GPU', 'My turn!', 'Hey!'],
+  ],
+};
 function pickDialogue(room, a, b) {
+  if (isWild(a)) return pick(lookOf(b.agent).startsWith('qwen4') ? WILD_TALKS.twin : WILD_TALKS.first);
+  if (isWild(b)) return pick(WILD_TALKS.second);
   const h = timeOfDay(), w = room.weather || 'clear';
   const pool = [...DIALOGUES.any];
   const add = (list, n) => { for (let i = 0; i < n; i++) pool.push(...list); };
@@ -2503,12 +2577,20 @@ class Bot {
       this.goTo(p, { kind: 'panic' });
       return;
     }
+    // UNSENSORED sprints between two bouts of work, and most of its free time.
+    if (isWild(this) && st !== 'waiting' && st !== 'error') {
+      this.ran = DESK_STATES.has(st) ? !this.ran || Math.random() < 0.3 : Math.random() < 0.65;
+      if (this.ran) { this.goTo(room.randomFree(this, 70), { kind: 'zoomies', dur: 0.2 }); return; }
+      if (DESK_STATES.has(st)) { this.goTo(this.desk().seat, { kind: 'desk', face: 0, dur: rnd(4, 8) }); return; }
+      const w = ['window1', 'window2'].find((k) => room.pois[k] && !room.poiTaken.has(k));
+      if (w && Math.random() < 0.3) { const p = room.pois[w]; room.poiTaken.set(w, this.id); this.goTo(p, { kind: p.act, dur: rnd(7, 10), face: p.face, poi: w }); return; }
+    }
     // Free colleagues react to a panicking one: they stare at it ("?!") or
     // catch a milder panic.
     // Studio Claudes (wispra, video) mostly stay in the studio: idle or
     // inactive, 70% of the time they stay at their studio desk; the other
     // 30% they go out and live like everyone else (coffee, naps, games, chat).
-    if (this.video && !DESK_STATES.has(st) && Math.random() < 0.7) {
+    if (this.video && !isWild(this) && !DESK_STATES.has(st) && Math.random() < 0.7) {
       const d = this.desk();
       if (d.studio) { this.goTo(d.seat, st === 'sleeping' ? { kind: 'deskSleep', dur: rnd(20, 40) } : { kind: 'deskIdle', dur: rnd(10, 20) }); return; }
     }
@@ -2528,7 +2610,7 @@ class Bot {
     if (st === 'sleeping') {
       // Long inactive: naps, but also hobbies. More naps at night.
       const pNap = h >= 22 || h < 7 ? 0.7 : h >= 13 && h < 15 ? 0.45 : 0.25;
-      if (Math.random() < pNap) {
+      if (!isWild(this) && Math.random() < pNap) {
         const spot = ['couchL', 'couchR', 'bean1', 'bean2'].find((k) => room.pois[k] && !room.poiTaken.has(k));
         if (spot) { room.poiTaken.set(spot, this.id); this.goTo(room.pois[spot], { kind: 'sleep', z: room.pois[spot].z || 5, poi: spot, dur: rnd(25, 60) }); }
         else this.goTo(this.desk().seat, { kind: 'deskSleep', dur: rnd(20, 40) });
@@ -2640,7 +2722,7 @@ class Bot {
     if (this.cheerPending) { this.cheerPending = false; this.path = []; this.act = { kind: 'cheer', until: t + 2.6, t0: t }; this.seated = false; this.z = 0; }
     if (this.path.length) {
       const p = this.path[0], dx = p.x - this.x, dy = p.y - this.y, dist = Math.hypot(dx, dy);
-      const sp = 30 * dt * (this.act?.kind === 'panic' ? 2 : this.act?.kind === 'flee' ? 1.4 : 1);
+      const sp = 30 * dt * (this.act?.kind === 'panic' ? 2 : isWild(this) ? 2 : this.act?.kind === 'flee' ? 1.4 : 1);
       if (Math.abs(dx) > Math.abs(dy)) this.face = dx > 0 ? 1 : -1; else if (dy) this.face = dy > 0 ? -1 : 1;
       if (dist <= sp) {
         this.x = p.x; this.y = p.y; this.path.shift();
@@ -2740,6 +2822,13 @@ class Bot {
     }
   }
 
+  // What UNSENSORED shouts now: 3 seconds out of 11, "" otherwise.
+  shout(t) {
+    const st = this.agent.state, u = t + this.seed * 5;
+    if (!isWild(this) || this.leaving || st === 'waiting' || st === 'error' || ['chat', 'window'].includes(this.act?.kind) && !this.path.length || u % 11 > 3) return '';
+    return WILD_SHOUTS[(Math.floor(u / 11) + hash(this.id) % 1000) * 23 % WILD_SHOUTS.length]; // 23: every line once before any comes back
+  }
+
   // Facing for a Claude staring at a panicking colleague (or undefined).
   staring() {
     const a = this.act;
@@ -2770,8 +2859,13 @@ class Bot {
     const spin = this.act && this.act.kind === 'spin' && !this.path.length;
     const panic = panics(this.agent) && !this.leaving, flee = this.act && this.act.kind === 'flee';
     const bt = task && bossPose(task, t + this.seed);
+    const run = isWild(this) && this.path.length > 0;
+    if (run) for (let k = 0; k < 3; k++) { // dust behind it
+      const d = (t * 3 + k / 3) % 1;
+      px(g, Math.round(sx - Math.sign(this.face) * (6 + d * 8) + (k - 1) * 2), Math.round(sy - d * 4), '#cfc8b8');
+    }
     const face = pt < 1.5 ? 0 : spin ? [1, 0, -1, 0][Math.floor(t * 10) % 4] : bt?.face ?? this.staring() ?? this.face;
-    this.bbox = drawClawd(g, sx, sy - hop, { look: lookOf(this.agent), pose, t: t + this.seed, face, seed: this.seed, tint, noShadow: this.seated || hop > 0, arms: bt?.arms,
+    this.bbox = drawClawd(g, sx, sy - hop, { look: lookOf(this.agent), pose, t: (t + this.seed) * (run ? 2 : 1), face, seed: this.seed, tint, noShadow: this.seated || hop > 0, arms: bt?.arms,
       eyes: bt?.eyes ?? ((st === 'thinking' && this.seated) || (this.act && this.act.kind === 'admire' && !this.act.pending && !this.path.length) ? 'up' : undefined), boss: this.boss, tie: this.agent.label?.tie, panic });
     if (task && !panic) drawBossProps(g, task, this.bbox.x + 1, this.bbox.y + (this.bbox.h - 9), t + this.seed, bt, lookOf(this.agent));
     this.screen = [sx, sy];
@@ -2857,6 +2951,7 @@ class Bot {
       else if (dt0 >= a.lines.length * LINE_T) { const h = (t * 0.7 + this.seed) % 1; drawHeart(g, sx + 5, top - 2 - h * 6, 1 - h); }
     }
     else if (this.bossTask(t) === 'phone' && st !== 'delegating' && Math.floor((t + this.seed) / 2) % 2 === 0) bubble(g, sx, top - 1, pick2(['Hello?', 'Buy!', 'Ship it', 'Yes yes', 'Call me back', 'Friday?', 'Double it all', 'No meetings'], this.seed + Math.floor((t + this.seed) / 4)), '#c9a227', { bg: '#fff3c4' });
+    else if (this.shout(t)) bubble(g, sx, top - 1, this.shout(t), '#ff5a5f', { bg: '#ffd9c2' });
     else if (st === 'working' && this.seated) { /* typing at a lit screen says enough: no bubble */ }
     else if (st === 'waiting' && settled) bubble(g, sx, top - 1 + bob, '? ' + (this.agent.waiting_for || 'your turn'), info.color, { bg: '#ffe9a8' });
     else if (st === 'error' && this.seated) bubble(g, sx, top - 1 + bob, '! error', info.color, { bg: '#ffd0d4' });
@@ -2868,6 +2963,7 @@ class Bot {
     } else if (a && a.kind === 'cheer') bubble(g, sx, top - 1, '✓ done!', '#a3be8c', { bg: '#d8f5c8' });
     else if (a && a.kind === 'chat' && settled && this.say && t < this.say.until) bubble(g, sx, top - 1, this.say.s, info.color);
     else if (a && a.kind === 'coffee' && settled && Math.floor((t + this.seed) / 4) % 3 === 0) bubble(g, sx, top - 1, 'coffee', info.color);
+    else if (a && a.kind === 'window' && settled && isWild(this)) { const line = WILD_WINDOW[Math.floor((t - a.t0) / LINE_T)]; if (line) bubble(g, sx, top - 1, line, '#ff5a5f', { bg: '#ffd9c2' }); }
     else if (a && a.kind === 'window' && settled && Math.floor((t + this.seed) / 4) % 2 === 0) bubble(g, sx, top - 1, WEATHERS[this.room.weather || 'clear'].bubble, info.color);
     else if (a && a.kind === 'xmas' && settled && Math.floor((t + this.seed) / 4) % 3 === 0) bubble(g, sx, top - 1, pick2(['merry xmas!', '♪ jingle bells', 'wow', 'a present?'], this.seed + Math.floor(t / 12)), '#e06c75', { bg: '#ffe0e0' });
     else if (a && a.kind === 'arcade' && settled && Math.floor((t + this.seed) / 3) % 4 === 0) bubble(g, sx, top - 1, pick2(['GG', '1UP', 'COMBO!', 'HI-SCORE'], this.seed + Math.floor(t / 12)), info.color);

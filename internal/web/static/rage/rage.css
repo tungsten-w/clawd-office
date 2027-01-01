@@ -1,0 +1,12 @@
+.rage { width: 100%; max-width: 1000px; margin: 0 auto; padding: 16px 18px 40px; }
+.rage h1 { margin: 8px 0 14px; font-size: 22px; }
+.rage a { color: var(--accent); }
+.rage canvas { display: block; width: 100%; border-radius: 10px; image-rendering: pixelated; }
+.rage button { font: inherit; min-height: 44px; padding: 8px 14px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.rage button:hover { background: var(--panel-2); }
+.rage .now { display: flex; align-items: center; gap: 12px; margin: 14px 0 8px; }
+.rage .now b { flex: 1; text-align: center; font-size: 18px; }
+.rage .all { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.rage .acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.rage .acts button { text-align: left; }
+.rage .acts button[aria-pressed=true] { border-color: var(--accent); background: var(--panel-2); }

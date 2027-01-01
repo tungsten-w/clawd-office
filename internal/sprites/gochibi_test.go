@@ -10,7 +10,7 @@ func TestGoChibi(t *testing.T) {
 	for model, want := range map[string]string{
 		"opencode-go/kimi-k3":                  "kimi-k3",
 		"local/qwen4-35b-a3b":                  "qwen4-35b-a3b",
-		"local/gemma3-12b-abliterated":         "gemma3-12b-abliterated",
+		"local/unsensored":                     "unsensored",
 		"opencode/hy4-flash-free":              "hy4-flash",
 		"z-ai/GLM-5.3":                         "glm-5.3",
 		"glm-5.3:free":                         "glm-5.3",

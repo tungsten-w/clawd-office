@@ -201,7 +201,7 @@ for (const ev of ['dragenter', 'dragover', 'dragleave', 'drop']) $('thread').add
 // need its terminal.
 const NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', qwen4: 'Qwen4 (local)', unsensored: 'UNSENSORED', agy: 'Gemini' };
 // Their characters: Qwen4 and UNSENSORED are models, they have their own.
-const AGENT_LOOK = { claude: '', codex: 'codex', opencode: 'opencode', qwen4: 'qwen4-35b-a3b', unsensored: 'gemma3-12b-abliterated', agy: 'gemini' };
+const AGENT_LOOK = { claude: '', codex: 'codex', opencode: 'opencode', qwen4: 'qwen4-35b-a3b', unsensored: 'unsensored', agy: 'gemini' };
 // The models that run on a machine of the user have their own menu, Local AI.
 const LOCAL = ['unsensored', 'qwen4'];
 // Their conversation, the only thing the office can see, opens with it.

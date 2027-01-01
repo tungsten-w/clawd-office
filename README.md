@@ -630,13 +630,14 @@ existe ; ce script réveille llama.cpp, puis ouvre la session avec ce modèle.
 `~/.config/opencode`. Le chemin du modèle et les noms des cartes graphiques sont à
 adapter dans `qwen4-server`.
 
-**UNSENSORED.** La même chose avec Gemma 3 12B « abliterated »
-(`local/gemma3-12b-abliterated`). Le choix est actif là où `~/.local/bin/unsensored`
-existe : [`examples/unsensored`](examples/unsensored) passe la main à
-`gemma3-uncensored opencode`, à installer à côté, qui suit le même contrat que `qwen4`
-(`--session ID [--prompt=TEXT]`). Les deux modèles partagent le port 8439 :
-`qwen4-server` doit alors lancer `llama-server` en mode routeur (`--models-preset`,
-`--models-max 1`). Un seul modèle est chargé à la fois : ouvrir l'un décharge l'autre.
+**UNSENSORED.** La même chose avec un modèle non censuré (`local/unsensored`) : ici
+Qwen4 35B « abliterated », donc avec les mêmes outils que Qwen4. Le choix est actif là
+où `~/.local/bin/unsensored` existe ([`examples/unsensored`](examples/unsensored)).
+`unsensored` est l'alias du modèle dans llama.cpp et dans `opencode.json` : pour en
+changer, il suffit de changer le fichier que l'alias désigne. Les deux modèles
+partagent le port 8439 : `qwen4-server` doit alors lancer `llama-server` en mode
+routeur (`--models-preset`, `--models-max 1`). Un seul modèle est chargé à la fois :
+ouvrir l'un décharge l'autre.
 
 **Gemini.** Une session de l'Antigravity CLI de Google (`agy`), qui a remplacé Gemini
 CLI pour les abonnements personnels. Le choix est actif là où `agy` est installé ;
