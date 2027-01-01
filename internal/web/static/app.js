@@ -3442,7 +3442,7 @@ let lastView = null;
 // log adds a line: on top when it just happened, at the bottom for history.
 function log(color, msg, machine, at, run) {
   // One agent that goes from tool to tool stays on one line, with a count.
-  const near = run && (at ? feedEl.lastChild : feedEl.firstChild);
+  const near = run ? (at ? feedEl.lastChild : feedEl.firstChild) : null;
   if (near?.dataset.run === run) {
     near.dataset.n = +near.dataset.n + 1;
     near.querySelector('.n').textContent = '×' + near.dataset.n;

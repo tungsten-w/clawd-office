@@ -99,4 +99,7 @@ test('Agents to go back to, folded briefs, one log line for a run of tools', asy
   await page.waitForFunction(() => document.querySelectorAll('#feed li').length >= 3);
   assert.equal(await page.textContent('#feed li:nth-last-child(3) .n'), ''); // the last one, after someone else
   assert.match(await page.innerText('#feed li:last-child'), /Busy.*Edit ×2/s);
+  // What is not a tool has its own line, and breaks nothing.
+  await page.evaluate(() => feedEvent({ kind: 'idle', machine: 'helium', agent: { session_id: 's1', name: 'atlas-1', state: 'idle' } }));
+  assert.match(await page.innerText('#feed li:first-child'), /atlas-1.*coffee break/s);
 });
