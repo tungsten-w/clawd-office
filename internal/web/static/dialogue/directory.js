@@ -1,8 +1,11 @@
 'use strict';
 // The agents by project, and the few to go back to when no conversation is open.
+// The colour of a character, behind its portrait. UNSENSORED's shell is almost black: its red eyes instead.
+const WHO_TINT = { '': BODY, gemini: GEMINI_PAL.Y, deepseek: DEEPSEEK_PAL.b };
+const tintOf = (look) => WHO_TINT[look] || (ROBOTS[look]?.name === 'UNSENSORED' ? ROBOTS[look].led : ROBOTS[look]?.shell) || BODY;
 function agentCard(a) {
   const model = whoOf(a), more = [a.title, a.brain && model !== runtimeOf(a) && model, subline(a)].filter(Boolean).join(' · '); // the portrait shows the program
-  return `<a class="directory-agent${a.offline ? ' off' : ''}" style="--s:var(${a.offline ? '--sleeping' : isLimited(a) ? '--error' : (STATE[a.state] || STATE.idle)[1]})" href="#${esc(a.key)}">${portrait(a)}<b>${esc(headline(a))}</b><time>${ago(a.since)}</time><span title="${esc(more)}"><em>${esc(a.offline ? 'offline' : activityOf(a).text)}</em> · ${esc(more)}</span></a>`;
+  return `<a class="directory-agent${a.offline ? ' off' : ''}" style="--s:var(${a.offline ? '--sleeping' : isLimited(a) ? '--error' : (STATE[a.state] || STATE.idle)[1]});--who:${tintOf(lookOf(a))}" href="#${esc(a.key)}">${portrait(a)}<b>${esc(headline(a))}</b><time>${ago(a.since)}</time><span title="${esc(more)}"><em>${esc(a.offline ? 'offline' : activityOf(a).text)}</em> · ${esc(more)}</span></a>`;
 }
 const agentOrder = (x, y) => !!x.offline - !!y.offline || (RANK[x.state] ?? 4) - (RANK[y.state] ?? 4) || Date.parse(y.since) - Date.parse(x.since);
 // The rows are only replaced when they change: focus and portraits stay.

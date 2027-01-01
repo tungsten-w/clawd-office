@@ -21,7 +21,7 @@
 .directory-agent { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; color: var(--text); padding: 8px; border-radius: 10px; text-decoration: none; }
 .directory-agent b { align-self: end; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .directory-agent time { align-self: end; color: var(--dim); font-size: 12px; }
-.directory-agent .clawd { align-self: center; }
+.directory-agent .clawd { align-self: center; --s: var(--who); } /* who it is; the word beside it gives the state */
 .directory-agent.off { opacity: .55; }
 .directory-agent:hover, .directory-agent:focus-visible { background: var(--panel-2); }
 .directory-agent span { grid-column: 2 / -1; color: var(--dim); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
