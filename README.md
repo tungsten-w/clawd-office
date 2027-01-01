@@ -610,7 +610,7 @@ la réponse donnée. Sous la zone : joindre un fichier (ou le coller, ou le
 déposer ; 20 Mo au plus), le mode de permission et le modèle. Les fichiers joints
 sont gardés 7 jours sur la machine de l'agent, dans
 `~/.config/clawd-office/uploads`. Les modifications de code se déplient en diff.
-« Nouvelle session » lance Claude Code, Codex, OpenCode, Qwen4 (local), UNSENSORED ou Gemini sur la machine et dans
+« Nouvelle session » lance Claude Code, Codex, OpenCode ou Gemini (et le menu **Local AI**, UNSENSORED ou Qwen4, sur une machine qui les a) sur la machine et dans
 le dossier choisis (parcouru, tapé, ou créé au passage), avec une première demande
 (obligatoire pour Codex et Gemini, qui n'ouvrent leur conversation qu'à ce moment). Personne n'a
 besoin d'ouvrir tmux : le bouton dit quand il fait aussi confiance au dossier, et

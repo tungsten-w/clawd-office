@@ -202,6 +202,8 @@ for (const ev of ['dragenter', 'dragover', 'dragleave', 'drop']) $('thread').add
 const NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', qwen4: 'Qwen4 (local)', unsensored: 'UNSENSORED', agy: 'Gemini' };
 // Their characters: Qwen4 and UNSENSORED are models, they have their own.
 const AGENT_LOOK = { claude: '', codex: 'codex', opencode: 'opencode', qwen4: 'qwen4-35b-a3b', unsensored: 'gemma3-12b-abliterated', agy: 'gemini' };
+// The models that run on a machine of the user have their own menu, Local AI.
+const LOCAL = ['unsensored', 'qwen4'];
 // Their conversation, the only thing the office can see, opens with it.
 const NEEDS_ASK = new Set(['codex', 'agy']);
 const fresh = { agent: 'claude', model: '', models: null, dirs: [], folder: null, seq: 0, timer: 0, old: false };
@@ -284,9 +286,10 @@ async function watch(m, tmux, sid) {
   if (starting === tmux) { starting = ''; $('new-no').textContent = 'Cancel'; renderGo(); }
 }
 
-function renderAgents(list) {
+function renderAgents(all) {
+  const list = fresh.local ? LOCAL.map((id) => all.find((a) => a.id === id) || { id, name: NAMES[id], late: true }) : all.filter((a) => !LOCAL.includes(a.id));
   if (!list.some((a) => a.ok && a.id === fresh.agent)) fresh.agent = list.find((a) => a.ok)?.id || '';
-  $('new-agents').innerHTML = list.map((a) => `<button type="button" role="radio" data-agent="${a.id}" aria-checked="${a.id === fresh.agent}"${a.ok ? '' : ' disabled'}>${lookCanvas(AGENT_LOOK[a.id] || '')}<span>${esc(a.name)}</span>${a.ok ? '' : `<small>${fresh.old ? 'update OFFICE there' : 'not installed'}</small>`}</button>`).join('');
+  $('new-agents').innerHTML = list.map((a) => `<button type="button" role="radio" data-agent="${a.id}" aria-checked="${a.id === fresh.agent}"${a.ok ? '' : ' disabled'}>${lookCanvas(AGENT_LOOK[a.id] || '')}<span>${esc(a.name)}</span>${a.ok ? '' : `<small>${fresh.old || a.late ? 'update OFFICE there' : 'not installed'}</small>`}</button>`).join('');
   drawLooks($('new-agents'));
   renderModels();
 }
@@ -392,18 +395,33 @@ async function newDirs(tries = 0) {
     if (m !== $('new-machine').value) return;
     fresh.old = !d.agents; fresh.dirs = d.dirs || [];
     renderAgents(d.agents || Object.entries(NAMES).map(([id, name]) => ({ id, name, ok: id === 'claude' })));
-    if (!starting) $('new-wait').innerHTML = (fresh.old ? updateCard(m) : '') + (d.waiting || []).map((w) => waitCard(m, w)).join('');
+    if (!starting) $('new-wait').innerHTML = (fresh.local && !d.agents?.some((a) => a.id === 'unsensored') ? updateCard(m, NAMES.unsensored) : fresh.old ? updateCard(m) : '') + (d.waiting || []).map((w) => waitCard(m, w)).join('');
     $('new-dir').value = fresh.dirs[0] || '~';
     await renderFolder();
   } catch (_) { again(); }
 }
-$('new').addEventListener('click', () => {
-  $('nouveau').classList.remove('comeback'); $('new-t').textContent = 'New session';
+// localOn finds a machine that has a local model, rather UNSENSORED.
+async function localOn(ms) {
+  const has = await Promise.all(ms.map(async (m) => {
+    try { const r = await api(`../mesh/talk/${encodeURIComponent(m.name)}/new`, 'GET'); return r.ok ? (await r.json()).agents || [] : []; } catch (_) { return []; }
+  }));
+  for (const id of LOCAL) { const i = has.findIndex((l) => l.some((a) => a.id === id && a.ok)); if (i >= 0) return ms[i].name; }
+  return '';
+}
+async function openNew(local) {
+  fresh.local = local;
+  $('nouveau').classList.remove('comeback'); $('new-t').textContent = local ? 'Local AI' : 'New session';
   const ms = (lastMesh?.machines || []).filter((m) => m.online);
   const here = current ? parts(current)[0] : ms.find((m) => m.self)?.name;
   $('new-machine').innerHTML = ms.map((m) => `<option value="${esc(m.name)}"${m.name === here ? ' selected' : ''}>${esc(m.title || m.name)}</option>`).join('');
   $('nouveau').hidden = false; $('new-prompt').value = ''; $('new-no').textContent = 'Cancel'; newDirs(); $('new-prompt').focus();
-});
+  if (!local) return;
+  const was = $('new-machine').value, seq = fresh.openSeq = (fresh.openSeq || 0) + 1, at = await localOn(ms);
+  if (!at || at === was || seq !== fresh.openSeq || !fresh.local || starting || $('nouveau').hidden || $('new-machine').value !== was) return;
+  $('new-machine').value = at; newDirs();
+}
+$('new').addEventListener('click', () => openNew(false));
+$('mode-local').addEventListener('click', (e) => { e.preventDefault(); openNew(true); });
 $('new-machine').addEventListener('change', () => newDirs());
 const closeNew = () => { starting = ''; $('nouveau').hidden = true; };
 $('new-no').addEventListener('click', closeNew);

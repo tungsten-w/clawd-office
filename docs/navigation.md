@@ -7,6 +7,7 @@
 | Messages | `/dialogue/` | Arbre des sessions et sous-agents, terminal, fichiers, voix, comptes Claude |
 | Swarms | `/dialogue/#swarms` | Composition de l’équipe, essaims actifs, en pause ou fermés, votes, points et problèmes |
 | Performance | `/performance/#nom` | Efficacité des membres d’un essaim en direct : points par tour, courbe des points, détail |
+| Local AI | `/dialogue/#new-local` | Lancer un modèle local : UNSENSORED ou Qwen4 |
 | Usage | `/usage/` | Consommation par période, compte, machine et modèle |
 
 ## Aller partout au clavier

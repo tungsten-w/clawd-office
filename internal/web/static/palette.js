@@ -6,7 +6,7 @@
   const STATES = { waiting: 'needs your answer', error: 'error', working: 'working', thinking: 'thinking', delegating: 'delegating', idle: 'idle', sleeping: 'asleep' };
   const ORDER = Object.keys(STATES);
   const PAGES = [
-    ['New session', 'Start an agent', 'dialogue/#new'], ['New swarm', 'Start a team on a goal', 'dialogue/#new-swarm'],
+    ['New session', 'Start an agent', 'dialogue/#new'], ['Local AI', 'Start a model of your machines: UNSENSORED, Qwen4', 'dialogue/#new-local'], ['New swarm', 'Start a team on a goal', 'dialogue/#new-swarm'],
     ['Office', 'Page', ''], ['Agents', 'Page', 'dialogue/#agents'], ['Messages', 'Page', 'dialogue/#'], ['Swarms', 'Page', 'dialogue/#swarms'], ['Usage', 'Page', 'usage/'],
     ['Team messages', 'Write to several agents', 'dialogue/#messages'], ['Team activity', 'Who does what', 'dialogue/#equipe'],
     ['Former agents', 'Read or call back', 'dialogue/#former'], ['Swarm history', 'Past swarms', 'dialogue/#history'], ['Performance', 'Points per turn', 'performance/'],

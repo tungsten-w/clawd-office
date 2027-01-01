@@ -103,3 +103,44 @@ test('Agents to go back to, folded briefs, one log line for a run of tools', asy
   await page.evaluate(() => feedEvent({ kind: 'idle', machine: 'helium', agent: { session_id: 's1', name: 'atlas-1', state: 'idle' } }));
   assert.match(await page.innerText('#feed li:first-child'), /atlas-1.*coffee break/s);
 });
+
+for (const width of [1366,390]) test('Local AI has its own menu and finds its machine at ' + width, async t => {
+  const page = await open(t, width), sent = [];
+  const machine = (name, self) => ({name,title:name,self,online:true,agents:self ? agents : []});
+  const two = {machines:[machine('helium',true),machine('bismuth',false)]};
+  const all = (...ok) => ['claude','qwen4','unsensored'].map(id => ({id,name:id === 'unsensored' ? 'UNSENSORED' : id,ok:ok.includes(id)}));
+  let there = all('claude','qwen4','unsensored');
+  await page.route('**/mesh', r => r.fulfill({json:two}));
+  await page.route('**/mesh/events', r => r.fulfill({contentType:'text/event-stream',body:'event: mesh\ndata: '+JSON.stringify(two)+'\n\n'}));
+  await page.route('**/mesh/talk/*/new', r => {
+    if (r.request().method() === 'POST') { sent.push([r.request().url().split('/').at(-2), r.request().postDataJSON().agent]); return r.fulfill({status:500,body:'stop here'}); }
+    return r.fulfill({json:{agents:r.request().url().includes('bismuth') ? there : all('claude'),dirs:['/w'],waiting:[]}});
+  });
+  await page.route('**/new/folder?*', r => r.fulfill({json:{path:'/w',exists:true,dirs:[],trusted:{}}}));
+  for (const at of ['/usage/','/performance/','/']) { await page.goto(at); assert.equal(await page.locator('#mode-local').count(), 1); }
+  await page.click('#mode-local');
+  await page.waitForFunction(() => document.getElementById('new-machine')?.value === 'bismuth');
+  await page.waitForSelector('#new-agents [data-agent=unsensored][aria-checked=true]');
+  assert.equal(await page.innerText('#new-t'), 'Local AI');
+  assert.deepEqual(await page.locator('#new-agents [data-agent]').evaluateAll(l => l.map(b => b.dataset.agent)), ['unsensored','qwen4']);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  assert.ok(await page.evaluate(() => document.getElementById('mode-local').scrollHeight < 45), 'the menu is on one line');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector('#new-agents [data-agent]')).color), 'rgb(255, 255, 255)');
+  await page.click('#new-agents [data-agent=unsensored]');
+  await page.waitForFunction(() => document.getElementById('new-go').textContent === 'Start UNSENSORED');
+  if (process.env.SCREENSHOTS) await page.screenshot({path:process.env.SCREENSHOTS + '/local-' + width + '.png'});
+  await page.click('#new-go');
+  await page.waitForFunction(() => document.getElementById('new-err').textContent === 'stop here');
+  assert.deepEqual(sent, [['bismuth','unsensored']]);
+  await page.click('#new-no');
+  // The other agents stay in New session, and an old OFFICE says how to update.
+  await page.evaluate(() => document.getElementById('new').click());
+  await page.waitForSelector('#new-agents [data-agent=claude]');
+  assert.equal(await page.locator('#new-agents [data-agent]').count(), 1);
+  await page.click('#new-no');
+  there = all('claude','qwen4').slice(0, 2);
+  await page.click('#mode-local');
+  await page.waitForSelector('#new-agents [data-agent=unsensored]:disabled');
+  await page.waitForFunction(() => /too old on bismuth to start UNSENSORED/.test(document.getElementById('new-wait').textContent));
+});

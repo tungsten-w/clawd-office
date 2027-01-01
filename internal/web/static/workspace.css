@@ -88,7 +88,7 @@ kbd { font: 12px system-ui; margin-left: 12px; border: 1px solid var(--edge); pa
 @media (max-width: 760px) {
   html[data-theme] .top { position: static; gap: 8px; padding: 10px 12px; }
   .top .modes { width: 100%; }
-  .primary :is(a,button) { flex: 1; padding: 0 1px; font-size: clamp(11px,3.3vw,13px); }
+  .primary :is(a,button) { flex: 1 0 auto; white-space: nowrap; padding: 0 1px; font-size: clamp(11px,3.3vw,13px); }
   .top .right { gap: 5px; }
   .top .conn { margin-left: auto; }
   .top .fs-btn { min-width: 40px; min-height: 40px; justify-content: center; }

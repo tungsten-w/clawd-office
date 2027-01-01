@@ -163,10 +163,11 @@ function route() {
   }
   listen(); markSeen(); renderList(); renderTabs(); shortcut();
 }
-// #new and #new-swarm (palette.js) open their form, once the machines are known.
+// #new, #new-local and #new-swarm (palette.js, the menu) open their form, once the machines are known.
 function shortcut() {
   if (!meshReady) return;
   if (location.hash === '#new') { history.replaceState(null, '', '#'); $('new').click(); }
+  if (location.hash === '#new-local') { history.replaceState(null, '', '#'); openNew(true); }
   if (location.hash === '#new-swarm') { location.replace('#swarms'); $('swarm-open').click(); }
 }
 function listen() {

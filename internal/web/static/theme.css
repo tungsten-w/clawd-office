@@ -12,7 +12,7 @@
   --idle: #3c7330; --sleeping: #5c6478; --error: #b52f3b;
   color-scheme: light;
 }
-[data-theme=light] :is(.composer button[type=submit], #fm-go, .auth button:not(.plain), .auth .go, .t-launch, .team-body a.t-launch, .vg-again, .limit, .composer .mic.on,
+[data-theme=light] :is(.composer button[type=submit], #fm-go, .auth button:not(.plain, [role=radio], [data-dir]), .auth .go, .t-launch, .team-body a.t-launch, .vg-again, .limit, .composer .mic.on,
   .vg-chips .yes, .vg-chips .no, .vg-tag.concedee, .vg-tag.retiree) { color: #fff; }
 
 /* the office */
