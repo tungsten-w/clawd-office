@@ -91,7 +91,7 @@ func codexSessions(o Options, now time.Time) []Session {
 		}
 		if len(out)-start > 1 {
 			for i := start; i < len(out); i++ {
-				out[i].NoTerminal = true
+				out[i].NoTerminal, out[i].shared = true, true
 			}
 		}
 	}
@@ -140,6 +140,7 @@ func codexMeta(path, id string, pid int, now time.Time) (Session, bool) {
 		attached:  meta.Payload.Timestamp,
 		SessionID: "codex-" + id, PID: pid, Cwd: meta.Payload.Cwd, Transcript: path,
 		Version: sanitizeShort(meta.Payload.Version), NoTerminal: source != "cli",
+		shared: source == "vscode" || source == "appServer",
 	}, true
 }
 
@@ -159,6 +160,82 @@ type codexRecord struct {
 		RateLimits                      *struct {
 			Primary, Secondary *codexLimit
 		} `json:"rate_limits"`
+		Message string // of an error event
+		Info    string `json:"codex_error_info"`
+		Error   *struct {
+			Message string
+			Info    string `json:"codex_error_info"`
+		} // why a finished turn has no answer
+	}
+}
+
+const codexLimitReached = "usage_limit_exceeded"
+
+var codexRetryAt = regexp.MustCompile(`try again at (?:([A-Z][a-z]{2} \d{1,2})(?:st|nd|rd|th),? (\d{4}),? )?(\d{1,2}:\d{2} [AP]M)`)
+
+// codexReset reads the hour in "try again at 4:18 PM", which Codex writes in
+// local time, with the date only when it is not the same day.
+func codexReset(msg string, at time.Time) time.Time {
+	m := codexRetryAt.FindStringSubmatch(msg)
+	if m == nil {
+		return time.Time{}
+	}
+	at = at.In(time.Local)
+	if m[1] != "" {
+		t, _ := time.ParseInLocation("Jan 2 2006 3:04 PM", m[1]+" "+m[2]+" "+m[3], time.Local)
+		return t
+	}
+	h, err := time.Parse("3:04 PM", m[3])
+	if err != nil {
+		return time.Time{}
+	}
+	t := time.Date(at.Year(), at.Month(), at.Day(), h.Hour(), h.Minute(), 0, 0, time.Local)
+	if t.Before(at.Truncate(time.Minute)) {
+		t = t.AddDate(0, 0, 1)
+	}
+	return t
+}
+
+// CodexReset is codexReset for the engine of the swarms.
+func CodexReset(msg string, at time.Time) time.Time { return codexReset(msg, at) }
+
+// codexLimited sets the limit of a from the last known windows and the last
+// refused turn, if no turn has passed since.
+func codexLimited(a *Agent, windows [2]*codexLimit, refused time.Time, msg string, now time.Time) {
+	names := [2]string{"primary", "secondary"}
+	set := func(t time.Time, kind string) {
+		t = t.UTC()
+		a.Limited, a.LimitResets, a.LimitType = true, &t, kind
+	}
+	for i, v := range windows {
+		if v != nil && v.Used >= 100 && v.Reset > now.Unix() {
+			set(time.Unix(v.Reset, 0), names[i])
+		}
+	}
+	if a.Limited || refused.IsZero() {
+		return
+	}
+	reset := codexReset(msg, refused)
+	if reset.IsZero() {
+		// No hour announced: for an hour, like Claude Code.
+		if now.Before(refused.Add(time.Hour)) {
+			a.Limited = true
+		}
+		return
+	}
+	// The message stops at the minute; the window knows the second and the kind.
+	kind := ""
+	for i, v := range windows {
+		if v != nil && time.Unix(v.Reset, 0).Truncate(time.Minute).Equal(reset) {
+			reset, kind = time.Unix(v.Reset, 0), names[i]
+			break
+		}
+	}
+	if kind == "" {
+		reset = reset.Add(time.Minute)
+	}
+	if now.Before(reset) {
+		set(reset, kind)
 	}
 }
 
@@ -181,7 +258,9 @@ func codexAgent(o Options, s Session, now time.Time) Agent {
 	if start > 0 {
 		sc.Scan()
 	}
-	var active string
+	var active, refusal string
+	var windows [2]*codexLimit
+	var refused time.Time
 	for sc.Scan() {
 		var r codexRecord
 		if json.Unmarshal(sc.Bytes(), &r) != nil || r.Timestamp.IsZero() {
@@ -190,6 +269,13 @@ func codexAgent(o Options, s Session, now time.Time) Agent {
 		p := r.Payload
 		state := Thinking
 		tool, wait, file := "", "", ""
+		if r.Type == "event_msg" {
+			if p.Info == codexLimitReached {
+				refused, refusal = r.Timestamp, p.Message
+			} else if p.Error != nil && p.Error.Info == codexLimitReached {
+				refused, refusal = r.Timestamp, p.Error.Message
+			}
+		}
 		switch r.Type {
 		case "turn_context":
 			if p.Model != "" {
@@ -206,14 +292,10 @@ func codexAgent(o Options, s Session, now time.Time) Agent {
 			case "exec_approval_request", "apply_patch_approval_request":
 				state, wait = Waiting, "permission"
 			case "token_count":
-				if l := p.RateLimits; l != nil {
-					a.Limited, a.LimitResets, a.LimitType = false, nil, ""
-					for i, v := range []*codexLimit{l.Primary, l.Secondary} {
-						if v != nil && v.Used >= 100 && v.Reset > now.Unix() {
-							t := time.Unix(v.Reset, 0).UTC()
-							a.Limited, a.LimitResets, a.LimitType = true, &t, []string{"primary", "secondary"}[i]
-						}
-					}
+				// A refused turn reports no window at all: that says nothing
+				// new, and must not erase the limit just reached.
+				if l := p.RateLimits; l != nil && (l.Primary != nil || l.Secondary != nil) {
+					windows, refused = [2]*codexLimit{l.Primary, l.Secondary}, time.Time{}
 				}
 				continue
 			default:
@@ -274,6 +356,7 @@ func codexAgent(o Options, s Session, now time.Time) Agent {
 			active = ""
 		}
 	}
+	codexLimited(&a, windows, refused, refusal, now)
 	if a.State == Error && now.Sub(a.Since) > o.ErrorFor {
 		a.State = Idle
 	}

@@ -338,3 +338,13 @@ func TestEvents(t *testing.T) {
 	e.post("helium", "msg-00001", "salut")
 	expect(`"status":"sent"`)
 }
+
+func TestSameTextWithImages(t *testing.T) {
+	sent := "look at this\n/home/u/.config/clawd-office/uploads/09e5f8f6-image.png"
+	if !sameText("look at this[Image #3]", sent) || !sameText(sent, sent) {
+		t.Error("an image makes the message unknown")
+	}
+	if sameText("look at that[Image #3]", sent) {
+		t.Error("different texts are the same")
+	}
+}

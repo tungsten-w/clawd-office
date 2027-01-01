@@ -1,0 +1,6 @@
+[Unit]
+Description=Qwen4-35B-A3B on this machine (llama.cpp), for clawd-office
+
+[Service]
+ExecStart=%h/.local/bin/qwen4-server
+Nice=5

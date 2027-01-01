@@ -8,6 +8,7 @@
 //	clawd-office install-mcp             connect the agents of this machine to each other
 //	clawd-office mcp                     the MCP server they use (stdio)
 //	clawd-office appel TOOL ['{...}']    one of its tools, from a shell
+//	clawd-office account list|use X      change the Claude account of this machine, without a new login
 //	clawd-office talk-token [--set T]    shared token that enables talking to sessions from the web
 package main
 
@@ -40,12 +41,16 @@ func main() {
 		err = runInstall(ctx, os.Args[2:])
 	case len(os.Args) > 1 && os.Args[1] == "talk-token":
 		err = runToken(os.Args[2:])
+	case len(os.Args) > 1 && os.Args[1] == "account":
+		err = runAccount(os.Args[2:])
 	case len(os.Args) > 1 && os.Args[1] == "mcp":
 		err = runMCP(ctx, os.Stdin, os.Stdout)
 	case len(os.Args) == 3 && os.Args[1] == "essaim-moteur":
 		err = runEngine(ctx, os.Args[2])
 	case len(os.Args) > 1 && os.Args[1] == "appel":
 		err = runCall(ctx, os.Args[2:])
+	case len(os.Args) == 3 && os.Args[1] == "hook" && os.Args[2] == "vote":
+		runVoteHook(ctx, os.Stdin, os.Stdout)
 	case len(os.Args) > 1 && os.Args[1] == "hook":
 		runHook(ctx, os.Stdin, os.Stdout) // never in the way of a session
 	case len(os.Args) > 1 && os.Args[1] == "install-mcp":

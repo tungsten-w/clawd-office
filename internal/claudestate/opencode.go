@@ -70,6 +70,31 @@ func openCodeGet(o Options, path string, out any) error {
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+// InterruptOpenCode stops the turn in progress: the OpenCode service goes on
+// with it when the terminal is closed.
+func InterruptOpenCode(o Options, id string) error {
+	svc, ok := openCodeServiceInfo(o)
+	if !ok {
+		return errors.New("opencode service unavailable")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", svc.url+"/api/session/"+url.PathEscape(id)+"/interrupt", nil)
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth("opencode", svc.password)
+	resp, err := openCodeHTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return errors.New("opencode api: " + resp.Status)
+	}
+	return nil
+}
+
 // openCodeSessionArg returns the session id passed to the CLI, if any.
 func openCodeSessionArg(args []string) string {
 	for i, a := range args {
@@ -91,7 +116,7 @@ func openCodeSessionArg(args []string) string {
 // non-interactive subcommands never own an office session, even if a
 // session id appears in their arguments.
 var openCodeNotTUI = map[string]bool{
-	"serve": true, "mcp": true, "api": true, "debug": true, "run": true,
+	"serve": true, "mcp": true, "api": true, "debug": true,
 	"export": true, "import": true, "upgrade": true, "auth": true,
 	"login": true, "logout": true, "models": true, "stats": true, "help": true,
 }
@@ -154,6 +179,13 @@ func opencodeSessions(o Options, now time.Time) []Session {
 		if len(args) == 0 || filepath.Base(args[0]) != "opencode" {
 			continue
 		}
+		if len(args) > 1 && args[1] == "run" {
+			if s, ok := openCodeRun(dir, pid, args[2:]); ok && !seen[s.SessionID] {
+				seen[s.SessionID] = true
+				out = append(out, s)
+			}
+			continue
+		}
 		if len(args) > 1 && openCodeNotTUI[args[1]] {
 			continue
 		}
@@ -189,7 +221,62 @@ func opencodeSessions(o Options, now time.Time) []Session {
 	return out
 }
 
+// openCodeRun is a one-shot "opencode run", usually the helper of another
+// agent: it is there while the command runs, and cannot be typed into.
+func openCodeRun(dir string, pid int, args []string) (Session, bool) {
+	flag := func(names ...string) string {
+		for i, a := range args {
+			for _, n := range names {
+				if a == n && i+1 < len(args) {
+					return args[i+1]
+				}
+				if v, ok := strings.CutPrefix(a, n+"="); ok {
+					return v
+				}
+			}
+		}
+		return ""
+	}
+	id := openCodeSessionArg(args)
+	if id != "" && flag("--agent") == "member" {
+		return Session{}, false // a member of a swarm: the office shows it by name
+	}
+	stat, err := os.ReadFile(filepath.Join(dir, "stat"))
+	if err != nil {
+		return Session{}, false
+	}
+	f := strings.Fields(string(stat[strings.LastIndexByte(string(stat), ')')+1:]))
+	if len(f) < 20 || f[0] == "Z" || f[0] == "X" {
+		return Session{}, false
+	}
+	if id == "" {
+		id = "run-" + strconv.Itoa(pid) + "-" + f[19]
+	}
+	model, _, _ := strings.Cut(flag("--model", "-m"), "#")
+	cwd, _ := os.Readlink(filepath.Join(dir, "cwd"))
+	return Session{SessionID: id, PID: pid, Cwd: cwd, Provider: "opencode", NoTerminal: true, run: true, model: model}, true
+}
+
+// When each run was first seen, by session.
+var openCodeRuns sync.Map
+
+func openCodeRunAgent(s Session, now time.Time) Agent {
+	since, _ := openCodeRuns.LoadOrStore(s.SessionID, now.UTC().Truncate(time.Second))
+	a := Agent{SessionID: s.SessionID, Name: "OpenCode", Project: filepath.Base(s.Cwd), Cwd: s.Cwd, PID: s.PID,
+		Provider: "opencode", AgentType: "opencode", Brain: brainOf(s.model), State: Working, Since: since.(time.Time)}
+	if a.Brain != "" {
+		a.Name = a.Brain
+	}
+	if s.Cwd == "" || a.Project == "/" {
+		a.Project = "opencode"
+	}
+	return a
+}
+
 func opencodeAgent(o Options, s Session, now time.Time) Agent {
+	if s.run {
+		return openCodeRunAgent(s, now)
+	}
 	project := filepath.Base(s.Cwd)
 	if s.Cwd == "" || project == "." || project == "/" {
 		project = "opencode"
@@ -256,6 +343,9 @@ func opencodeAgent(o Options, s Session, now time.Time) Agent {
 		_ = act
 		return a
 	}
+	if info.Outcome == "failed" {
+		openCodeLimited(o, &a, info, now)
+	}
 	if a.State == Idle && info.Outcome != "" && info.Outcome != "succeeded" && now.Sub(a.Since) < o.ErrorFor {
 		a.State = Error
 	}
@@ -263,6 +353,67 @@ func opencodeAgent(o Options, s Session, now time.Time) Agent {
 		a.State = Sleeping
 	}
 	return a
+}
+
+// The errors of OpenCode that mean "no more usage for now". Not
+// provider.rate-limit: that one passes in seconds.
+var openCodeLimits = map[string]bool{
+	"provider.free-limit": true, "provider.go-limit": true, "provider.chatgpt-limit": true,
+	"provider.budget-limit": true, "provider.model-budget-limit": true, "provider.quota": true,
+}
+
+// OpenCodeLimit tells whether an error of OpenCode is one of them.
+func OpenCodeLimit(kind string) bool { return openCodeLimits[kind] }
+
+type openCodeRefusal struct {
+	idle  int64 // the end of the turn it was read for
+	at    time.Time
+	retry time.Duration
+	model string
+}
+
+// The refusal of each session, read once per failed turn.
+var openCodeRefused sync.Map
+
+// openCodeLimited looks at why the last turn failed. Another model chosen
+// since may have usage left: the session is then no longer limited.
+func openCodeLimited(o Options, a *Agent, info openCodeInfo, now time.Time) {
+	var r openCodeRefusal
+	last, ok := openCodeRefused.Load(a.SessionID)
+	if ok {
+		r = last.(openCodeRefusal)
+	}
+	if !ok || r.idle != info.Time.Idle {
+		var resp struct {
+			Data []openCodeMsg `json:"data"`
+		}
+		if openCodeGet(o, "/api/session/"+url.PathEscape(a.SessionID)+"/message?limit=4&order=desc", &resp) != nil {
+			return
+		}
+		r = openCodeRefusal{idle: info.Time.Idle}
+		for _, m := range resp.Data {
+			if m.Type != "assistant" {
+				continue
+			}
+			if openCodeLimits[m.Error.Type] {
+				r.at = msTime(m.Time.Created)
+				r.retry = time.Duration(m.Error.RetryAfterMs) * time.Millisecond
+				r.model = m.Model.ProviderID + "/" + m.Model.ID
+			}
+			break
+		}
+		openCodeRefused.Store(a.SessionID, r)
+	}
+	if r.at.IsZero() || r.model != info.Model.ProviderID+"/"+info.Model.ID {
+		return
+	}
+	if r.retry <= 0 { // no hour announced: for an hour, like Claude Code
+		a.Limited = now.Before(r.at.Add(time.Hour))
+		return
+	}
+	if t := r.at.Add(r.retry); now.Before(t) {
+		a.Limited, a.LimitResets = true, &t
+	}
 }
 
 func openCodeVersion(o Options) string {
@@ -365,6 +516,11 @@ type openCodeMsg struct {
 		ID         string `json:"id"`
 		ProviderID string `json:"providerID"`
 	} `json:"model"`
+	Error struct {
+		Type         string `json:"type"`
+		Message      string `json:"message"`
+		RetryAfterMs int64  `json:"retryAfterMs"`
+	} `json:"error"` // why the answer stopped: usage limit, no network...
 	Content []struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
@@ -400,9 +556,44 @@ func OpenCodeConversation(o Options, id string, max int) []Message {
 	if openCodeGet(o, "/api/session/"+url.PathEscape(id)+"/message?limit="+strconv.Itoa(max)+"&order=desc", &resp) != nil {
 		return nil
 	}
-	var out []Message
-	for i := len(resp.Data) - 1; i >= 0; i-- {
-		m := resp.Data[i]
+	out := openCodeFeed(resp.Data)
+	if len(out) > max {
+		out = out[len(out)-max:]
+	}
+	return out
+}
+
+// openCodeAll reads a session from its end, by pages as long as the API
+// allows. partial: there is more before.
+func openCodeAll(o Options, id string, pages int) (out []Message, partial bool) {
+	const size = 200
+	next := ""
+	for range pages {
+		var resp struct {
+			Data   []openCodeMsg `json:"data"`
+			Cursor struct {
+				Next string `json:"next"`
+			} `json:"cursor"`
+		}
+		q := "&order=desc"
+		if next != "" {
+			q = "&cursor=" + url.QueryEscape(next)
+		}
+		if openCodeGet(o, "/api/session/"+url.PathEscape(id)+"/message?limit="+strconv.Itoa(size)+q, &resp) != nil {
+			return out, true
+		}
+		out = append(openCodeFeed(resp.Data), out...)
+		if next = resp.Cursor.Next; next == "" || len(resp.Data) < size {
+			return out, false
+		}
+	}
+	return out, true
+}
+
+// openCodeFeed converts messages given the last one first.
+func openCodeFeed(data []openCodeMsg) (out []Message) {
+	for i := len(data) - 1; i >= 0; i-- {
+		m := data[i]
 		at := msTime(m.Time.Created)
 		switch m.Type {
 		case "user":
@@ -434,14 +625,14 @@ func OpenCodeConversation(o Options, id string, max int) []Message {
 					out = append(out, Message{Role: "result", Ref: c.ID, Text: clip(strings.TrimSpace(b.String()), maxResult), Error: errOut, Time: at})
 				}
 			}
+			if t := strings.TrimSpace(m.Error.Message); t != "" {
+				out = append(out, Message{Role: "output", Text: clip(t, maxText), Error: true, Time: at})
+			}
 		case "compaction":
 			if t := strings.TrimSpace(m.Summary); t != "" {
 				out = append(out, Message{Role: "compact", Text: clip(t, maxText), Time: at})
 			}
 		}
-	}
-	if len(out) > max {
-		out = out[len(out)-max:]
 	}
 	return out
 }

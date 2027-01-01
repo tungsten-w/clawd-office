@@ -21,7 +21,10 @@ type Session struct {
 	codexTUI     bool
 	appServerPID int
 	NoTerminal   bool
-	Provider     string // "opencode" when backed by the OpenCode API, "" for Claude/Codex
+	shared       bool   // its process may serve other sessions, or was only guessed
+	run          bool   // a one-shot "opencode run"
+	model        string // of the run
+	Provider     string // "opencode" when backed by the OpenCode API, "antigravity", "" for Claude/Codex
 	Version      string
 	SessionID    string
 	PID          int
@@ -29,11 +32,28 @@ type Session struct {
 	Transcript   string // path of the .jsonl, "" if not found
 }
 
+// IsClaude: Claude Code runs it, not Codex, OpenCode or Antigravity.
+func (s Session) IsClaude() bool {
+	return s.Provider == "" && !strings.HasPrefix(s.SessionID, "codex-")
+}
+
+// Alone tells whether the process of s runs this session and nothing else:
+// ending one ends the other.
+func (s Session) Alone() bool { return s.PID > 1 && !s.shared }
+
 // FindSession returns the live session with this id.
 func FindSession(opts Options, id string) (Session, bool) {
 	opts.defaults()
-	if strings.HasPrefix(id, "ses_") {
+	if strings.HasPrefix(id, "ses_") || strings.HasPrefix(id, "run-") {
 		for _, s := range opencodeSessions(opts, time.Now()) {
+			if s.SessionID == id {
+				return s, true
+			}
+		}
+		return Session{}, false
+	}
+	if strings.HasPrefix(id, agyPrefix) {
+		for _, s := range agySessions(opts) {
 			if s.SessionID == id {
 				return s, true
 			}
@@ -69,7 +89,48 @@ func FindSession(opts Options, id string) (Session, bool) {
 		}
 		return Session{SessionID: sf.SessionID, PID: sf.PID, Cwd: sf.Cwd, Transcript: transcriptPath(opts, sf)}, true
 	}
-	return Session{}, false
+	return seatSession(opts, id)
+}
+
+var seatID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
+// seatSession is a member of a swarm on Codex or OpenCode: it can be read, not
+// typed into.
+func seatSession(o Options, id string) (Session, bool) {
+	if o.SeatsDir == "" || !seatID.MatchString(id) {
+		return Session{}, false
+	}
+	path := filepath.Join(o.SeatsDir, id+".jsonl")
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() || time.Since(st.ModTime()) > 30*time.Minute {
+		return Session{}, false
+	}
+	return Session{SessionID: id, Transcript: path, NoTerminal: true}, true
+}
+
+// SessionPIDs maps the process of every live session to its session id.
+func SessionPIDs(opts Options) map[int]string {
+	opts.defaults()
+	out := map[int]string{}
+	entries, _ := os.ReadDir(filepath.Join(opts.ClaudeDir, "sessions"))
+	for _, e := range entries {
+		if e.IsDir() || !sessionName.MatchString(e.Name()) {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(opts.ClaudeDir, "sessions", e.Name()))
+		var sf sessionFile
+		if err == nil && json.Unmarshal(raw, &sf) == nil && sf.PID != 0 && sf.SessionID != "" && alive(opts.ProcDir, sf.PID, sf.ProcStart) {
+			out[sf.PID] = sf.SessionID
+		}
+	}
+	now := time.Now()
+	for _, s := range append(codexSessions(opts, now), opencodeSessions(opts, now)...) {
+		out[s.PID] = s.SessionID
+	}
+	for _, s := range agySessions(opts) {
+		out[s.PID] = s.SessionID
+	}
+	return out
 }
 
 // ParentPID returns the parent of pid (0 if unknown), from /proc/<pid>/stat.
@@ -137,6 +198,12 @@ func Conversation(path string, tailBytes int64, max int) []Message {
 	parse := parseMessages
 	if rolloutName.MatchString(filepath.Base(path)) {
 		parse = codexMessages
+	} else if filepath.Base(path) == "transcript.jsonl" {
+		parse = agyMessages
+	} else if strings.HasPrefix(filepath.Base(path), "agent-") { // a subagent: all of it is a side chain
+		parse = func(line []byte) []Message {
+			return parseMessages(bytes.Replace(line, []byte(`"isSidechain":true`), []byte(`"isSidechain":false`), 1))
+		}
 	}
 	for sc.Scan() {
 		out = append(out, parse(sc.Bytes())...)

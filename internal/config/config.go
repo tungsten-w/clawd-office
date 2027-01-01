@@ -45,6 +45,9 @@ type Config struct {
 	Peers    []string          `toml:"peers"`    // extra ip:port targets outside NetBird discovery
 	Machines map[string]Label  `toml:"machines"` // keyed by NetBird short name
 	Projects []Project         `toml:"projects"`
+	// Accounts names the Claude accounts, keyed by profile (~/.ccs/instances/<key>)
+	// or by the short id "clawd-office account list" gives.
+	Accounts map[string]string `toml:"accounts"`
 }
 
 // DefaultPath is ~/.config/clawd-office/agents.toml (honours XDG_CONFIG_HOME).

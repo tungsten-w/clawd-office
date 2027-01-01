@@ -79,9 +79,16 @@ func TestJudge(t *testing.T) {
 	if re := w.ask(`{"libres":1,"en_cours":["juge-sid"]}`); re.Closed || len(re.Turns) != 0 {
 		t.Fatalf("twice: %+v", re)
 	}
-	if _, err := w.s.launch(&launch{Name: "b", Goal: "x", Count: 4, Max: 100, AtOnce: 1, Model: "haiku", Rights: "auto"}); err == nil {
-		t.Error("launched before the points")
+	// The judge is still at work: another swarm starts all the same, and the
+	// points of this one still come.
+	during, err := w.s.launch(&launch{Name: "during", Goal: "x", Count: 4, Max: 100, AtOnce: 1, Model: "haiku", Rights: "auto"})
+	if err != nil {
+		t.Fatal("held back by the judge: ", err)
 	}
+	if during.Auto.Judge != nil {
+		t.Error("a new swarm has its own judge, at its end")
+	}
+	during.Closed = w.s.now()
 	// Somebody is missing: it is asked again, and told why.
 	bad := verdict(&Swarm{Auto: &Auto{Peers: p[1:]}}, func(int) int { return 5 })
 	w.ask(ended("juge-sid", bad, ""))

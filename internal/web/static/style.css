@@ -91,14 +91,16 @@ dd { margin: 0; overflow-wrap: anywhere; }
 
 .foot { color: var(--dim); text-align: center; padding: 8px 12px 14px; font-size: 11px; }
 .chip.limit-ok { color: #46ff86; }
+.chip.limit-full { color: #ffb43c; }
 .chip.limit-bad { color: #fff; background: #8a1c26; border-color: #ff4040; animation: limblink 1s steps(2) infinite; }
+.chip.limit-bad b { color: inherit; }
 @keyframes limblink { 50% { background: #4a0f15; } }
 body.red-alert .top { animation: redhead 0.8s steps(2) infinite; }
 body.red-alert .room { box-shadow: 0 0 0 2px #ff3b3b, 0 0 24px #ff1a2a; }
 @keyframes redhead { 50% { background: #4a0a10; } }
 
 /* Full-screen mode: only the office canvas, centred on black. */
-.fs-btn { cursor: pointer; font: inherit; }
+.fs-btn { cursor: pointer; text-decoration: none; font: inherit; }
 .fs-btn:hover { color: var(--text); }
 .fs-exit { display: none; }
 body.fs { background: #000; overflow: hidden; }
@@ -135,6 +137,9 @@ dd button.talk-open:hover { background: var(--accent); color: var(--bg); }
 .talk-tabs button:first-child { border-radius: 999px 0 0 999px; }
 .talk-tabs button:last-child { border-radius: 0 999px 999px 0; border-left: 0; }
 .talk-tabs button.on { color: var(--text); background: var(--line); }
+.talk-fire { flex: none; font: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid var(--error); border-radius: 999px; background: none; color: var(--error); cursor: pointer; }
+.talk-fire:hover { background: var(--error); color: var(--bg); }
+.talk-fire:disabled { opacity: .5; cursor: default; }
 .talk-x { flex: none; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 22px; cursor: pointer; line-height: 1; }
 .talk-x:hover { background: var(--error); border-color: var(--error); color: var(--bg); }
 .talk-body { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
@@ -201,6 +206,14 @@ dd button.talk-open:hover { background: var(--accent); color: var(--bg); }
 .talk-form { display: flex; gap: 6px; }
 .talk-form textarea { flex: 1; min-width: 0; font: inherit; resize: vertical; padding: 6px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
 .talk-form button { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; padding: 3px 14px; }
+.talk-form button.talk-attach { background: var(--panel-2); border-color: var(--line); color: var(--text); font-size: 16px; padding: 3px 9px; }
+.talk-files { display: flex; flex-wrap: wrap; gap: 6px; }
+.talk-files[hidden] { display: none; }
+.talk-files figure { position: relative; margin: 0; }
+.talk-files img { display: block; width: 52px; height: 52px; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; }
+.talk-files .sending img { opacity: .4; }
+.talk-files button { position: absolute; top: -5px; right: -5px; width: 20px; height: 20px; padding: 0; line-height: 1; border: 1px solid var(--line); border-radius: 50%; background: var(--panel-2); color: var(--text); cursor: pointer; }
+.talk.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
 @media (max-width: 700px) { .talk { right: 8px; left: 8px; width: auto; top: 56px; bottom: 8px; } }
 
 /* The legend of Clawd I, over the zoomed painting. */
@@ -223,6 +236,10 @@ dd button.talk-open:hover { background: var(--accent); color: var(--bg); }
 .modes button:hover, .modes a:hover { color: var(--text); }
 .modes a { text-decoration: none; }
 .talk-full { font-size: 12px; color: var(--dim); }
+@media (max-width: 560px) { /* the name keeps its own line */
+  .talk-head { flex-wrap: wrap; } .talk-who { flex: 1 0 calc(100% - 50px); } .talk-x { order: -1; } .talk-who { order: -2; }
+  .talk-tabs { white-space: nowrap; }
+}
 .modes button.on { background: var(--panel-2); color: var(--text); }
 #mode-deco.on { background: #6cbf73; color: #fffbe8; font-weight: 700; }
 body.deco-on .room { outline: 3px solid #6cbf73; outline-offset: -1px; }
@@ -318,3 +335,4 @@ body.deco-on .layout { padding-bottom: calc(46vh + 28px); }
 .deco-size input { accent-color: var(--leaf); width: 150px; }
 .deco-size output { min-width: 34px; font-variant-numeric: tabular-nums; }
 .deco-actions button.on { background: var(--leaf); box-shadow: 0 3px 0 var(--leaf-d); text-shadow: 0 1px 0 var(--leaf-d); }
+#install[hidden] { display: none; }

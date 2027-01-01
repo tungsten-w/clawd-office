@@ -48,11 +48,6 @@ func registerAssets(mux *http.ServeMux) {
 		w.Write(data)
 	})
 	// A script, not data to fetch: the first frame drawn already needs it.
-	mux.HandleFunc("GET /deepseek-art.js", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		fmt.Fprintf(w, "const DEEPSEEK_ART = %s;\n", sprites.DeepseekParts())
-	})
 	mux.HandleFunc("GET /go-chibis.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
@@ -70,6 +65,7 @@ func Register(mux *http.ServeMux, agg *mesh.Aggregator, talkLocal http.Handler, 
 	proxy := talkProxy(agg, talkLocal, gate)
 	mux.HandleFunc("GET /mesh/talk/{machine}/{rest...}", proxy)
 	mux.HandleFunc("POST /mesh/talk/{machine}/{rest...}", proxy)
+	distRoutes(mux, filepath.Join(filepath.Dir(gate.TokenPath), "dist"))
 	deco := newDecoStore(gate.TokenPath)
 	// The office journal lives next to the decoration. Like /mesh, which it
 	// is derived from, it is open to whoever can open the office.
@@ -77,6 +73,7 @@ func Register(mux *http.ServeMux, agg *mesh.Aggregator, talkLocal http.Handler, 
 		agg.Journal = mesh.NewJournal(filepath.Join(filepath.Dir(deco.path), "journal.jsonl"), time.Now())
 	}
 	mux.Handle("GET /journal", agg.Journal)
+	mux.HandleFunc("GET /usage.json", usageFile(filepath.Join(filepath.Dir(deco.path), "usage.json")))
 	mux.HandleFunc("GET /deco", deco.get)
 	mux.HandleFunc("PUT /deco", deco.put)
 }
@@ -84,6 +81,9 @@ func Register(mux *http.ServeMux, agg *mesh.Aggregator, talkLocal http.Handler, 
 func noCache(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
+		if r.URL.Path == "/office.webmanifest" {
+			w.Header().Set("Content-Type", "application/manifest+json")
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'")
 		h.ServeHTTP(w, r)

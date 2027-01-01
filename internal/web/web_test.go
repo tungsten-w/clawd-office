@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tungsten-w/clawd-office/internal/account"
 	"github.com/tungsten-w/clawd-office/internal/mesh"
 	"github.com/tungsten-w/clawd-office/internal/talk"
 )
@@ -22,6 +23,15 @@ func TestRoutes(t *testing.T) {
 
 	cases := []struct{ path, ctype, contains string }{
 		{"/", "text/html", "app.js"},
+		{"/", "text/html", "/office.webmanifest"},
+		{"/dialogue/", "text/html", "/office.webmanifest"},
+		{"/office.webmanifest", "manifest+json", "standalone"},
+		{"/install.js", "javascript", "/sw.js"},
+		{"/sw.js", "javascript", "navigate"},
+		{"/office-192.png", "image/png", "PNG"},
+		{"/office-512.png", "image/png", "PNG"},
+		{"/office-180.png", "image/png", "PNG"},
+		{"/office-maskable.png", "image/png", "PNG"},
 		{"/app.js", "javascript", "class Room"},
 		{"/style.css", "text/css", ".room"},
 		{"/deco.js", "javascript", "window.Deco"},
@@ -31,6 +41,8 @@ func TestRoutes(t *testing.T) {
 		{"/dialogue", "text/html", "dialogue.js"}, // redirected
 		{"/dialogue/dialogue.js", "javascript", "function route"},
 		{"/machines.js", "javascript", "assignMachineColors"},
+		{"/usage/", "text/html", "usage.js"},
+		{"/usage/usage.js", "javascript", "/usage.json"},
 		{"/dialogue/compose.js", "javascript", "openMenu"},
 		{"/dialogue/terminal.js", "javascript", "termType"},
 		{"/dialogue/xterm/xterm.mjs", "javascript", "Terminal"},
@@ -41,6 +53,8 @@ func TestRoutes(t *testing.T) {
 		{"/council.css", "text/css", ".vg-stage"},
 		{"/base.js", "javascript", "class Stream"},
 		{"/pixels.js", "javascript", "drawClawd"},
+		{"/deepseek.js", "javascript", "DEEPSEEK_FRAMES"},
+		{"/gemini.js", "javascript", "GEMINI_FRAMES"},
 		{"/qwen.js", "javascript", "const Qwen"},
 		{"/dialogue/recorder.js", "javascript", "registerProcessor"},
 		{"/dialogue/conversation.js", "javascript", "function renderConversation"},
@@ -168,5 +182,33 @@ func TestTalkProxyTrusted(t *testing.T) {
 		if string(b) != want {
 			t.Errorf("our page %v: %q", ours, b)
 		}
+	}
+}
+
+// The accounts of a machine go through the same door as its conversations.
+func TestAccountsNeedToken(t *testing.T) {
+	tokPath := t.TempDir() + "/talk.token"
+	os.WriteFile(tokPath, []byte("0123456789abcdef0123\n"), 0o600)
+	local, reached := http.NewServeMux(), 0
+	(&talk.Service{TokenPath: tokPath, Accounts: &account.Store{Home: t.TempDir()}}).Register(local)
+	mux := http.NewServeMux()
+	Register(mux, mesh.New(7878, "", "helium", "100.0.0.1"), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached++; local.ServeHTTP(w, r) }), talk.Gate{TokenPath: tokPath})
+	for _, c := range []struct {
+		method, path, token string
+		want                int
+	}{
+		{"GET", "accounts", "", 401}, {"POST", "accounts/use", "", 401}, {"POST", "accounts/use", "0123456789abcdef0124", 401},
+		{"GET", "accounts", "0123456789abcdef0123", 200}, {"POST", "accounts/use", "0123456789abcdef0123", 404}, // no such account
+	} {
+		r := httptest.NewRequest(c.method, "/mesh/talk/helium/"+c.path, strings.NewReader(`{"to":"pro1"}`))
+		r.Header.Set(talk.Header, c.token)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != c.want {
+			t.Errorf("%s %s with %q: %d, want %d", c.method, c.path, c.token, w.Code, c.want)
+		}
+	}
+	if reached != 2 {
+		t.Errorf("%d requests got through, want 2", reached)
 	}
 }

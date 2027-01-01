@@ -50,7 +50,7 @@ func TestLaunchedSwarm(t *testing.T) {
 	started := 0
 	w.s.Launch = func(string) error { started++; return nil }
 	go1 := map[string]any{"but": "une villa climatisée", "essaim": "villa", "nombre": 5, "modele": "sonnet", "droits": "fichiers", "tours": 60, "ensemble": 2}
-	for k, bad := range map[string]any{"but": " ", "essaim": "../x", "nombre": 50, "modele": "x; rm", "droits": "tout", "tours": 1, "ensemble": 0} {
+	for k, bad := range map[string]any{"but": " ", "essaim": "../x", "nombre": 50, "modele": "x; rm", "droits": "tout", "tours": 1, "ensemble": 61} {
 		old := go1[k]
 		go1[k] = bad
 		if c, _ := w.post("/office/essaims", go1); c != 422 {
@@ -534,15 +534,17 @@ func TestThresholds(t *testing.T) {
 	// 7 silent: 9 of 13.
 	f.as(f.sids[1], "essaim_proposer", `{"texte":"plan 2","taches":[{"texte":"y"}]}`, 200)
 	p := f.sw.Proposals[1]
-	p.Asked = map[string]int{}
+	p.Proxies = map[string]*Proxy{} // the clerk found nothing in what they wrote
 	for i := 13; i < 20; i++ {
-		p.Asked[f.key(i)] = maxAsked
+		p.Proxies[f.key(i)] = &Proxy{Reason: outSilent, State: proxyNone}
 	}
-	for i := 2; i < 10; i++ {
+	for i := 10; i < 12; i++ {
+		f.as(f.sids[i], "essaim_voter", `{"proposition":2,"pour":false,"texte":"non"}`, 200)
+	}
+	for i := 2; i < 9; i++ {
 		f.as(f.sids[i], "essaim_voter", `{"proposition":2,"pour":true}`, 200)
 	}
-	f.as(f.sids[10], "essaim_voter", `{"proposition":2,"pour":false,"texte":"non"}`, 200)
-	f.as(f.sids[11], "essaim_voter", `{"proposition":2,"pour":false,"texte":"non"}`, 200, "9 for, 2 against, 7 silent, 9 of 13 needed", "answers the objections first")
+	f.as(f.sids[9], "essaim_voter", `{"proposition":2,"pour":true}`, 200, "9 for, 2 against, 7 silent, 9 of 13 needed", "answers the objections first")
 	if f.sw.waiting(f.key(12)) != nil {
 		t.Error("still called to vote when it is decided")
 	}
@@ -553,19 +555,31 @@ func TestThresholds(t *testing.T) {
 	if p.Status != "adoptée" || f.obj(1).State != stNoAnswer {
 		t.Fatalf("%+v %+v", p, f.obj(1))
 	}
-	// 10 silent: not enough voices, it stops and says why.
+	// Even 10 of 20 without an opinion do not hold the others.
 	f.as(f.sids[2], "essaim_proposer", `{"texte":"plan 3","taches":[{"texte":"z"}]}`, 200)
 	p = f.sw.Proposals[2]
-	p.Asked = map[string]int{}
+	p.Proxies = map[string]*Proxy{}
 	for i := 10; i < 20; i++ {
-		p.Asked[f.key(i)] = maxAsked
+		p.Proxies[f.key(i)] = &Proxy{Reason: outSilent, State: proxyNone}
 	}
-	for i := range 10 {
+	for i := range 7 {
 		if i != 2 {
 			f.as(f.sids[i], "essaim_voter", `{"proposition":3,"pour":true}`, 200)
 		}
 	}
-	if re := f.ask(`{"libres":1}`); !re.Paused || p.Status != "" || !strings.Contains(f.sw.Auto.Why, "do not vote") {
+	if p.Status != "adoptée" {
+		t.Errorf("%+v", p)
+	}
+	// But nobody decides alone.
+	f.as(f.sids[3], "essaim_proposer", `{"texte":"plan 4","taches":[{"texte":"z"}]}`, 200)
+	p = f.sw.Proposals[3]
+	p.Proxies = map[string]*Proxy{}
+	for i := range 20 {
+		if i != 3 {
+			p.Proxies[f.key(i)] = &Proxy{Reason: outSilent, State: proxyNone}
+		}
+	}
+	if re := f.ask(`{"libres":1}`); !re.Paused || p.Status != "" || !strings.Contains(f.sw.Auto.Why, "only one member") {
 		t.Errorf("%+v %+v", re, p)
 	}
 }
@@ -664,4 +678,48 @@ func TestOldBoard(t *testing.T) {
 	}
 	f.as("b", "essaim_objecter", `{"texte":"non","envers":"Alba"}`, 200) // the register works there too
 	f.as("b", "essaim_prendre", `{}`, 200, "plans")
+}
+
+func TestSwarmSixtySeats(t *testing.T) {
+	for _, keys := range [][]string{nil, {"helium/sid-ada"}} {
+		f := launched(t, 60, 6, 240, map[string]any{"keys": keys})
+		if len(f.sw.Members) != 60 || len(f.sw.Auto.Peers) != 60 || f.sw.Auto.AtOnce != 6 {
+			t.Fatalf("got %d members, %d peers and %d simultaneous turns", len(f.sw.Members), len(f.sw.Auto.Peers), f.sw.Auto.AtOnce)
+		}
+		if len(keys) > 0 && (!f.peer(0).Deployed || f.peer(0).Key != keys[0]) {
+			t.Fatal("deployed session lost")
+		}
+	}
+}
+
+// Without a limit, all the members have their turn at the same time.
+func TestEveryoneAtOnce(t *testing.T) {
+	f := launched(t, 20, 0, 400, nil)
+	ask := func(running []string, want int) EngineReply {
+		t.Helper()
+		b, _ := json.Marshal(EngineAsk{Free: 60, Running: running})
+		re := f.ask(string(b))
+		if len(re.Turns) != want {
+			t.Fatalf("%d turns, want %d", len(re.Turns), want)
+		}
+		return re
+	}
+	ask(nil, 1) // the frame
+	f.as(f.sids[0], "essaim_cadrer", `{"compris":"villa","criteres":["cool","cheap","solid"]}`, 200)
+	if re := ask(nil, 20); re.AtOnce != 20 { // the tracks
+		t.Error(re.AtOnce)
+	}
+	ask(f.sids[:12], 8)
+	for _, sid := range f.sids {
+		f.as(sid, "essaim_piste", `{"titre":"t","texte":"x"}`, 200)
+	}
+	ask(nil, 20)        // the debate
+	for i := range 10 { // ten are attacked: all answer together
+		f.as(f.sids[10+i], "essaim_objecter", fmt.Sprintf(`{"texte":"no","piste":%d,"critere":1}`, i+1), 200)
+	}
+	for _, k := range kinds(f, ask(nil, 10).Turns) {
+		if k != doReply {
+			t.Error(k)
+		}
+	}
 }

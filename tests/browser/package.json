@@ -1,6 +1,6 @@
 {
   "name": "clawd-office-browser-tests",
   "private": true,
-  "scripts": { "test": "node --test smoke.test.mjs" },
+  "scripts": { "test": "node --test" },
   "devDependencies": { "playwright-core": "1.58.2" }
 }

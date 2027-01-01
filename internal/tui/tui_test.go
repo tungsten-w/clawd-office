@@ -79,6 +79,9 @@ func TestDetailAndAge(t *testing.T) {
 	if d := Detail(claudestate.Agent{State: claudestate.Working, Tool: "Edit", File: "/a/b.go"}, now); d != "Edit b.go" {
 		t.Fatal(d)
 	}
+	if d := Detail(claudestate.Agent{State: claudestate.Idle, Limited: true, Since: now}, now); d != "se bave dessus" {
+		t.Errorf("Detail at the limit = %q", d)
+	}
 	if d := Detail(claudestate.Agent{State: claudestate.Sleeping, Since: now.Add(-3 * time.Hour)}, now); d != "depuis 3h" {
 		t.Fatal(d)
 	}

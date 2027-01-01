@@ -13,7 +13,7 @@ import (
 )
 
 // runInstallMCP connects the agents of this machine: the MCP server for
-// Claude Code and Codex, and the hook that fills the board.
+// Claude Code, Codex and Antigravity (Gemini), and the hook that fills the board.
 func runInstallMCP(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("install-mcp", flag.ExitOnError)
 	remove := fs.Bool("remove", false, "undo")
@@ -32,7 +32,7 @@ func runInstallMCP(ctx context.Context, args []string) error {
 		dir = filepath.Join(home, ".claude")
 	}
 	done := 0
-	for _, c := range [][]string{{"claude", "mcp", "add", "-s", "user", "clawd-office", "--", self, "mcp"}, {"codex", "mcp", "add", "clawd-office", "--", self, "mcp"}} {
+	for _, c := range [][]string{{"claude", "mcp", "add", "-s", "user", "clawd-office", "--", self, "mcp"}, {"codex", "mcp", "add", "clawd-office", "--", self, "mcp"}, {"agy", "mcp", "add", "clawd-office", "--", self, "mcp"}} {
 		if _, err := exec.LookPath(c[0]); err != nil {
 			continue
 		}
@@ -50,7 +50,7 @@ func runInstallMCP(ctx context.Context, args []string) error {
 		fmt.Println("→", c[0])
 	}
 	if done == 0 {
-		return errors.New("neither claude nor codex on this machine")
+		return errors.New("neither claude, codex nor agy on this machine")
 	}
 	path := filepath.Join(dir, "settings.json")
 	old, err := os.ReadFile(path)

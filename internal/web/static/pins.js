@@ -92,13 +92,11 @@
     setTimeout(poll, document.hidden ? 15e3 : 3e3);
   }
 
-  // In the header of the page, which stays in sight; above the page when it
-  // has none, or when full screen hides it.
-  const head = document.querySelector('header.top');
+  // In the header, which stays in sight; but full screen hides the header.
+  const head = document.querySelector('header');
   const place = () => {
-    const home = !head || document.body.classList.contains('fs') ? document.body : head;
-    if (box.parentNode === home) return;
-    if (head) home.append(box); else home.prepend(box);
+    const home = document.body.classList.contains('fs') ? document.body : head;
+    if (box.parentNode !== home) home.append(box);
   };
   place();
   new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ['class'] });

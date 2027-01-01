@@ -69,3 +69,12 @@ role    = "Chef · courrier"
 service = "mailbot"
 boss    = true
 talk    = "tmux attach -t boss"
+
+# ── Claude accounts, for the "Switch to …" button of Dialogue ──
+# Keyed by profile (~/.ccs/instances/<key>), or by the short id that
+# "clawd-office account list" gives for an account without a profile. Only the
+# file of the web server is needed: it names the accounts of every machine.
+[accounts]
+pro1 = "Work"
+pro2 = "Home"
+# "1a2b3c4d" = "Home"

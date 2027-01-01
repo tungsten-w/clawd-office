@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"net"
 	"os"
+	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -71,7 +73,8 @@ type Aggregator struct {
 
 	mu      sync.Mutex
 	local   claudestate.Snapshot
-	peers   map[string]*peer // keyed by NetBird IP
+	guests  map[string][]claudestate.Agent // see SetGuests
+	peers   map[string]*peer               // keyed by NetBird IP
 	lastKey []byte
 	dirty   chan struct{}
 }
@@ -95,6 +98,18 @@ func (a *Aggregator) SetLocal(s claudestate.Snapshot) {
 	a.local = s
 	a.mu.Unlock()
 	a.markDirty()
+}
+
+// SetGuests records sessions that this server knows of on other machines and
+// that their daemons cannot see, by machine.
+func (a *Aggregator) SetGuests(g map[string][]claudestate.Agent) {
+	a.mu.Lock()
+	same := len(g) == 0 && len(a.guests) == 0 || reflect.DeepEqual(g, a.guests)
+	a.guests = g
+	a.mu.Unlock()
+	if !same {
+		a.markDirty()
+	}
 }
 
 func (a *Aggregator) markDirty() {
@@ -220,7 +235,7 @@ func (a *Aggregator) machine(name, ip string, self, online, seen bool, errS stri
 		return m
 	}
 	m.CPU = s.CPU
-	for _, ag := range s.Agents {
+	for _, ag := range slices.Concat(s.Agents, a.guests[name]) {
 		m.Agents = append(m.Agents, Agent{Agent: ag, Label: a.cfg.AgentTyped(name, ag.Cwd, ag.Name, ag.Project, ag.AgentType)})
 	}
 	return m

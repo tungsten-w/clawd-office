@@ -95,6 +95,7 @@ func (s *Service) Register(mux *http.ServeMux, gate talk.Gate) {
 			}
 		}
 	}
+
 	reply := func(w http.ResponseWriter, v any) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(v)
@@ -108,7 +109,11 @@ func (s *Service) Register(mux *http.ServeMux, gate talk.Gate) {
 		return q, true
 	}
 	s.registerSwarms(mux, guard, reply)
+	s.registerShares(mux, guard, reply)
+	s.registerProxy(mux, guard, reply)
+	s.registerArchive(mux, guard, reply)
 	s.registerPins(mux, guard, reply)
+	s.registerMoves(mux, guard, reply)
 	s.registerPerformance(mux, guard, reply)
 	mux.HandleFunc("GET /office", guard(func(w http.ResponseWriter, r *http.Request) { reply(w, s.board()) }))
 	mux.HandleFunc("POST /office/message", guard(func(w http.ResponseWriter, r *http.Request) {
@@ -147,6 +152,12 @@ func (s *Service) Register(mux *http.ServeMux, gate talk.Gate) {
 			s.save()
 		}
 		text, err := f(s, r.Context(), me, q)
+		if err == nil {
+			if t := s.callToVote(me.Key); t != "" {
+				text += "\n\n" + t
+				s.save()
+			}
+		}
 		s.mu.Unlock()
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
@@ -374,6 +385,10 @@ func (s *Service) post(me Agent, to, text string) (*Message, error) {
 	default:
 		a, err := find(list, to)
 		if err != nil {
+			// qui_fait_quoi shows everyone: say why this one cannot be written to.
+			if x, e := find(s.agents(), to); e == nil {
+				return nil, fmt.Errorf("%s is online, but the members of a launched swarm and the other agents cannot write to each other", x.Name)
+			}
 			return nil, err
 		}
 		m.To, m.ToName, m.For, wake = a.Key, a.Name, []string{a.Key}, true
@@ -408,7 +423,7 @@ func (s *Service) post(me Agent, to, text string) (*Message, error) {
 // tell types a notice in a session, once until it reads its messages.
 func (s *Service) tell(key, text string) {
 	for _, w := range s.st.Swarms { // its engine wakes it up
-		if w.Auto != nil && w.Members[key] != "" {
+		if w.Auto != nil && w.Closed.IsZero() && w.Members[key] != "" {
 			return
 		}
 	}
@@ -497,11 +512,18 @@ func deadline(sec int) time.Time {
 }
 
 func (s *Service) read(ctx context.Context, me Agent, r *Request) (string, error) {
+	if prompt := s.deployedPrompt(me.Key); prompt != "" {
+		delete(s.noticed, me.Key)
+		return prompt, s.save()
+	}
 	end := deadline(r.Wait)
 	s.waiting[me.Key]++
 	defer func() { s.waiting[me.Key]-- }()
 	list := s.readable(me.Key)
 	for len(list) == 0 && s.wait(ctx, end) {
+		if prompt := s.deployedPrompt(me.Key); prompt != "" {
+			return prompt, s.save()
+		}
 		list = s.readable(me.Key)
 	}
 	delete(s.noticed, me.Key)
@@ -558,6 +580,9 @@ func (m *Message) tags(me string) string {
 // --- swarms
 
 func (s *Service) member(me Agent, name string) (*Swarm, error) {
+	if w := s.launchedOf(me.Key); name == "" && w != nil {
+		name = w.Name // the one that gives it its turns
+	}
 	if name == "" { // the only one it is in
 		for _, w := range s.st.Swarms {
 			if w.Closed.IsZero() && w.Members[me.Key] != "" {
@@ -691,6 +716,9 @@ func (s *Service) rouse(w *Swarm, but string) {
 		}
 	}
 	for _, a := range s.agents() {
+		if l := s.launchedOf(a.Key); l != nil && l != w {
+			continue // its turns come from there
+		}
 		if free > 0 && w.Members[a.Key] != "" && !busy[a.Key] && !active(a) {
 			s.tell(a.Key, fmt.Sprintf(freeTasks, w.Name, w.Name))
 			free--
@@ -749,7 +777,7 @@ func (s *Service) given(w *Swarm, t *Task, why string) string {
 			out += fmt.Sprintf("Result of task %d (%s): %s\n", d.ID, d.ByName, d.Result)
 		}
 	}
-	return out + "When it is done: essaim_finir, with a result the others can use."
+	return out + SwarmHelp + "\nWhen it is done: essaim_finir, with a result the others can use."
 }
 
 func (s *Service) mine(me Agent, r *Request) (*Swarm, *Task, error) {
@@ -886,6 +914,7 @@ func (s *Service) board() any {
 		s.save()
 	}
 	type row struct {
+		Available bool `json:"available"`
 		Agent
 		Work  *Work  `json:"work,omitempty"`
 		Clash string `json:"clash,omitempty"`
@@ -896,7 +925,7 @@ func (s *Service) board() any {
 			continue
 		}
 		w := s.st.Works[a.Key]
-		x := row{Agent: a, Work: w}
+		x := row{Agent: a, Work: w, Available: s.available(a)}
 		if w != nil && (w.Text != "" || active(a)) {
 			x.Clash = s.clashes(a, w)
 		}

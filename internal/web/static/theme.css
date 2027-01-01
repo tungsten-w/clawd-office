@@ -12,7 +12,7 @@
   --idle: #3c7330; --sleeping: #5c6478; --error: #b52f3b;
   color-scheme: light;
 }
-[data-theme=light] :is(.composer button[type=submit], .auth button:not(.plain), .auth .go, .t-launch, .team-body a.t-launch, .vg-again, .chef, .composer .mic.on,
+[data-theme=light] :is(.composer button[type=submit], #fm-go, .auth button:not(.plain), .auth .go, .t-launch, .team-body a.t-launch, .vg-again, .limit, .composer .mic.on,
   .vg-chips .yes, .vg-chips .no, .vg-tag.concedee, .vg-tag.retiree) { color: #fff; }
 
 /* the office */
@@ -20,6 +20,7 @@
 [data-theme=light] .room { background: radial-gradient(ellipse at 50% 30%, #fffefb, #e6e2d6 70%); }
 [data-theme=light] #sticker { background: #dfe3ec; }
 [data-theme=light] .chip.limit-ok { color: #1c7a3c; }
+[data-theme=light] .chip.limit-full { color: #96600a; }
 [data-theme=light] .feed li .srv { box-shadow: 0 0 0 1px #0004; }
 [data-theme=light] .feed li.new { animation-name: flash-light; }
 @keyframes flash-light { from { background: #ffe2b8; } to { background: transparent; } }
@@ -37,7 +38,6 @@
 [data-theme=light] .diff .del { background: #fbdcdc; color: #7a1d25; }
 [data-theme=light] :is(.talk-body pre.screen, .question pre) { background: #0b0c12; color: #e6e6e6; }
 [data-theme=light] .auth { background: #f4f2ece6; }
-[data-theme=light] .agent.boss { border-color: #b8901f88; background: #f7e7b455; }
 [data-theme=light] :is(.down, .toast, .pop > div) { box-shadow: 0 6px 20px #0003; }
 
 /* the council */

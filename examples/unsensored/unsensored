@@ -1,0 +1,4 @@
+#!/bin/sh
+# UNSENSORED: an OpenCode session on local/gemma3-12b-abliterated. The office
+# starts it with "--session ID [--prompt=TEXT]", like examples/qwen4/qwen4.
+exec "$HOME/.local/bin/gemma3-uncensored" opencode "$@"

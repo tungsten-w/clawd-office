@@ -19,17 +19,20 @@ let localBox = store.get('dialogue-unsent', []); // not accepted by the server y
 
 let lastMesh = null;
 function onMesh(view) {
+  const initial = !meshReady;
   meshReady = true; lastMesh = view;
   assignMachineColors(view.machines.map((m) => m.name));
   const next = new Map();
   for (const m of view.machines) {
-    if (m.online) remembered[m.name] = m.agents.map((a) => ({ session_id: a.session_id, provider: a.provider, cwd: a.cwd, since: a.since, label: a.label, name: a.name }));
+    if (m.online) remembered[m.name] = m.agents.map((a) => ({ session_id: a.session_id, project: a.project, provider: a.provider, brain: a.brain, limited: a.limited, limit_resets: a.limit_resets, limit_type: a.limit_type, cwd: a.cwd, since: a.since, label: a.label, name: a.name }));
     for (const a of m.online ? m.agents : remembered[m.name] || []) {
       const k = m.name + '/' + a.session_id;
       next.set(k, { ...a, key: k, machine: m.name, title: m.title || m.name, offline: !m.online });
       if (seen[k] === undefined) seen[k] = Date.parse(a.since) || Date.now();
+      addSubs(next, next.get(k));
     }
   }
+  nameMembers(next);
   // /clear and /resume give the same terminal another session: follow it.
   const was = agents.get(current);
   agents = next;
@@ -39,87 +42,93 @@ function onMesh(view) {
   }
   for (const k of Object.keys(seen)) if (!next.has(k) && Date.now() - seen[k] > 30 * 864e5) delete seen[k];
   store.set('dialogue-agents', remembered);
-  if (!current && !location.hash && !matchMedia('(max-width: 760px)').matches) {
+  if (initial && !current && !location.hash && !matchMedia('(max-width: 760px)').matches) {
     const last = store.get('dialogue-last', '');
     if (agents.has(last)) { history.replaceState(null, '', '#' + last); route(); }
   }
   markSeen(); renderList(); renderHead(); renderQuestion();
+  if (initial) shortcut();
   if (current && conv) renderBody();
+  if ([...agents.values()].some((a) => !a.offline && !titled.has(a.key))) { for (const k of agents.keys()) titled.add(k); pollTitles(); } // someone new
 }
+const titled = new Set();
 const badge = (machine) => `<span class="sym" style="--c:${colorOf(machine)}" role="img" aria-label="${esc(machine)}" title="${esc(machine)}">${esc(element(machine).symbol)}</span>`;
 const nameOf = (a) => a.label?.name || a.name;
-function unread(a) { return !a.offline && a.key !== current && !BUSY.has(a.state) && Date.parse(a.since) > (seen[a.key] || 0); }
+function unread(a) { return !a.sub && !a.offline && a.key !== current && !BUSY.has(a.state) && Date.parse(a.since) > (seen[a.key] || 0); }
 function markSeen() {
   const a = agents.get(current);
-  if (a && !document.hidden) seen[current] = Math.max(Date.now(), Date.parse(a.since) || 0);
+  if (a && !a.sub && !document.hidden) seen[current] = Math.max(Date.now(), Date.parse(a.since) || 0);
   store.set('dialogue-seen', seen);
 }
 function ago(t) {
   const s = Math.max(0, (Date.now() - Date.parse(t)) / 1e3);
   return !(s >= 0) ? '' : s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min` : s < 172800 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 86400)} d`;
 }
-// Use the office sprite, including the agent's glasses and tie.
-function clawd(a) {
-  // Some are taller than a Clawd, or hold something beside them: that part
-  // goes over the margins.
-  const who = whoOf(a), qwen = Qwen.is(lookOf(a)), codex = lookOf(a) === 'codex', r = ROBOTS[lookOf(a)], left = qwen ? 8 : codex ? 2 : 2 * (r?.left || 0), right = qwen ? 8 : codex ? 2 : 2 * (r?.right || 0);
-  const tall = qwen ? 42 : codex ? 36 : who === 'DeepSeek' ? 32 : 18 + 2 * ((r?.high || 0) + (r?.long || 0));
-  return `<canvas class="clawd" width="${30 + left + right}" height="${tall}" style="width:${30 + left + right}px;height:${tall}px;margin:0 ${-right}px 0 ${-left}px" role="img" aria-label="${who}" data-key="${esc(a.key)}" data-tie="${esc(a.label?.tie || '')}"></canvas>`;
-}
-function drawAvatars() {
-  for (const canvas of $('agents').querySelectorAll('canvas.clawd')) {
-    const a = agents.get(canvas.dataset.key);
-    const g = canvas.getContext('2d');
-    g.scale(2, 2);
-    drawClawd(g, 7 + (Qwen.is(lookOf(a)) ? 4 : lookOf(a) === 'codex' ? 1 : ROBOTS[lookOf(a)]?.left || 0), canvas.height / 2, { look: lookOf(a), t: 1, noShadow: true,
-      boss: isBoss(a), tie: a.label?.tie });
-  }
-}
 // The boss first, then whoever needs an answer, then one group per machine
-// (ours first, the ones that are off last).
+// (ours first, the ones that are off last). A whole branch goes together.
 const RANK = { waiting: 0, working: 1, thinking: 1, delegating: 1, error: 2, idle: 3, sleeping: 4 };
 const isBoss = (a) => !!a.label?.boss;
-function groupAgents(all) {
-  const time = (a) => Date.parse(a.since) || 0;
-  all = [...all].sort((x, y) => (RANK[x.state] ?? 3) - (RANK[y.state] ?? 3) || time(y) - time(x) || x.key.localeCompare(y.key));
+function groupAgents(roots) {
   const count = (l) => `<em>${l.length}</em>`;
-  const waits = (a) => !isBoss(a) && !a.offline && a.state === 'waiting';
-  const out = [['Boss', all.filter(isBoss)]];
-  const asking = all.filter(waits); out.push([`Needs your answer ${count(asking)}`, asking]);
-  const rest = all.filter((a) => !isBoss(a) && !waits(a));
+  const out = [];
+  const asks = roots.filter((n) => n.waits); out.push([`Needs your answer ${count(asks)}`, asks]);
+  out.push(['Boss', roots.filter(n => isBoss(n.a) && !n.waits)]);
+  const rest = roots.filter((n) => !isBoss(n.a) && !n.waits);
   const self = lastMesh?.machines.find((m) => m.self)?.name;
-  const names = [...new Set(rest.map((a) => a.machine))].sort((x, y) => (y === self) - (x === self) || x.localeCompare(y, 'en'));
-  for (const off of [false, true]) for (const n of names) {
-    const l = rest.filter((a) => a.machine === n && !!a.offline === off);
-    if (l.length) out.push([`${badge(n)} ${off ? 'offline ' : ''}${count(l)}`, l]);
+  const names = [...new Set(rest.map((n) => n.a.machine))].sort((x, y) => (y === self) - (x === self) || x.localeCompare(y, 'en'));
+  for (const off of [false, true]) for (const name of names) {
+    const l = rest.filter((n) => n.a.machine === name && !!n.a.offline === off);
+    if (l.length) out.push([`${badge(name)} ${off ? 'offline ' : ''}${count(l)}`, l]);
   }
   return out.filter(([, l]) => l.length);
 }
 function renderList() {
+  renderDirectory(); renderHome();
   const q = $('search').value.trim().toLowerCase();
   const all = [...agents.values()];
-  const shown = all.filter((a) => !q || [nameOf(a), a.machine, a.title, a.label?.role, a.cwd].join(' ').toLowerCase().includes(q));
-  let html = '';
-  for (const [title, g] of groupAgents(shown)) {
-    html += `<h2>${title}</h2>`;
-    for (const a of g) {
-      const [label, color] = a.offline ? ['offline', '--sleeping'] : STATE[a.state] || STATE.idle;
+  const match = (a) => !q || [nameOf(a), subjectOf(a), a.swarm, a.machine, a.title, a.label?.role, a.cwd].join(' ').toLowerCase().includes(q);
+  const groups = groupAgents(treeOf(all, match)), rows = [];
+  for (const [title, g] of groups) {
+    rows.push({ title });
+    for (const { n, a, lines, fold, open, text } of g.flatMap((root) => branch(root, !!q))) {
+      if (fold) { rows.push({ fold, open, text, lines }); continue; }
+      if (a.hive) {
+        rows.push({ a, lines, cls: `agent hive${rcOn(a.swarm) ? ' on' : ''}`, color: '--delegating', l1: `<b title="${esc(a.swarm)}">${esc(a.swarm)}</b>`, l2: `${badge(a.machine)}<span class="does">swarm · ${n.kids.length} here now</span>` });
+        continue;
+      }
+      const color = a.offline ? '--sleeping' : (STATE[a.state] || STATE.idle)[1];
       const wait = localBox.filter((m) => m.key === a.key).length;
-      const role = isBoss(a) ? '' : a.label?.role && a.label.role !== nameOf(a) ? ' · ' + esc(a.label.role) : '';
-      html += `<a href="#${esc(a.key)}" class="agent${isBoss(a) ? ' boss' : ''}${a.key === current ? ' on' : ''}${unread(a) ? ' unread' : ''}"${a.key === current ? ' aria-current="page"' : ''}>${clawd(a)}
-        <span class="l1"><b>${esc(nameOf(a))}</b>${isBoss(a) ? '<span class="chef">Boss</span>' : ''}<time>${ago(a.since)}</time></span>
-        <span class="l2">${badge(a.machine)} <i style="background:var(${color})"></i>${label}${role}${wait ? ` · ${wait} to send` : ''}</span></a>`;
+      const more = subline(a) || (!isBoss(a) && a.label?.role !== nameOf(a) && a.label?.role) || '', role = more ? ' · ' + esc(more) : '';
+      rows.push({ a, lines, cls: `agent${lines.length ? ' kid' : ''}${a.sub ? ' sub' : ''}${a.done ? ' over' : ''}${a.state === 'waiting' && !a.offline ? ' asks' : ''}${isBoss(a) ? ' boss' : ''}${a.key === current ? ' on' : ''}${unread(a) ? ' unread' : ''}${a.offline ? ' off' : ''}${isLimited(a) ? ' limited' : ''}${BUSY.has(a.state) && !a.offline && !isLimited(a) ? ' busy' : ''}`, color: isLimited(a) ? '--error' : color,
+        l1: `<b title="${esc(headline(a))}">${esc(headline(a))}</b>${isBoss(a) ? '<span class="chef">Boss</span>' : ''}${kidsTag(n)}<time>${ago(a.since)}</time>`,
+        l2: `${lines.length ? '' : badge(a.machine)}${limitTag(a)}<span class="does">${esc(activityOf(a).text)}${role}${wait ? ` · ${wait} to send` : ''}</span>` });
     }
   }
-  if (!html) html = `<p class="none">${!meshReady ? 'Loading…' : q ? 'No matching agent.' : 'No Claude Code, Codex or OpenCode session is open.'}</p>`;
-  if ($('agents').dataset.html !== html) {
+  // The rows stay in place while the same agents are listed in the same order:
+  // a click is not lost and the portraits do not blink.
+  const el = $('agents'), shape = rows.length ? rows.map((x) => x.a ? x.lines.length + x.a.key : x.fold ? 'fold ' + x.fold : '#' + x.title).join('\n') : `none ${meshReady} ${!!q}`;
+  if (el.dataset.shape !== shape) {
     const f = document.activeElement?.closest?.('.agent')?.getAttribute('href');
-    $('agents').innerHTML = html; $('agents').dataset.html = html;
-    drawAvatars();
-    if (f) [...document.querySelectorAll('.agent')].find((x) => x.getAttribute('href') === f)?.focus();
+    el.innerHTML = rows.map((x) => x.a ? `<a href="#${esc(x.a.hive ? 'recap:' + x.a.swarm : x.a.key)}">${x.a.hive ? '<span class="clawd bee"><svg aria-hidden="true" width="36" height="28" viewBox="0 0 9 7" shape-rendering="crispEdges"><path fill="#dfe9f5" d="M3 0h2v2H3Zm3 0h1v2H6Z"/><path fill="#f2c14e" d="M1 2h7v4H1Z"/><path fill="#23242f" d="M3 2h1v4H3Zm2 0h1v4H5Zm2 1h1v1H7ZM0 3h1v2H0Z"/></svg></span>' : portrait(x.a, x.a.sub ? 1 : x.lines.length ? 1.5 : 2)}<span class="l1"></span><span class="l2"></span><span class="hooks"></span></a>`
+      : x.fold ? `<button type="button" class="fold" data-fold="${esc(x.fold)}"><span></span><span class="hooks"></span></button>` : `<h2>${x.title}</h2>`).join('')
+      || `<p class="none">${!meshReady ? 'Loading…' : q ? 'No matching agent.' : 'No Claude Code, Codex or OpenCode session is open.'}</p>`;
+    el.dataset.shape = shape;
+    if (f) [...el.querySelectorAll('a')].find((x) => x.getAttribute('href') === f)?.focus();
   }
+  rows.forEach((x, i) => {
+    if (!x.a && !x.fold) return;
+    const row = el.children[i], put = (n, html) => { if (n.dataset.html !== html) { n.innerHTML = html; n.dataset.html = html; } };
+    row.style.setProperty('--d', x.lines.length);
+    if (x.fold) { put(row.children[0], esc(x.text)); put(row.children[1], hooks(x.lines)); row.setAttribute('aria-expanded', x.open); return; }
+    put(row.children[3], hooks(x.lines));
+    if (row.className !== x.cls) row.className = x.cls;
+    row.style.setProperty('--s', `var(${x.color})`);
+    if (x.a.key === current) row.setAttribute('aria-current', 'page'); else row.removeAttribute('aria-current');
+    put(row.children[1], x.l1); put(row.children[2], x.l2);
+  });
+  drawPortraits(el);
   const n = all.filter(unread).length;
-  document.title = (n ? `(${n}) ` : '') + (current && agents.get(current) ? nameOf(agents.get(current)) + ' · ' : '') + 'Dialogue';
+  document.title = (n ? `(${n}) ` : '') + (current && agents.get(current) ? headline(agents.get(current)) + ' · ' : '') + 'Dialogue';
 }
 
 // ─── one conversation ───────────────────────────────────────────────────
@@ -127,20 +136,38 @@ const parts = (k) => { const i = k.indexOf('/'); return [k.slice(0, i), k.slice(
 const path = (k) => parts(k).map(encodeURIComponent).join('/');
 function route() {
   let k = ''; try { k = decodeURIComponent(location.hash.slice(1)); } catch (_) { /* not one of ours */ }
-  if (k === current && $('team').hidden && $('village').hidden) return;
-  current = /^[^/]+\/[^/]+$/.test(k) ? k : '';
+  if (k === current && $('directory').hidden && $('team').hidden && $('village').hidden && $('recap').hidden && $('former').hidden) return;
+  const former = /^former(?::(.+))?$/.exec(k);
+  current = !former && /^[^/]+\/[^/]+$/.test(k) ? k : '';
   closeMenu(); backWhenDone = null; renderFiles();
   conv = null; link = null; serverBox = []; atEnd = true;
-  const team = k === 'equipe', village = /^village:(.+)$/.exec(k)?.[1] || ''; showTeam(team); showCouncil(village);
-  document.body.classList.toggle('open', !!current || team || !!village); document.body.classList.toggle('wide', !!village);
-  $('empty').hidden = !!current || team || !!village; $('thread').hidden = !current;
+  const team = ['swarms','messages','equipe'].includes(k) ? k : '', village = /^village:(.+)$/.exec(k)?.[1] || ''; showTeam(team); showCouncil(village);
+  const recap = /^recap:(.+)$/.exec(k)?.[1] || '', history = k === 'history'; showRecap(recap, history, village); showFormer(former);
+  const directory = ['agents', 'waiting', 'errors'].includes(k);
+  $('directory').hidden = !directory;
+  if (!directory) $('find-agent').value = '';
+  const active = directory || former || k === 'equipe' ? 'agents' : village || recap || history || k === 'swarms' ? 'swarms' : 'dialogue';
+  for (const a of document.querySelectorAll('.primary a, #directory a')) {
+    if (a.id === 'mode-' + active || (directory && a.hash === '#' + k)) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  document.body.classList.toggle('overview', !!(directory || former || history || recap || k === 'swarms'));
+  const page = directory || !!team || !!village || !!recap || history || !!former;
+  document.body.classList.toggle('open', !!current || page); document.body.classList.toggle('wide', !!village);
+  $('empty').hidden = !!current || page; $('thread').hidden = !current;
   $('body').innerHTML = '<p class="note">Loading…</p>'; delete $('body').dataset.html;
   if (current) {
     store.set('dialogue-last', current);
     $('input').value = drafts[current] || ''; grow();
     if (!coarse) $('input').focus();
   }
-  listen(); markSeen(); renderList(); renderTabs();
+  listen(); markSeen(); renderList(); renderTabs(); shortcut();
+}
+// #new and #new-swarm (palette.js) open their form, once the machines are known.
+function shortcut() {
+  if (!meshReady) return;
+  if (location.hash === '#new') { history.replaceState(null, '', '#'); $('new').click(); }
+  if (location.hash === '#new-swarm') { location.replace('#swarms'); $('swarm-open').click(); }
 }
 function listen() {
   convStream?.close(); convStream = null;
@@ -159,41 +186,50 @@ let toastTimer = 0, convDown = false, atEnd = true, flashTimer = 0;
 function renderHead() {
   if (!current) return;
   const a = agents.get(current), [machine] = parts(current);
-  $('name').textContent = a ? nameOf(a) : 'Session over';
-  const st = !a ? '' : a.offline ? 'offline' : (STATE[a.state] || STATE.idle)[0];
-  const tool = a && !a.offline && a.tool ? ` (${a.tool}${a.file ? ' ' + baseName(a.file) : ''})` : '';
-  $('origin').innerHTML = badge(machine);
-  $('meta').textContent = a ? ` ${whoOf(a)} · ${st}${tool}` : '';
+  $('name').textContent = $('name').title = a ? headline(a) : 'Session over';
+  const face = a ? portrait(a, 3) : '';
+  if ($('face').dataset.key !== (a?.key || '')) { $('face').innerHTML = face; $('face').dataset.key = a?.key || ''; }
+  $('face').style.setProperty('--s', `var(${!a || a.offline ? '--sleeping' : isLimited(a) ? '--error' : (STATE[a.state] || STATE.idle)[1]})`);
+  drawPortraits($('face'));
+  $('origin').innerHTML = badge(machine) + (a ? limitTag(a) + upLink(a) : '');
+  $('meta').textContent = a ? ` ${whoOf(a)} · ${activityOf(a).text}${subline(a) ? ' · ' + subline(a) : ''}` : '';
   const input = conv?.input;
+  $('fire').hidden = !a || a.sub || a.offline;
+  $('move').hidden = !movable(a);
   $('stop').hidden = !(a && !a.offline && BUSY.has(a.state) && input);
   let n = '';
   if (meshReady && !a) n = 'This session is over. You can still read the open conversation, but not write to it.';
   else if (a?.offline) n = `${a.title} is not answering. Your messages will leave when it is back.`;
   else if (link && !link.ok) n = link.why === 'offline' ? `${a ? a.title : machine} is not answering, trying again…` : link.why;
-  else if (a?.limited) n = `Usage limit reached${a.limit_resets ? `, back at ${hhmm(a.limit_resets)}` : ''}.`;
+  else if (isLimited(a)) n = `Usage limit reached${a.limit_resets ? `, back at ${limitReset(a)}. Your messages will leave then` : ''}.`;
   if (!flashTimer) { $('notice').textContent = n; $('notice').hidden = !n; }
   // Unknown yet (null) or offline: writing is allowed, the outbox keeps it.
-  const ro = (meshReady && !a) || (conv && input === '' && !a?.offline);
+  const ro = (meshReady && !a) || a?.sub || (conv && input === '' && !a?.offline);
   $('form').hidden = !!ro;
   renderTools(!!ro);
   renderTape();
+  renderAccount();
   $('readonly').hidden = !(ro && a);
   $('input').placeholder = !a ? 'Message' : tab === 'screen' && input === 'tmux' && !coarse ? 'Type here: Enter sends. When empty, keys go to its terminal' : `Write to ${nameOf(a)}`;
   if (ro && a) {
     const sid = a.session_id;
-    const html = a.provider === 'codex'
+    const html = a.sub ? `<p>Read-only: this subagent answers only to the session that started it.</p>`
+      : a.provider === 'codex'
       ? '<p>Read-only: this Codex is connected neither to tmux nor to the app-server. Open it in tmux to write to it from here.</p>'
       : a.provider === 'opencode'
       ? `<p>Read-only: this OpenCode session is not running in tmux. Run it in tmux to write to it from here:</p><code>cd ${esc(a.cwd)} && tmux new -s ${esc(a.session_id.slice(0, 8))} opencode -s ${esc(sid)}</code>`
+      : a.provider === 'antigravity'
+      ? `<p>Read-only: this Gemini is not running in tmux. Quit it on ${esc(a.title)}, then resume it like this:</p><code>cd ${esc(a.cwd)} && tmux new -s ${esc(sid.slice(0, 12))} agy --conversation ${esc(sid.replace(/^agy-/, ''))}</code>`
       : `<p>Read-only: this session is not running in tmux. Quit it on ${esc(a.title)}, then resume it like this:</p><code>cd ${esc(a.cwd)} && tmux new -s ${esc(a.session_id.slice(0, 8))} claude --resume ${esc(sid)}</code>`;
     if ($('readonly').dataset.html !== html) { $('readonly').innerHTML = html; $('readonly').dataset.html = html; }
   }
 }
 
-// A recording is a path when sent, then "🎤 Voice message" (claudestate.VoiceShown).
-const VOICE_REF = /🎤 Voice message|\/\S*\/uploads\/[0-9a-f]{8}-\S+\.(?:webm|m4a|ogg)/g;
+// An uploaded image is a path when sent, and [Image #n] once the agent has it.
+// A recording is a path too, then "🎤 Voice message" (claudestate.VoiceShown).
+const IMAGE_REF = /\[Image #\d+\]|🎤 Voice message|\/\S*\/uploads\/[0-9a-f]{8}-\S+\.(?:png|jpe?g|gif|webp|webm|m4a|ogg)/gi;
 const voiceShown = (s) => s.replace(/^\/\S*\/uploads\/[0-9a-f]{8}-voice\.(?:webm|m4a|ogg)$/gm, '🎤 Voice message');
-const sameText = (a, b) => { const n = (s) => [...String(s || '').replace(VOICE_REF, ' ').split(/\s+/).filter(Boolean).join(' ')].slice(0, 200).join(''); return n(a) === n(b); };
+const sameText = (a, b) => { const n = (s) => [...String(s || '').replace(IMAGE_REF, ' ').split(/\s+/).filter(Boolean).join(' ')].slice(0, 200).join(''); return n(a) === n(b); };
 const WHY = { offline: 'Machine offline, will leave when it is back', starting: 'Waiting for the session', question: 'It has an open question: answer it first', limit: 'Usage limit reached, will leave at the reset' };
 function outHtml(m) {
   const st = m.local ? (m.error ? 'refused' : 'to send') : { queued: 'waiting', sending: 'sending…', sent: 'sent', failed: 'not sent', unsure: 'maybe received' }[m.status];
@@ -224,8 +260,8 @@ function renderBody() {
   }
   if (!conv && !rest.length) return;
   const live = !!a && BUSY.has(a.state);
-  let html = all.length ? renderConversation(all, live, whoOf(a)) : '<p class="note">No messages yet.</p>';
-  if (live) html += `<p class="live">${esc((STATE[a.state] || STATE.idle)[0])}…</p>`;
+  let html = all.length ? renderConversation(all, live, whoOf(a), a?.sub && agents.has(upOf(a)) ? headline(agents.get(upOf(a))) : 'You') : '<p class="note">No messages yet.</p>';
+  if (live) html += `<p class="live"><i></i><i></i><i></i>${esc(activityOf(a).text)}</p>`;
   const el = $('body');
   if (el.dataset.html === html) return;
   const picked = getSelection();
@@ -353,7 +389,7 @@ async function readScreen() {
   const k = current;
   try {
     const r = await api(`../mesh/talk/${path(k)}/screen`, 'GET');
-    if (k === current && r.ok) { screen = (await r.json()).screen; screenFor = k; }
+    if (k === current && $('directory').hidden && r.ok) { screen = (await r.json()).screen; screenFor = k; }
   } catch (_) { /* the notice already tells the link is down */ } finally { screenBusy = false; }
   renderScreen(); renderQuestion();
 }
@@ -389,6 +425,14 @@ function renderQuestion() {
 }
 for (const id of ['keys', 'q-options']) $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.key) sendKey(b.dataset.key); else if (termState === 'live') termType(b.dataset.raw); else { $('input').value += b.dataset.raw; $('input').focus(); } });
 $('stop').addEventListener('click', () => sendKey('Escape'));
+$('fire').addEventListener('click', async (e) => {
+  const b = e.currentTarget, a = agents.get(current); if (!a) return;
+  b.disabled = true;
+  const why = await fireAgent('../', ...parts(current), headline(a), !!a.label?.talk);
+  b.disabled = false;
+  if (why === '') location.hash = '#former'; // where it can be called back
+  if (why !== null) flash(why || `${headline(a)} is fired. You can call it back from here.`, why ? 15e3 : 6e3);
+});
 function renderTabs() {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
   atEnd = true; $('down').hidden = true; delete $('body').dataset.html;
@@ -411,30 +455,23 @@ $('auth').addEventListener('submit', async (e) => {
   const v = $('token').value.trim(); if (!v) return;
   setToken(v); $('token').value = ''; $('auth').hidden = true; warmVoice();
   if (vg.name) { const n = vg.name; showCouncil(''); showCouncil(n); } // its stream was refused
-  listen(); flush();
+  listen(); flush(); pollAccounts();
 });
 $('back').addEventListener('click', () => { location.hash = ''; });
-const search = $('search');
-function findAgent() {
-  search.focus();
-  search.select();
-}
-$('find-agent').addEventListener('click', findAgent);
+$('search').addEventListener('input', renderList);
 document.addEventListener('keydown', (event) => {
-  // Leave editor, voice and terminal shortcuts alone.
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
-      event.key.toLowerCase() !== 'k' || event.defaultPrevented ||
-      event.target.closest('input, textarea, select, [contenteditable], .xterm') ||
-      !search.getClientRects().length) return;
-  event.preventDefault();
-  findAgent();
-});
-search.addEventListener('input', renderList);
-search.addEventListener('keydown', (event) => {
-  if (event.isComposing || event.key !== 'Enter') return;
-  const matches = $('agents').querySelectorAll('.agent');
+  if (event.isComposing || event.defaultPrevented) return;
+  const field = [$('search'), $('find-agent')].find(el => el.getClientRects().length);
+  if (!field) return;
+  if (event.target !== field || event.key !== 'Enter') return;
+  const matches = document.querySelectorAll(field.id === 'search' ? '#agents a.agent' : '#directory-body .directory-agent');
   if (matches.length === 1) matches[0].click();
   else matches[0]?.focus();
+});
+// An agent of the list can be dropped on a swarm that runs (council.js).
+$('agents').addEventListener('dragstart', (e) => {
+  const key = decodeURIComponent(e.target.closest?.('a.agent')?.getAttribute('href')?.slice(1) || ''), a = agents.get(key);
+  if (a && !a.sub && !a.offline && !a.done) staffDrag(e, key, nameOf(a));
 });
 addEventListener('hashchange', route);
 const mesh = new Stream('../mesh/events', (ev, v) => { if (ev === 'mesh') onMesh(v); }, (ok) => {
@@ -447,7 +484,7 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('online', wake);
 addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
-setInterval(renderList, 30e3);
+setInterval(() => { renderList(); renderHead(); }, 30e3); // the ages, and the limits that end
 addEventListener('load', () => {
   route();
   if (!coarse) setTimeout(() => loadXterm().catch(() => {}), 1500);

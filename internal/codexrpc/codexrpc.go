@@ -82,7 +82,7 @@ func (c *Client) Send(ctx context.Context, thread, text string, files ...string)
 		}
 		// Never wake up a closed conversation.
 		if !slices.Contains(ids, thread) {
-			return errors.New("this conversation is not open in the app-server")
+			return errNotOpen
 		}
 		return s.call("turn/start", map[string]any{
 			"threadId": thread,
@@ -107,14 +107,65 @@ func (c *Client) Interrupt(ctx context.Context, thread string) error {
 	})
 }
 
+// Close ends one conversation of the app-server and leaves the others alone.
+// Unsubscribing only counts for our own connection: archiving is what unloads
+// a thread others look at. It is put back at once, so that it can be resumed.
+// Codex gives ten seconds and more to the thread, then to each of its subagents
+// in turn: hanging up before its answer would leave the work half done.
+func (c *Client) Close(ctx context.Context, thread string) error {
+	ctx = context.WithoutCancel(ctx) // never leave it archived halfway
+	err := c.within(ctx, archiveTime, func(s *session) error {
+		ids, err := s.loaded()
+		if err != nil {
+			return errors.New("app-server: " + err.Error())
+		}
+		if !slices.Contains(ids, thread) {
+			return errNotOpen
+		}
+		return s.call("thread/archive", map[string]any{"threadId": thread}, nil)
+	})
+	if err != nil && !errors.Is(err, ErrUnsure) {
+		return err
+	}
+	var back error
+	for i := range 3 {
+		if i > 0 {
+			time.Sleep(300 * time.Millisecond)
+		}
+		if back = c.within(ctx, 30*time.Second, func(s *session) error {
+			return s.call("thread/unarchive", map[string]any{"threadId": thread}, nil)
+		}); back == nil {
+			break
+		}
+	}
+	c.mu.Lock()
+	c.at = time.Time{} // what is loaded has changed
+	c.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if back != nil {
+		return fmt.Errorf("it is closed, but Codex kept it in its archive (codex unarchive %s): %w", thread, back)
+	}
+	return nil
+}
+
+const archiveTime = 150 * time.Second
+
+var errNotOpen = errors.New("this conversation is not open in the app-server")
+
 func (c *Client) with(ctx context.Context, fn func(*session) error) error {
+	return c.within(ctx, 6*time.Second, fn)
+}
+
+func (c *Client) within(ctx context.Context, limit time.Duration, fn func(*session) error) error {
 	d := net.Dialer{Timeout: 2 * time.Second}
 	conn, err := d.DialContext(ctx, "unix", c.Socket)
 	if err != nil {
 		return errors.New("app-server unreachable")
 	}
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(6 * time.Second))
+	conn.SetDeadline(time.Now().Add(limit))
 	s := &session{conn: conn, r: bufio.NewReader(conn)}
 	if err := s.open(); err != nil {
 		return errors.New("app-server: " + err.Error())

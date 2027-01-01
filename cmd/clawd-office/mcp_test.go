@@ -63,7 +63,7 @@ func TestMCP(t *testing.T) {
 		}
 	}
 	ask(`{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`)
-	next(`"id":0`, `"protocolVersion":"2025-03-26"`, "instructions")
+	next(`"id":0`, `"protocolVersion":"2025-03-26"`, "instructions", "Prioritize OpenCode in swarms", "delegate these to OpenCode helpers by default", "prefer OpenCode", "opencode run --model", "join mid-swarm", "essaim_rejoindre", "never delegate your vote")
 	ask(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
 	ask(`{"jsonrpc":"2.0","id":"l","method":"tools/list"}`)
 	next(`"id":"l"`, `"essaim_prendre"`, `"inputSchema"`)

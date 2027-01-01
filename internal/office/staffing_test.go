@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/tungsten-w/clawd-office/internal/claudestate"
 )
 
 func TestStaffing(t *testing.T) {
@@ -173,5 +175,61 @@ func TestCast(t *testing.T) {
 	q.Name, q.Count = "trop", 61
 	if _, err := x.s.launch(&q); err == nil {
 		t.Fatal("61 accepted")
+	}
+}
+
+// The user brings an open session into a swarm that runs: it is that session,
+// with its memory, that gets the turns.
+func TestJoinRunning(t *testing.T) {
+	f := launched(t, 3, 0, 100, nil)
+	const path = "/office/essaims/villa/effectif"
+	f.list[0].Provider = "codex"
+	ada := "helium/sid-ada"
+	if f.sw.Name != "villa" {
+		t.Fatal(f.sw.Name)
+	}
+	roster := f.sw.staffing().Roster
+	if l := f.s.openSessions(); len(l) == 0 || l[0].Key != ada || l[0].Provider != "codex" {
+		t.Fatal(l)
+	}
+	for _, q := range []map[string]any{
+		{"roster": roster, "hire": 2, "keys": []string{ada}},
+		{"roster": roster, "hire": 1, "keys": []string{"helium/nobody"}},
+		{"roster": roster, "hire": 2, "keys": []string{ada, ada}},
+		{"roster": roster[1:], "hire": 1, "keys": []string{ada}},
+	} {
+		if c, _ := f.post(path, q); c == 204 {
+			t.Error("accepted", q)
+		}
+	}
+	f.list[0].State = claudestate.Error
+	if c, _ := f.post(path, map[string]any{"roster": roster, "hire": 1, "keys": []string{ada}}); c != 409 {
+		t.Error("a session on an error:", c)
+	}
+	f.list[0].State = claudestate.Idle
+	if c, e := f.post(path, map[string]any{"roster": roster, "hire": 1, "keys": []string{ada}}); c != 204 {
+		t.Fatal(c, e)
+	}
+	p := f.sw.peer(ada)
+	if p == nil || !p.Deployed || p.provider() != "codex" || p.SID == "sid-ada" || p.Hired.IsZero() || f.sw.Members[ada] == "" || len(f.sw.Auto.Peers) != 4 {
+		t.Fatalf("%+v", p)
+	}
+	if c, _ := f.post(path, map[string]any{"roster": f.sw.staffing().Roster, "hire": 1, "keys": []string{ada}}); c != 409 {
+		t.Error("twice:", c)
+	}
+	f.sw.Auto.Debate = 0 // no framing nor tracks first
+	told := len(f.told)
+	out := f.engine(EngineAsk{Free: 5, Dir: "/swarm"})
+	for _, x := range out.Turns {
+		if x.SID == p.SID {
+			t.Error("the engine started a fresh session for it")
+		}
+	}
+	if len(f.told) != told+1 || p.Assignment == nil {
+		t.Fatal(f.told, p.Assignment)
+	}
+	f.want("ada", "lire", "", 200, "/swarm", p.Name)
+	if p.Assignment.Read.IsZero() {
+		t.Error("not read")
 	}
 }

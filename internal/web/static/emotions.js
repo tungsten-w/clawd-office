@@ -214,13 +214,30 @@ function vgTripPose(b, t) {
 // Told at the table, a cry, the box, then the door. vg.wayOut is set by the
 // office: its way out crosses the whole room.
 function vgFire(b) {
-  const L = { name: b.name, key: b.key, color: b.color, i: b.i, x: b.x, y: b.y, seat: b.seat, face: 0, t: 0, alpha: 1, step: 0 };
+  const L = { name: b.name, key: b.key, look: b.look, color: b.color, i: b.i, x: b.x, y: b.y, seat: b.seat, face: 0, t: 0, alpha: 1, step: 0 };
   vg.leavers.push(L);
   vg.bits.push({ kind: 'word', text: 'FIRED!', x: L.x, y: L.y - 38, t: 0, d: 1.7, c: '#ff5a4a', big: true });
   const friend = vgRels(vg.S, b.name).find((r) => r.plus > r.minus)?.to;
   if (friend && vg.bots.has(friend)) vgFeel(vg.bots.get(friend), 'triste');
   for (const o of vg.bots.values()) if (o !== b) o.bye = performance.now() + 4200;
   return L;
+}
+// Back to a desk: it walks up to the office, without tears nor box.
+function vgToDesk(b) {
+  const L = { name: b.name, key: b.key, look: b.look, color: b.color, i: b.i, x: b.x, y: b.y, seat: b.seat, face: 0, t: 0, alpha: 1, step: 0, home: true, wait: 1.65 };
+  vg.leavers.push(L);
+  for (const o of vg.bots.values()) if (o !== b) o.bye = performance.now() + 3000;
+  return L;
+}
+// The swarm is over: everybody gets up, one after the other, and goes home
+// by the front door. No tears and no box, unlike the fired.
+function vgGoHome() {
+  if (!vg.bots.size) return;
+  const all = [...vg.bots.values()], gap = Math.min(0.48, 10 / all.length);
+  vg.chairs = all.map((b) => b.seat);
+  all.forEach((b, i) => vg.leavers.push({ name: b.name, key: b.key, look: b.look, color: b.color, i: b.i, x: b.x, y: b.y, seat: b.seat, face: 0, t: 0, alpha: 1, step: 0, home: true, wait: 0.3 + i * gap }));
+  vg.speaker = ''; vg.duel = null;
+  vgPeople();
 }
 function vgWayOut(L) {
   const side = L.x < vg.set.x ? -1 : 1, edge = [vg.set.x + side * (vg.set.rx + 13), vg.set.y + 5];
@@ -229,23 +246,43 @@ function vgWayOut(L) {
 function vgLeaverTick(L, dt, t) {
   L.t += dt * Math.max(1, Math.min(3, vg.speed));
   if (vgCalm.matches) { L.alpha = 0; return; }
-  if (L.t < 5) return;
+  if (L.t < (L.wait ?? 1.65)) return;
   L.path ||= (vg.wayOut || vgWayOut)(L);
   const to = L.path[0];
   if (!to) { if (!L.out) { L.out = true; vg.atDoor?.(t); } L.alpha -= dt * 1.6; return; }
-  const dx = to[0] - L.x, dy = to[1] - L.y, d = Math.hypot(dx, dy / (vg.depth || 1)), step = dt * 34 * vg.speed;
+  const dx = to[0] - L.x, dy = to[1] - L.y, d = Math.hypot(dx, dy / (vg.depth || 1)), step = dt * (L.home ? 48 : 34) * vg.speed;
   if (Math.abs(dx) > 0.5) L.face = Math.sign(dx);
   if (d <= step) { [L.x, L.y] = to; L.path.shift(); }
   else { L.x += dx / d * step; L.y += dy / d * step; }
   L.step += step;
-  if (L.step > 9) { L.step = 0; vg.bits.push({ kind: 'puddle', x: L.x + rnd(-3, 3), y: L.y, t: 0, d: 7 }); }
+  if (L.step > 9 && !L.home) { L.step = 0; vg.bits.push({ kind: 'puddle', x: L.x + rnd(-3, 3), y: L.y, t: 0, d: 7 }); }
   vg.onWay?.(L, t);
 }
+// Keep the marker above the scenery, even behind a desk on the way out.
+function vgStaffMarkers(g, t) {
+  function mark(b, label, color) {
+    const w = textW(label) + 6, x = Math.round(Math.max(w / 2, Math.min(vg.set.w - w / 2, b.x)));
+    const y = Math.round(b.y - 27 - (vgCalm.matches ? 0 : Math.sin(t * 5)));
+    rect(g, x - w / 2, y - 9, w, 10, '#161724');
+    rect(g, x - w / 2, y - 10, w, 1, color);
+    text(g, label, x - textW(label) / 2, y - 7, color);
+    for (let i = 0; i < 4; i++) rect(g, x - 3 + i, y + 1 + i, 7 - i * 2, 1, color);
+  }
+  for (const b of vg.bots.values()) if (b.joining || b.welcome > t) mark(b, 'HIRED', '#76ffbf');
+  for (const L of vg.leavers) if (!L.home && L.path && !L.out) mark(L, 'EXIT', '#ffb379');
+}
 function vgDrawLeaver(g, L, t) {
+  if (L.home) {
+    vgInk(g, L.alpha, () => {
+      drawClawd(g, L.x, L.y, { look: L.look, boss: false, noShadow: L.alpha < 1, pose: L.path && !L.out ? 'walk' : 'stand', t: t + L.i, face: L.face, tie: L.color });
+      nameTag(g, L.x, Math.round(L.y) + 5, L.name, L.color);
+    });
+    return;
+  }
   const sob = Math.floor(t * 5) % 2, walk = L.path && !L.out, shock = L.t < 0.9;
   vgInk(g, L.alpha, () => {
     g.save(); g.translate(Math.round(L.x), Math.round(L.y)); g.scale(1.4, 1.4); g.translate(-Math.round(L.x), -Math.round(L.y));
-    const up = shock ? 5 : 0, bb = drawClawd(g, L.x, L.y - up + (walk || shock ? 0 : sob), { boss: false, noShadow: L.alpha < 1, pose: shock ? 'shake' : walk ? 'walk' : 'stand', t, face: L.face, tie: L.color, tint: shock ? undefined : '#c08a80', arms: shock ? [-1, -1] : walk ? [4, 4] : [1, 1], eyes: shock ? 'x' : 'closed' });
+    const up = shock ? 5 : 0, bb = drawClawd(g, L.x, L.y - up + (walk || shock ? 0 : sob), { look: L.look, boss: false, noShadow: L.alpha < 1, pose: shock ? 'shake' : walk ? 'walk' : 'stand', t, face: L.face, tie: L.color, tint: shock ? undefined : '#c08a80', arms: shock ? [-1, -1] : walk ? [4, 4] : [1, 1], eyes: shock ? 'x' : 'closed' });
     const x = Math.round(L.x), top = Math.round(L.y) - 9 - up;
     if (shock) { text(g, '!!', x - 3, bb.y - 6, '#fff'); g.restore(); return; }
     vgTears(g, x, top, t, 3);
@@ -287,7 +324,7 @@ function drawHome(g, name, color, t) {
 }
 // Those fired, as cards; the canvases are drawn by vgHomesTick.
 function vgHomes(S) {
-  const l = [...S.fired.keys()].filter((n) => !vg.leavers.some((L) => L.name === n));
+  const l = [...S.fired.keys()].filter((n) => !S.desk.has(n) && !vg.leavers.some((L) => L.name === n));
   return l.length ? `<h3>Unemployed: ${l.length}</h3><div class="vg-homes">${l.map((n) => `<figure><canvas data-home="${esc(n)}" width="${HOME_W * RES}" height="${HOME_H * RES}" role="img" aria-label="${esc(n)} at home, crying with the family"></canvas><figcaption>${vgDot(n)}<b>${esc(n)}</b> fired${S.fired.get(n) ? ' at ' + vgHour(S.fired.get(n)).slice(0, 5) : ''}</figcaption></figure>`).join('')}</div>` : '';
 }
 function vgHomesTick(now, t) {
@@ -322,6 +359,6 @@ function vgFeelTick(dt, now, t) {
   }
   for (const L of vg.leavers) vgLeaverTick(L, dt, t);
   const gone = vg.leavers.filter((L) => L.alpha <= 0);
-  if (gone.length) { vg.leavers = vg.leavers.filter((L) => L.alpha > 0); vgHomecoming(gone.at(-1)); vg.dirty = true; }
+  if (gone.length) { vg.leavers = vg.leavers.filter((L) => L.alpha > 0); const fired = gone.filter((L) => !L.home).at(-1); if (fired) vgHomecoming(fired); vg.dirty = true; }
   vgHomesTick(now, t);
 }
